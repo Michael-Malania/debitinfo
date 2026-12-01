@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
+import StaffWorkScheduleManager, {
+  ScheduleStaffItem,
+  getScheduleStatusBadge,
+} from '@/components/analyst/StaffWorkScheduleManager';
 
 export default function PortfolioDispatchPage() {
   const router = useRouter();
@@ -19,6 +23,7 @@ export default function PortfolioDispatchPage() {
 
   // Dynamic state
   const [staffOptions, setStaffOptions] = useState<any[]>([]);
+  const [staffSchedules, setStaffSchedules] = useState<ScheduleStaffItem[]>([]);
   const [claimsOptions, setClaimsOptions] = useState<any[]>([]);
   const [workloadStats, setWorkloadStats] = useState<any>(null);
 
@@ -54,18 +59,22 @@ export default function PortfolioDispatchPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [staff, claims, workload] = await Promise.all([
+      const [staff, claims, workload, schedules] = await Promise.all([
         analystBackendService.getStaffOptions(),
         analystBackendService.getClaimsOptions(),
         analystBackendService.getWorkloadStats(),
+        analystBackendService.getStaffSchedules().catch(() => []),
       ]);
 
       setStaffOptions(staff || []);
       setClaimsOptions(claims || []);
       setWorkloadStats(workload || null);
+      setStaffSchedules(schedules || []);
 
       if (staff && staff.length > 0 && !selectedStaffId) {
         setSelectedStaffId(staff[0].id);
+      } else if (schedules && schedules.length > 0 && !selectedStaffId) {
+        setSelectedStaffId(schedules[0].id);
       }
       if (claims && claims.length > 0 && !selectedClaimId) {
         setSelectedClaimId(claims[0].id);
@@ -351,10 +360,24 @@ export default function PortfolioDispatchPage() {
                 >
                   {filteredStaff.map((staff) => (
                     <option key={staff.id} value={staff.id}>
-                      {staff.fullName} ({staff.roleTitle}) — დატვირთვა: {staff.activeClaimsCount} საქმე [{staff.email}]
+                      {staff.fullName} ({staff.roleTitle}) — დატვირთვა: {staff.activeClaimsCount ?? staff.activeTaskCount ?? 0} საქმე [{staff.email}]
                     </option>
                   ))}
                 </select>
+                {(() => {
+                  const chosen = staffSchedules.find((s) => s.id === selectedStaffId);
+                  if (!chosen?.workSchedule) return null;
+                  const b = getScheduleStatusBadge(chosen.workSchedule);
+                  return (
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
+                      <span className="text-slate-500">სამუშაო გრაფიკის სტატუსი:</span>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${b.cls}`}>
+                        <span className={`size-1.5 rounded-full ${b.dotCls}`} />
+                        {b.label}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Select Claim */}
@@ -497,6 +520,18 @@ export default function PortfolioDispatchPage() {
             </div>
           </div>
         </div>
+
+        {/* Work Schedule Calendar & Access Control Section (Synced with Staff Registry) */}
+        <StaffWorkScheduleManager
+          staffList={staffSchedules}
+          selectedStaffId={selectedStaffId}
+          onSelectStaffId={(id) => setSelectedStaffId(id)}
+          onScheduleUpdated={(userId, schedule) => {
+            setStaffSchedules((prev) =>
+              prev.map((s) => (s.id === userId ? { ...s, workSchedule: schedule } : s)),
+            );
+          }}
+        />
       </main>
       </div>
     </div>

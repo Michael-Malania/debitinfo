@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { AnalystService, DispatchTaskDto } from './analyst.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -189,6 +189,38 @@ export class AnalystController {
     @CurrentUser() user: any,
   ) {
     return await this.analystService.impersonateStaff(user, userId);
+  }
+
+  // ==========================================================================
+  // STAFF WORK SCHEDULE CALENDAR & HOURLY ACCESS CONTROL
+  // ==========================================================================
+
+  @Get('staff-schedules')
+  async getStaffSchedules() {
+    return await this.analystService.getStaffSchedules();
+  }
+
+  @Put('staff-schedules/:userId')
+  async upsertStaffSchedule(
+    @Param('userId') userId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return await this.analystService.upsertStaffSchedule(userId, body, user);
+  }
+
+  @Post('staff-schedules/:userId/toggle-lock')
+  async toggleStaffScheduleLock(
+    @Param('userId') userId: string,
+    @Body() body: { locked: boolean; reason?: string },
+    @CurrentUser() user: any,
+  ) {
+    return await this.analystService.toggleStaffScheduleLock(
+      userId,
+      Boolean(body?.locked),
+      body?.reason,
+      user,
+    );
   }
 
   // ==========================================================================

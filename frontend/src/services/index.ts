@@ -772,6 +772,21 @@ export const authService = {
       return null;
     }
   },
+
+  async getWorkScheduleStatus(): Promise<{
+    allowed: boolean;
+    locked: boolean;
+    enforceSchedule?: boolean;
+    impersonated?: boolean;
+    reason?: string | null;
+    schedule?: any;
+  }> {
+    try {
+      return await apiFetch('/api/v1/auth/work-schedule-status');
+    } catch {
+      return { allowed: true, locked: false };
+    }
+  },
 };
 
 // ==========================================
@@ -1108,6 +1123,38 @@ export const analystBackendService = {
     return await apiFetch(`/api/v1/analyst/impersonate/${userId}`, {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  },
+
+  async getStaffSchedules(): Promise<any[]> {
+    return await apiFetch('/api/v1/analyst/staff-schedules');
+  },
+
+  async upsertStaffSchedule(
+    userId: string,
+    payload: {
+      enforceSchedule: boolean;
+      scheduleMode: 'AUTO' | 'MANUAL';
+      defaultStartTime: string;
+      defaultEndTime: string;
+      allowedDays: Array<{ date: string; startTime: string; endTime: string }>;
+      isAccessLocked?: boolean;
+    },
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/analyst/staff-schedules/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async toggleStaffScheduleLock(
+    userId: string,
+    locked: boolean,
+    reason?: string,
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/analyst/staff-schedules/${userId}/toggle-lock`, {
+      method: 'POST',
+      body: JSON.stringify({ locked, reason }),
     });
   },
 

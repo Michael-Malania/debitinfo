@@ -11,6 +11,7 @@ export interface JwtPayload {
   personalId: string;
   role: string;
   entityType: string;
+  impersonatedBy?: string;
 }
 
 @Injectable()
@@ -41,6 +42,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         individualProfile: true,
         companyProfile: true,
         staffProfile: true,
+        staffWorkSchedule: true,
       },
     });
 
@@ -48,6 +50,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('მომხმარებელი ვერ მოიძებნა ან ანგარიში შეჩერებულია');
     }
 
-    return user;
+    return {
+      ...user,
+      isImpersonated: Boolean(payload.impersonatedBy),
+      impersonatedBy: payload.impersonatedBy || null,
+    };
   }
 }

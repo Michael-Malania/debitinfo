@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
+import StaffWorkScheduleManager, {
+  EvaluatedWorkSchedule,
+  getScheduleStatusBadge,
+} from '@/components/analyst/StaffWorkScheduleManager';
 
 interface StaffMember {
   id: string;
@@ -18,6 +22,7 @@ interface StaffMember {
   internalExt?: string;
   joinedDate: string;
   photoUrl?: string;
+  workSchedule?: EvaluatedWorkSchedule | null;
   metrics: any;
   activityLogs: any[];
   recommendations: any[];
@@ -518,7 +523,15 @@ export default function StaffRegistryPage() {
                                       <span className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-slate-900'}`}>
                                         {getStaffDisplayName(member)}
                                       </span>
-                                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="აქტიური" />
+                                      {(() => {
+                                        const sb = getScheduleStatusBadge(member.workSchedule);
+                                        return (
+                                          <span
+                                            className={`w-2 h-2 rounded-full shrink-0 ${sb.dotCls}`}
+                                            title={sb.label}
+                                          />
+                                        );
+                                      })()}
                                     </div>
                                     <span className={`text-[11px] block truncate ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
                                       {member.email} • შიდა: {member.internalExt || '—'}
@@ -860,11 +873,25 @@ export default function StaffRegistryPage() {
                         {selectedStaff.fullName.substring(0, 2)}
                       </div>
                       <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-lg font-bold text-slate-900">{getStaffDisplayName(selectedStaff)}</h2>
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                             სტატუსი: აქტიური
                           </span>
+                          {(() => {
+                            const sb = getScheduleStatusBadge(selectedStaff.workSchedule);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setStaffDetailTab('hourly_load')}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer hover:opacity-90 ${sb.cls}`}
+                                title="სამუშაო კალენდრისა და საათების მართვა"
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${sb.dotCls}`} />
+                                <span>{sb.label}</span>
+                              </button>
+                            );
+                          })()}
                         </div>
                         <p className="text-xs text-slate-500 font-medium">
                           {selectedStaff.role === 'ADMIN' ? 'HR & Management' : selectedStaff.department} • როლი: <strong>{getRoleMeta(selectedStaff.role).title}</strong>
@@ -916,7 +943,14 @@ export default function StaffRegistryPage() {
                       }`}
                     >
                       <span className="material-symbols-outlined text-base">schedule</span>
-                      <span>⚡ საათობრივი დატვირთვა (08:00 - 18:00)</span>
+                      <span>
+                        ⚡ საათობრივი დატვირთვა &amp; გრაფიკი
+                        {selectedStaff.workSchedule?.todaySlot
+                          ? ` (${selectedStaff.workSchedule.todaySlot.startTime}–${selectedStaff.workSchedule.todaySlot.endTime})`
+                          : selectedStaff.workSchedule?.enforceSchedule
+                            ? ` (${selectedStaff.workSchedule.totalScheduledDays} დღე)`
+                            : ''}
+                      </span>
                     </button>
 
                     <button
@@ -1108,127 +1142,173 @@ export default function StaffRegistryPage() {
                   </div>
                 )}
 
-                {/* 3. TAB: HOURLY LOAD STUDIO (08:00 - 18:00) */}
+                {/* 3. TAB: HOURLY LOAD STUDIO & WORK SCHEDULE CALENDAR */}
                 {staffDetailTab === 'hourly_load' && (
                   <div className="space-y-5 animate-fadeIn">
+                    {/* Synced Calendar & Hours Access Manager */}
+                    <StaffWorkScheduleManager
+                      fixedStaffId={selectedStaff.id}
+                      staffList={staffList}
+                      onScheduleUpdated={(userId, schedule) => {
+                        setStaffList((prev) =>
+                          prev.map((s) => (s.id === userId ? { ...s, workSchedule: schedule } : s)),
+                        );
+                      }}
+                      title={`საათობრივი გრაფიკი & დატვირთვა — ${getStaffDisplayName(selectedStaff)}`}
+                      subtitle="კალენდარში მონიშნეთ სამუშაო თარიღები (ავტომატური ან ხელით საათები). მონაცემები სინქრონიზებულია პორტფელის განაწილებასთან."
+                    />
+
                     <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="material-symbols-outlined text-primary text-base">schedule</span>
-                            <h4 className="text-sm font-bold text-slate-900">
-                              საათობრივი პიკური დატვირთვა (08:00 - 18:00)
-                            </h4>
-                          </div>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            ზარების მოცულობა და გადახდის დაპირებები (Promise to Pay) საათების მიხედვით
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 self-start sm:self-auto">
-                          <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-mono text-xs font-semibold">
-                            ⚡ პიკი: 11:00 - 13:00 და 15:00 - 17:00
-                          </span>
-                          <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
-                            <button
-                              type="button"
-                              onClick={() => setHourlyScope('employee')}
-                              className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                                hourlyScope === 'employee' ? 'bg-white text-primary font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              თანამშრომელი
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setHourlyScope('department')}
-                              className={`px-2.5 py-1 rounded cursor-pointer transition ${
-                                hourlyScope === 'department' ? 'bg-white text-primary font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                              }`}
-                            >
-                              დეპარტამენტი
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 4 Summary Performance Metrics for Hourly Load */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                          <span className="text-[11px] text-slate-500 block">⚡ პიკური საათი</span>
-                          <span className="text-xl font-bold font-mono text-primary mt-1 block">12:00</span>
-                          <span className="text-[10px] text-slate-400">92 ზარი • 29 PTP</span>
-                        </div>
-                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                          <span className="text-[11px] text-slate-500 block">📞 სულ ზარები დღეს</span>
-                          <span className="text-xl font-bold font-mono text-slate-900 mt-1 block">
-                            {hourlyScope === 'employee' ? (selectedStaff.metrics?.totalCalls || 78) : 647}
-                          </span>
-                          <span className="text-[10px] text-emerald-600 font-semibold">სამუშაო გრაფიკში</span>
-                        </div>
-                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                          <span className="text-[11px] text-slate-500 block">🎯 გადახდის დაპირება (PTP)</span>
-                          <span className="text-xl font-bold font-mono text-emerald-600 mt-1 block">
-                            {hourlyScope === 'employee' ? (selectedStaff.metrics?.ptpCalls || 26) : 207}
-                          </span>
-                          <span className="text-[10px] text-emerald-700">დაფიქსირებული</span>
-                        </div>
-                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                          <span className="text-[11px] text-slate-500 block">📈 კონვერსიის ტემპი</span>
-                          <span className="text-xl font-bold font-mono text-indigo-600 mt-1 block">
-                            {hourlyScope === 'employee' ? (selectedStaff.metrics?.conversionRatePct || 33.3) : 32}%
-                          </span>
-                          <span className="text-[10px] text-indigo-700">შედეგიანი ზარები</span>
-                        </div>
-                      </div>
-
-                      {/* 11-Column Visual Bar Track Diagram */}
                       {(() => {
-                        const maxCalls = Math.max(...hourlyDistribution.map((d: any) => d.callCount || 0), 1);
+                        const ws = selectedStaff.workSchedule;
+                        const activeSlot = ws?.todaySlot || ws?.nextSlot || null;
+                        const shiftStart = activeSlot?.startTime || ws?.defaultStartTime || '08:00';
+                        const shiftEnd = activeSlot?.endTime || ws?.defaultEndTime || '18:00';
+                        const startHr = Number(shiftStart.split(':')[0] || 8);
+                        const endHr = Number(shiftEnd.split(':')[0] || 18);
 
                         return (
-                          <div className="grid grid-cols-11 gap-2 pt-2 items-end">
-                            {hourlyDistribution.map((item: any, idx: number) => {
-                              const count = hourlyScope === 'employee' ? Math.round(item.callCount * 0.4) || 2 : item.callCount;
-                              const ptp = hourlyScope === 'employee' ? Math.round(item.promiseToPayCount * 0.4) || 1 : item.promiseToPayCount;
-                              const barHeightPct = Math.max(16, Math.round((count / (hourlyScope === 'employee' ? maxCalls * 0.4 : maxCalls)) * 85));
+                          <>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="material-symbols-outlined text-primary text-base">schedule</span>
+                                  <h4 className="text-sm font-bold text-slate-900">
+                                    საათობრივი დატვირთვა &amp; სამუშაო ფანჯარა ({shiftStart} - {shiftEnd})
+                                  </h4>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                  {ws?.enforceSchedule
+                                    ? `დაგეგმილია ${ws.totalScheduledDays} დღე • სულ ${ws.totalScheduledHours} სამუშაო საათი (ლურჯი/მწვანე სვეტები = დაშვებული საათები)`
+                                    : 'შეუზღუდავი რეჟიმი — ზარებისა და აქტივობების საათობრივი განაწილება'}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2 self-start sm:self-auto">
+                                <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-mono text-xs font-semibold">
+                                  {ws?.enforceSchedule
+                                    ? `გრაფიკი: ${shiftStart} – ${shiftEnd}`
+                                    : '⚡ პიკი: 11:00 - 13:00 და 15:00 - 17:00'}
+                                </span>
+                                <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => setHourlyScope('employee')}
+                                    className={`px-2.5 py-1 rounded cursor-pointer transition ${
+                                      hourlyScope === 'employee' ? 'bg-white text-primary font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    თანამშრომელი
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setHourlyScope('department')}
+                                    className={`px-2.5 py-1 rounded cursor-pointer transition ${
+                                      hourlyScope === 'department' ? 'bg-white text-primary font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    დეპარტამენტი
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* 4 Summary Performance Metrics synced with Work Schedule */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <span className="text-[11px] text-slate-500 block">📅 დაგეგმილი დღეები</span>
+                                <span className="text-xl font-bold font-mono text-primary mt-1 block">
+                                  {ws?.enforceSchedule ? `${ws.totalScheduledDays} დღე` : '24/7'}
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  {ws?.enforceSchedule ? `სულ ${ws.totalScheduledHours} საათი` : 'შეუზღუდავი'}
+                                </span>
+                              </div>
+                              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <span className="text-[11px] text-slate-500 block">📞 სულ აქტივობა</span>
+                                <span className="text-xl font-bold font-mono text-slate-900 mt-1 block">
+                                  {hourlyScope === 'employee' ? (selectedStaff.metrics?.totalCalls || selectedStaff.activityLogs?.length || 0) : 647}
+                                </span>
+                                <span className={`text-[10px] font-semibold ${ws?.isAccessLocked ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                  {ws?.isAccessLocked ? 'წვდომა გათიშულია' : 'სამუშაო გრაფიკში'}
+                                </span>
+                              </div>
+                              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <span className="text-[11px] text-slate-500 block">🎯 შედეგიანი (PTP / მოგებული)</span>
+                                <span className="text-xl font-bold font-mono text-emerald-600 mt-1 block">
+                                  {hourlyScope === 'employee'
+                                    ? (selectedStaff.metrics?.ptpCalls || selectedStaff.metrics?.wonCases || selectedStaff.metrics?.completed || 0)
+                                    : 207}
+                                </span>
+                                <span className="text-[10px] text-emerald-700">დაფიქსირებული</span>
+                              </div>
+                              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <span className="text-[11px] text-slate-500 block">⏱️ დღის სტატუსი</span>
+                                <span className="text-sm font-bold font-mono text-indigo-700 mt-1.5 block truncate">
+                                  {ws?.enforceSchedule ? `${shiftStart}–${shiftEnd}` : 'თავისუფალი'}
+                                </span>
+                                <span className="text-[10px] text-indigo-700">
+                                  {ws?.remainingMinutesToday !== null && ws?.remainingMinutesToday !== undefined && ws.allowed
+                                    ? `დარჩა ${ws.remainingMinutesToday} წთ`
+                                    : ws?.isAccessLocked
+                                      ? 'დაბლოკილი'
+                                      : 'კალენდრით'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Visual Bar Track Diagram synced to scheduled hours */}
+                            {(() => {
+                              const maxCalls = Math.max(...hourlyDistribution.map((d: any) => d.callCount || 0), 1);
 
                               return (
-                                <div
-                                  key={idx}
-                                  className="flex flex-col items-center group relative cursor-pointer"
-                                  title={`${item.hour}: სულ ${count} ზარი • ${ptp} გადახდის დაპირება (PTP)`}
-                                >
-                                  {/* Top call count badge */}
-                                  <span className="text-[11px] font-bold text-slate-800 mb-1.5 transition group-hover:text-primary">
-                                    {count}
-                                  </span>
+                                <div className="grid grid-cols-11 gap-2 pt-2 items-end">
+                                  {hourlyDistribution.map((item: any, idx: number) => {
+                                    const barHr = Number(String(item.hour || '00:00').split(':')[0]);
+                                    const isWithinScheduledHour = !ws?.enforceSchedule || (barHr >= startHr && barHr < endHr);
+                                    const count = hourlyScope === 'employee' ? Math.round(item.callCount * 0.4) || 2 : item.callCount;
+                                    const ptp = hourlyScope === 'employee' ? Math.round(item.promiseToPayCount * 0.4) || 1 : item.promiseToPayCount;
+                                    const barHeightPct = Math.max(16, Math.round((count / (hourlyScope === 'employee' ? maxCalls * 0.4 : maxCalls)) * 85));
 
-                                  {/* Bar Track Container */}
-                                  <div className="w-full bg-slate-100 rounded-xl h-36 flex flex-col justify-end p-1 border border-slate-200/80 shadow-xs group-hover:border-primary/50 transition-colors">
-                                    <div
-                                      style={{ height: `${barHeightPct}%` }}
-                                      className="w-full bg-gradient-to-t from-primary to-blue-500 rounded-lg transition-all duration-300 flex flex-col items-center justify-between py-1 shadow-xs group-hover:from-blue-700 group-hover:to-blue-600"
-                                    >
-                                      {/* PTP Indicator */}
-                                      {ptp > 0 ? (
-                                        <span className="px-1 py-0.2 bg-white/25 text-white rounded text-[9px] font-extrabold tracking-tight">
-                                          {ptp}
+                                    return (
+                                      <div
+                                        key={idx}
+                                        className="flex flex-col items-center group relative cursor-pointer"
+                                        title={`${item.hour}: ${isWithinScheduledHour ? 'დაშვებული სამუშაო საათი' : 'არასამუშაო საათი (გათიშულია)'} • ${count} აქტივობა`}
+                                      >
+                                        <span className={`text-[11px] font-bold mb-1.5 transition ${isWithinScheduledHour ? 'text-slate-800 group-hover:text-primary' : 'text-slate-400'}`}>
+                                          {count}
                                         </span>
-                                      ) : (
-                                        <span />
-                                      )}
-                                    </div>
-                                  </div>
 
-                                  {/* Bottom Full Hour Label */}
-                                  <span className="text-[11px] font-mono font-medium text-slate-600 text-center mt-2.5 block tracking-tight group-hover:text-slate-900">
-                                    {item.hour}
-                                  </span>
+                                        <div className={`w-full rounded-xl h-36 flex flex-col justify-end p-1 border shadow-xs transition-colors ${isWithinScheduledHour ? 'bg-slate-100 border-slate-200/80 group-hover:border-primary/50' : 'bg-slate-50 border-slate-200/50 opacity-45'}`}>
+                                          <div
+                                            style={{ height: `${barHeightPct}%` }}
+                                            className={`w-full rounded-lg transition-all duration-300 flex flex-col items-center justify-between py-1 shadow-xs ${
+                                              isWithinScheduledHour
+                                                ? 'bg-gradient-to-t from-primary to-blue-500 group-hover:from-blue-700 group-hover:to-blue-600'
+                                                : 'bg-slate-300'
+                                            }`}
+                                          >
+                                            {ptp > 0 ? (
+                                              <span className="px-1 py-0.2 bg-white/25 text-white rounded text-[9px] font-extrabold tracking-tight">
+                                                {ptp}
+                                              </span>
+                                            ) : (
+                                              <span />
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <span className={`text-[11px] font-mono font-medium text-center mt-2.5 block tracking-tight ${isWithinScheduledHour ? 'text-slate-700 font-bold' : 'text-slate-400 line-through'}`}>
+                                          {item.hour}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
                               );
-                            })}
-                          </div>
+                            })()}
+                          </>
                         );
                       })()}
                     </div>

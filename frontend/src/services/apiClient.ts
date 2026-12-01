@@ -137,6 +137,16 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
           }
         }
       }
+      if (
+        res.status === 403 &&
+        json &&
+        (json.error === 'WORK_SCHEDULE_LOCKED' ||
+          (typeof json.message === 'string' && json.message.includes('გათიშულია')))
+      ) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('work-schedule-locked', { detail: json }));
+        }
+      }
       const message = json?.message || json?.error || `API error: ${res.status} ${res.statusText}`;
       throw new Error(Array.isArray(message) ? message.join(', ') : message);
     }

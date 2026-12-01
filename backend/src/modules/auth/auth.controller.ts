@@ -18,6 +18,7 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RsGeVerifyDto } from './dto/rsge-verify.dto';
 import { Public } from '@/common/decorators/public.decorator';
+import { AllowOutsideSchedule } from '@/common/decorators/allow-outside-schedule.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { User } from '@prisma/client';
@@ -97,6 +98,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @AllowOutsideSchedule()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(
@@ -109,12 +111,21 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @AllowOutsideSchedule()
   @Get('me')
   async getMe(@CurrentUser() user: User) {
     return this.authService.getMe(user.id);
   }
 
   @UseGuards(JwtAuthGuard)
+  @AllowOutsideSchedule()
+  @Get('work-schedule-status')
+  async getWorkScheduleStatus(@CurrentUser() user: any) {
+    return this.authService.getWorkScheduleStatus(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @AllowOutsideSchedule()
   @Get('observation-status')
   async getObservationStatus(@CurrentUser() user: User) {
     return this.authService.getObservationStatus(user.id);

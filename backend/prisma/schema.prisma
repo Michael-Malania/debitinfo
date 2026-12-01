@@ -136,6 +136,7 @@ model User {
   givenRecommendations   StaffRecommendation[] @relation("AnalystGivenRecommendations")
   writtenOffDebts        WrittenOffDebt[]      @relation("WrittenOffDebtsByUser")
   writtenOffDebtsAsDebtor WrittenOffDebt[]     @relation("WrittenOffDebtsDebtorUser")
+  staffWorkSchedule      StaffWorkSchedule?
 
   @@index([personalId])
   @@index([email])
@@ -737,5 +738,28 @@ model SystemSetting {
   updatedBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model StaffWorkSchedule {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enforceSchedule  Boolean   @default(false)
+  isAccessLocked   Boolean   @default(false)
+  lockedReason     String?
+  lockedAt         DateTime?
+  scheduleMode     String    @default("AUTO") // "AUTO" | "MANUAL"
+  defaultStartTime String    @default("09:00") // "HH:mm"
+  defaultEndTime   String    @default("18:00") // "HH:mm"
+  timezone         String    @default("Asia/Tbilisi")
+  allowedDays      Json      @default("[]") // Array of { date: "YYYY-MM-DD", startTime: "HH:mm", endTime: "HH:mm" }
+  updatedById      String?
+  updatedByName    String?
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([enforceSchedule])
+  @@index([isAccessLocked])
 }
 

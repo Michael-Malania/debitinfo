@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  ForbiddenException,
   BadRequestException,
   NotFoundException,
   Logger,
@@ -11,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RsGeService } from '@/modules/rsge/rsge.service';
+import { WorkScheduleService } from './work-schedule.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RsGeVerifyDto } from './dto/rsge-verify.dto';
@@ -31,6 +33,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly rsGeService: RsGeService,
+    private readonly workScheduleService: WorkScheduleService,
   ) {}
 
   /**
@@ -177,6 +180,7 @@ export class AuthService {
         individualProfile: true,
         companyProfile: true,
         staffProfile: true,
+        staffWorkSchedule: true,
       },
     });
 
@@ -193,6 +197,16 @@ export class AuthService {
       throw new UnauthorizedException('არასწორი პაროლი');
     }
 
+    if (user.staffWorkSchedule?.enforceSchedule || user.staffWorkSchedule?.isAccessLocked) {
+      const { allowed, evalResult } = await this.workScheduleService.enforceAndAutoLockIfNeeded(
+        user,
+        'LOGIN',
+      );
+      if (!allowed) {
+        throw this.workScheduleService.buildLockedException(evalResult);
+      }
+    }
+
     const tokens = await this.generateTokens(user);
     await this.updateRefreshToken(user.id, tokens.refreshToken);
 
@@ -207,7 +221,10 @@ export class AuthService {
     });
 
     return {
-      user: this.sanitizeUser(user),
+      user: {
+        ...this.sanitizeUser(user),
+        workScheduleStatus: this.workScheduleService.evaluateSchedule(user.staffWorkSchedule),
+      },
       tokens,
     };
   }
@@ -340,6 +357,7 @@ export class AuthService {
           individualProfile: true,
           companyProfile: true,
           staffProfile: true,
+          staffWorkSchedule: true,
         },
       });
 
@@ -352,11 +370,26 @@ export class AuthService {
         throw new UnauthorizedException('ტოკენი გაუქმებულია');
       }
 
-      const tokens = await this.generateTokens(user);
+      if (!payload.impersonatedBy && (user.staffWorkSchedule?.enforceSchedule || user.staffWorkSchedule?.isAccessLocked)) {
+        const { allowed, evalResult } = await this.workScheduleService.enforceAndAutoLockIfNeeded(
+          user,
+          'LOGIN',
+        );
+        if (!allowed) {
+          throw this.workScheduleService.buildLockedException(evalResult);
+        }
+      }
+
+      const tokens = await this.generateTokens(user, {
+        impersonatedBy: payload.impersonatedBy,
+      });
       await this.updateRefreshToken(user.id, tokens.refreshToken);
 
       return { tokens };
     } catch (e) {
+      if (e instanceof ForbiddenException) {
+        throw e;
+      }
       throw new UnauthorizedException('Refresh token-ის ვადა ამოიწურა, გთხოვთ ხელახლა გაიაროთ ავტორიზაცია');
     }
   }
@@ -382,6 +415,7 @@ export class AuthService {
         individualProfile: true,
         companyProfile: true,
         staffProfile: true,
+        staffWorkSchedule: true,
         _count: {
           select: {
             ownedClaims: true,
@@ -395,7 +429,50 @@ export class AuthService {
       throw new UnauthorizedException('მომხმარებელი ვერ მოიძებნა');
     }
 
-    return this.sanitizeUser(user);
+    return {
+      ...this.sanitizeUser(user),
+      workScheduleStatus: this.workScheduleService.evaluateSchedule(user.staffWorkSchedule),
+    };
+  }
+
+  /**
+   * Evaluate & enforce current user's work schedule status (for live UI guard polling)
+   */
+  async getWorkScheduleStatus(user: any) {
+    if (!user) {
+      return { allowed: true, locked: false, enforceSchedule: false };
+    }
+    if (user.isImpersonated) {
+      const evalResult = this.workScheduleService.evaluateSchedule(user.staffWorkSchedule);
+      return {
+        allowed: true,
+        locked: false,
+        impersonated: true,
+        schedule: evalResult,
+      };
+    }
+
+    if (!user.staffWorkSchedule?.enforceSchedule && !user.staffWorkSchedule?.isAccessLocked) {
+      const evalResult = this.workScheduleService.evaluateSchedule(user.staffWorkSchedule);
+      return {
+        allowed: true,
+        locked: false,
+        enforceSchedule: false,
+        schedule: evalResult,
+      };
+    }
+
+    const { allowed, evalResult } = await this.workScheduleService.enforceAndAutoLockIfNeeded(
+      user,
+      'POLL',
+    );
+    return {
+      allowed,
+      locked: !allowed,
+      enforceSchedule: evalResult.enforceSchedule,
+      reason: evalResult.reason,
+      schedule: evalResult,
+    };
   }
 
   /**
@@ -457,7 +534,9 @@ export class AuthService {
       lastHeartbeat: Date.now(),
     });
 
-    const tokens = await this.generateTokens(user);
+    const tokens = await this.generateTokens(user, {
+      impersonatedBy: analystUser?.id || 'analyst',
+    });
     await this.updateRefreshToken(user.id, tokens.refreshToken);
 
     let redirectUrl = '/dashboard';
@@ -535,13 +614,14 @@ export class AuthService {
   // HELPER METHODS
   // ---------------------------------------------------------------------------
 
-  private async generateTokens(user: User): Promise<AuthTokens> {
+  private async generateTokens(user: User, extra?: { impersonatedBy?: string }): Promise<AuthTokens> {
     const payload = {
       sub: user.id,
       email: user.email,
       personalId: user.personalId,
       role: user.role,
       entityType: user.entityType,
+      ...(extra?.impersonatedBy ? { impersonatedBy: extra.impersonatedBy } : {}),
     };
 
     const accessSecret = this.configService.get<string>(

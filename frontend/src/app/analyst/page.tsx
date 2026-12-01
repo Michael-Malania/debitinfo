@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AddDebtorModal, { DebtorFormData } from '@/components/analyst/AddDebtorModal';
 import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSidebar';
+import StaffWorkScheduleManager, {
+  ScheduleStaffItem,
+  getScheduleStatusBadge,
+} from '@/components/analyst/StaffWorkScheduleManager';
 import * as XLSX from 'xlsx';
 import {
   downloadDebtorTemplateXLSX,
@@ -1200,6 +1204,7 @@ export default function AnalystPage() {
 
   // Dynamic Staff, Claims & Workload Dispatcher State
   const [staffOptions, setStaffOptions] = useState<any[]>([]);
+  const [staffSchedules, setStaffSchedules] = useState<ScheduleStaffItem[]>([]);
   const [claimsOptions, setClaimsOptions] = useState<any[]>([]);
   const [workloadStats, setWorkloadStats] = useState<any>(null);
   const [selectedStaffRole, setSelectedStaffRole] = useState<string>('OPERATOR');
@@ -2101,7 +2106,7 @@ export default function AnalystPage() {
   const loadAnalystData = async () => {
     setLoadingData(true);
     try {
-      const [dRes, cRes, staffRes, claimsRes, workloadRes, pendingRes, statuteRes] = await Promise.allSettled([
+      const [dRes, cRes, staffRes, claimsRes, workloadRes, pendingRes, statuteRes, schedulesRes] = await Promise.allSettled([
         analystBackendService.getDebtorsRegistry(),
         analystBackendService.getCreditorsRegistry(),
         analystBackendService.getStaffOptions(),
@@ -2109,6 +2114,7 @@ export default function AnalystPage() {
         analystBackendService.getWorkloadStats(),
         analystBackendService.getPendingDebtors(),
         analystBackendService.getStatuteLimitations({ monthsLookback: 6, monthsLookahead: 6 }),
+        analystBackendService.getStaffSchedules(),
       ]);
 
       if (
@@ -2128,10 +2134,12 @@ export default function AnalystPage() {
       const pendingDebtors = pendingRes.status === 'fulfilled' ? pendingRes.value : [];
       const statute = statuteRes.status === 'fulfilled' ? statuteRes.value : null;
       const approachingClaims = statute?.approachingClaims || [];
+      const schedules = schedulesRes.status === 'fulfilled' ? schedulesRes.value : [];
 
       setExcelDebtors(d || []);
       setExcelCreditors(c || []);
       setStaffOptions(staff || []);
+      setStaffSchedules(schedules || []);
       setClaimsOptions(claims || []);
       setWorkloadStats(workload || null);
       setPendingCreditorDebtors(pendingDebtors || []);
@@ -3166,7 +3174,7 @@ export default function AnalystPage() {
               </div>
             )}
 
-            <form className="space-y-6" onSubmit={handleDispatchTask}>
+            <div className="space-y-6">
               {/* =============================================================== */}
               {/* STEP 1: ROLE CHECKBOXES & STAFF DROPDOWN -> SELECTED STAFF BOX */}
               {/* =============================================================== */}
@@ -3300,6 +3308,7 @@ export default function AnalystPage() {
                         ) : (
                           filteredStaffByRole.map((s) => {
                             const isSelected = s.id === selectedStaffId;
+                            const sb = getScheduleStatusBadge(s.workSchedule);
                             return (
                               <button
                                 key={s.id}
@@ -3322,8 +3331,14 @@ export default function AnalystPage() {
                                     <span className="material-symbols-outlined text-[13px] font-bold">check</span>
                                   </div>
                                   <div className="min-w-0">
-                                    <div className="text-sm font-semibold text-text-primary truncate">
-                                      {s.fullName}
+                                    <div className="text-sm font-semibold text-text-primary truncate flex items-center gap-2">
+                                      <span className="truncate">{s.fullName}</span>
+                                      {s.workSchedule?.enforceSchedule && (
+                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${sb.cls}`}>
+                                          <span className={`size-1.5 rounded-full ${sb.dotCls}`} />
+                                          {sb.label}
+                                        </span>
+                                      )}
                                     </div>
                                     <div className="text-[11px] text-text-muted truncate">
                                       {s.roleTitle} • {s.email}
@@ -3348,6 +3363,24 @@ export default function AnalystPage() {
                 </div>
               </div>
 
+              {/* =============================================================== */}
+              {/* WORK SCHEDULE CALENDAR & HOURLY ACCESS SECTION                  */}
+              {/* =============================================================== */}
+              <StaffWorkScheduleManager
+                staffList={staffSchedules.length > 0 ? staffSchedules : staffOptions}
+                selectedStaffId={selectedStaffId}
+                onSelectStaffId={(id) => setSelectedStaffId(id)}
+                onScheduleUpdated={(userId, schedule) => {
+                  setStaffSchedules((prev) =>
+                    prev.map((s) => (s.id === userId ? { ...s, workSchedule: schedule } : s)),
+                  );
+                  setStaffOptions((prev) =>
+                    prev.map((s) => (s.id === userId ? { ...s, workSchedule: schedule } : s)),
+                  );
+                }}
+              />
+
+              <form className="space-y-6" onSubmit={handleDispatchTask}>
               {/* =============================================================== */}
               {/* STEP 2: CREDITOR (CLIENT COMPANY) SELECTION                     */}
               {/* =============================================================== */}
@@ -3799,7 +3832,8 @@ export default function AnalystPage() {
                   </button>
                 </div>
               </div>
-            </form>
+              </form>
+            </div>
           </section>
         );
       })()}

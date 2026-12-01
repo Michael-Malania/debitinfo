@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import PortalSwitcher from '@/components/PortalSwitcher';
 import ImpersonationBanner from '@/components/ImpersonationBanner';
+import WorkScheduleGuard from '@/components/WorkScheduleGuard';
 
 export const metadata: Metadata = {
   title: 'Debitinfo.GE — დებიტორთა რეესტრი და საკრედიტო რისკების მართვა',
@@ -28,6 +29,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen flex flex-col bg-surface-bg text-text-primary antialiased" suppressHydrationWarning>
+        <WorkScheduleGuard />
         <ImpersonationBanner />
         <PortalSwitcher />
         <div className="flex-1 min-h-0 flex flex-col h-full" suppressHydrationWarning>{children}</div>

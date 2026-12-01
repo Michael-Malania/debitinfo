@@ -3,6 +3,11 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
+import {
+  WorkScheduleService,
+  normalizeAllowedDays,
+  parseTimeToMinutes,
+} from '../auth/work-schedule.service';
 import { UserRole, EntityType, ClaimStatus, ScheduleType, VisitStatus, LegalCaseStatus, CallDisposition } from '@prisma/client';
 
 export interface DispatchTaskDto {
@@ -55,6 +60,7 @@ export class AnalystService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly workScheduleService: WorkScheduleService,
   ) {}
 
   async onModuleInit() {
@@ -854,6 +860,7 @@ export class AnalystService implements OnModuleInit {
       },
       include: {
         staffProfile: true,
+        staffWorkSchedule: true,
         fieldTasks: {
           where: { status: VisitStatus.PENDING },
         },
@@ -914,6 +921,7 @@ export class AnalystService implements OnModuleInit {
         fullName,
         label: `${fullName} — ${roleTitles[u.role]} (${dept})`,
         activeTaskCount,
+        workSchedule: this.workScheduleService.evaluateSchedule(u.staffWorkSchedule),
       };
     });
   }
@@ -2511,6 +2519,7 @@ export class AnalystService implements OnModuleInit {
       },
       include: {
         staffProfile: true,
+        staffWorkSchedule: true,
         individualProfile: true,
         companyProfile: true,
         crmLogs: {
@@ -2746,6 +2755,7 @@ export class AnalystService implements OnModuleInit {
         internalExt: u.staffProfile?.internalExt || '—',
         joinedDate: u.staffProfile?.joinedDate || u.createdAt,
         photoUrl: u.staffProfile?.photoUrl || null,
+        workSchedule: this.workScheduleService.evaluateSchedule(u.staffWorkSchedule),
         metrics,
         activityLogs,
         recommendations,
@@ -2808,6 +2818,210 @@ export class AnalystService implements OnModuleInit {
    */
   async impersonateStaff(analystUser: any, targetUserId: string) {
     return await this.authService.impersonateUser(targetUserId, analystUser);
+  }
+
+  // =========================================================================
+  // STAFF WORK SCHEDULE CALENDAR & HOURLY ACCESS CONTROL
+  // =========================================================================
+
+  async getStaffSchedules() {
+    const staffRoles: UserRole[] = [
+      UserRole.OPERATOR,
+      UserRole.LEGAL,
+      UserRole.FIELD_OFFICER,
+      UserRole.ACCOUNTANT,
+      UserRole.ANALYST,
+      UserRole.ADMIN,
+    ];
+
+    const roleTitles: Record<string, string> = {
+      OPERATOR: 'კრედიტ-მენეჯერი / ოპერატორი',
+      LEGAL: 'იურისტი',
+      FIELD_OFFICER: 'ვიზიტორი',
+      ACCOUNTANT: 'ბუღალტერი',
+      ANALYST: 'რისკ-ანალიტიკოსი',
+      ADMIN: 'ადმინისტრატორი',
+    };
+
+    const users = await this.prisma.user.findMany({
+      where: { role: { in: staffRoles } },
+      include: {
+        staffProfile: true,
+        individualProfile: true,
+        staffWorkSchedule: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return users.map((u) => {
+      const fn = u.staffProfile?.firstName || u.individualProfile?.firstName || '';
+      const ln = u.staffProfile?.lastName || u.individualProfile?.lastName || '';
+      const fullName =
+        u.staffProfile?.fullName || (fn && ln ? `${fn} ${ln}` : u.email.split('@')[0]);
+      return {
+        id: u.id,
+        email: u.email,
+        role: u.role,
+        roleTitle: roleTitles[u.role] || u.role,
+        department: u.staffProfile?.department || this.getDefaultDepartment(u.role),
+        fullName,
+        status: u.status,
+        workSchedule: this.workScheduleService.evaluateSchedule(u.staffWorkSchedule),
+      };
+    });
+  }
+
+  async upsertStaffSchedule(staffUserId: string, dto: any, actorUser?: any) {
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: staffUserId },
+      include: { staffProfile: true },
+    });
+    if (!targetUser) {
+      throw new NotFoundException('თანამშრომელი ვერ მოიძებნა');
+    }
+
+    const enforceSchedule = Boolean(dto?.enforceSchedule);
+    const scheduleMode = dto?.scheduleMode === 'MANUAL' ? 'MANUAL' : 'AUTO';
+    const defaultStartTime = String(dto?.defaultStartTime || '09:00').trim();
+    const defaultEndTime = String(dto?.defaultEndTime || '18:00').trim();
+
+    const defStartMin = parseTimeToMinutes(defaultStartTime);
+    const defEndMin = parseTimeToMinutes(defaultEndTime);
+    if (defStartMin === null || defEndMin === null || defEndMin <= defStartMin) {
+      throw new BadRequestException(
+        'საწყისი და საბოლოო საათები არასწორია (დასრულების დრო უნდა აღემატებოდეს დაწყების დროს)',
+      );
+    }
+
+    const allowedDays = normalizeAllowedDays(dto?.allowedDays);
+    if (enforceSchedule && allowedDays.length === 0) {
+      throw new BadRequestException(
+        'კალენდარული შეზღუდვის ჩასართავად მონიშნეთ მინიმუმ ერთი სამუშაო დღე',
+      );
+    }
+
+    const actorName =
+      actorUser?.staffProfile?.fullName || actorUser?.name || actorUser?.email || 'ანალიტიკოსი';
+    const isAccessLocked =
+      typeof dto?.isAccessLocked === 'boolean' ? dto.isAccessLocked : false;
+
+    const saved = await this.prisma.staffWorkSchedule.upsert({
+      where: { userId: staffUserId },
+      create: {
+        userId: staffUserId,
+        enforceSchedule,
+        isAccessLocked,
+        lockedReason: isAccessLocked ? 'წვდომა გათიშულია ადმინისტრაციის მიერ' : null,
+        lockedAt: isAccessLocked ? new Date() : null,
+        scheduleMode,
+        defaultStartTime,
+        defaultEndTime,
+        timezone: 'Asia/Tbilisi',
+        allowedDays: allowedDays as any,
+        updatedById: actorUser?.id || null,
+        updatedByName: actorName,
+      },
+      update: {
+        enforceSchedule,
+        isAccessLocked,
+        lockedReason: isAccessLocked ? 'წვდომა გათიშულია ადმინისტრაციის მიერ' : null,
+        lockedAt: isAccessLocked ? new Date() : null,
+        scheduleMode,
+        defaultStartTime,
+        defaultEndTime,
+        timezone: 'Asia/Tbilisi',
+        allowedDays: allowedDays as any,
+        updatedById: actorUser?.id || null,
+        updatedByName: actorName,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorUser?.id || null,
+        action: 'WORK_SCHEDULE_UPDATED',
+        entity: 'STAFF_WORK_SCHEDULE',
+        entityId: saved.id,
+        metadata: {
+          targetUserId: staffUserId,
+          enforceSchedule,
+          scheduleMode,
+          daysCount: allowedDays.length,
+          isAccessLocked,
+        },
+      },
+    });
+
+    return {
+      success: true,
+      message: enforceSchedule
+        ? `სამუშაო კალენდარი (${allowedDays.length} დღე) შენახულია და სინქრონიზებულია თანამშრომლისთვის`
+        : 'შეზღუდული სამუშაო გრაფიკი გამორთულია (წვდომა შეუზღუდავია)',
+      workSchedule: this.workScheduleService.evaluateSchedule(saved),
+    };
+  }
+
+  async toggleStaffScheduleLock(
+    staffUserId: string,
+    locked: boolean,
+    reason?: string,
+    actorUser?: any,
+  ) {
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: staffUserId },
+      include: { staffWorkSchedule: true },
+    });
+    if (!targetUser) {
+      throw new NotFoundException('თანამშრომელი ვერ მოიძებნა');
+    }
+
+    const actorName =
+      actorUser?.staffProfile?.fullName || actorUser?.name || actorUser?.email || 'ანალიტიკოსი';
+    const lockMsg =
+      reason?.trim() || 'ანგარიში გათიშულია ანალიტიკოსის/ადმინისტრაციის მიერ';
+
+    const updated = await this.prisma.staffWorkSchedule.upsert({
+      where: { userId: staffUserId },
+      create: {
+        userId: staffUserId,
+        enforceSchedule: true,
+        isAccessLocked: locked,
+        lockedReason: locked ? lockMsg : null,
+        lockedAt: locked ? new Date() : null,
+        scheduleMode: 'AUTO',
+        defaultStartTime: '09:00',
+        defaultEndTime: '18:00',
+        timezone: 'Asia/Tbilisi',
+        allowedDays: [],
+        updatedById: actorUser?.id || null,
+        updatedByName: actorName,
+      },
+      update: {
+        isAccessLocked: locked,
+        lockedReason: locked ? lockMsg : null,
+        lockedAt: locked ? new Date() : null,
+        updatedById: actorUser?.id || null,
+        updatedByName: actorName,
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorUser?.id || null,
+        action: locked ? 'WORK_SCHEDULE_MANUAL_LOCK' : 'WORK_SCHEDULE_UNLOCK',
+        entity: 'STAFF_WORK_SCHEDULE',
+        entityId: updated.id,
+        metadata: { targetUserId: staffUserId, locked },
+      },
+    });
+
+    return {
+      success: true,
+      message: locked
+        ? 'თანამშრომლის წვდომა გათიშულია!'
+        : 'თანამშრომლის წვდომა წარმატებით აღდგენილია!',
+      workSchedule: this.workScheduleService.evaluateSchedule(updated),
+    };
   }
 
   private getDefaultDepartment(role: UserRole): string {

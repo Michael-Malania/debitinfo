@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { WorkScheduleService } from './work-schedule.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { RsGeModule } from '@/modules/rsge/rsge.module';
 
@@ -23,7 +24,7 @@ import { RsGeModule } from '@/modules/rsge/rsge.module';
     RsGeModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService, JwtStrategy, PassportModule],
+  providers: [AuthService, WorkScheduleService, JwtStrategy],
+  exports: [AuthService, WorkScheduleService, JwtStrategy, PassportModule],
 })
 export class AuthModule {}
