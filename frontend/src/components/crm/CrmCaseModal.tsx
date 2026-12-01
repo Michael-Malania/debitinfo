@@ -329,6 +329,9 @@ export default function CrmCaseModal({
 
   const totalDebt = Number(activeClaim?.remainingAmount || activeClaim?.initialAmount || 0);
   const existingSchedule = activeClaim?.schedules?.[0];
+  const lastDispositionInfo = activeClaim?.lastDisposition
+    ? DISPOSITION_OPTIONS.find((opt) => opt.value === activeClaim.lastDisposition)
+    : null;
 
   return (
     <div
@@ -346,6 +349,17 @@ export default function CrmCaseModal({
               <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-primary border border-blue-200 font-mono text-xs font-bold">
                 საქმე #{activeClaim.caseNumber}
               </span>
+              {lastDispositionInfo ? (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${lastDispositionInfo.color}`}
+                >
+                  {lastDispositionInfo.label}
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  ახალი კონტაქტი
+                </span>
+              )}
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
                 Grade {activeClaim.rating || 'E'} (სკორი {activeClaim.riskScore || 0})
               </span>

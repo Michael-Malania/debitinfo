@@ -95,11 +95,33 @@ function splitPersonName(item: any): { firstName: string; lastName: string } {
   };
 }
 
+const GEORGIAN_MONTHS = [
+  'იანვარი',
+  'თებერვალი',
+  'მარტი',
+  'აპრილი',
+  'მაისი',
+  'ივნისი',
+  'ივლისი',
+  'აგვისტო',
+  'სექტემბერი',
+  'ოქტომბერი',
+  'ნოემბერი',
+  'დეკემბერი',
+];
+
 function formatShortDate(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toISOString().split('T')[0];
+}
+
+function formatGeorgianDate(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${d.getDate()} ${GEORGIAN_MONTHS[d.getMonth()]}, ${d.getFullYear()}`;
 }
 
 function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
@@ -1164,14 +1186,65 @@ export default function CrmPage() {
               </div>
             )}
 
-            {/* Active Selection Action Banner — houses controls migrated from the old right panel */}
+            {/* Active Selection Action Banner — houses controls & selected-row metadata */}
             {selectedIds.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-medium animate-fadeIn">
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span className="material-symbols-outlined text-[18px] text-primary">check_circle</span>
                   <span>
                     მონიშნულია <strong className="font-mono">{selectedList.length}</strong> ჩანაწერი ({entityLabel}) — სულ {filteredQueue.length}-დან
                   </span>
+
+                  {selectedIds.length === 1 && selectedList.length === 1 && (() => {
+                    const sel = selectedList[0];
+                    const selDisp = sel.lastDisposition
+                      ? DISPOSITION_LABELS[sel.lastDisposition]
+                      : null;
+                    const selRatingCls = getRatingBadgeClass(sel.rating);
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 pl-2.5 border-l border-blue-200/90">
+                        <span
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-white border border-blue-200 font-mono font-bold text-primary text-[11px]"
+                          title="საქმის N"
+                        >
+                          <span>#{sel.caseNumber}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopyId(e, `#${sel.caseNumber}`)}
+                            title="საქმის N კოპირება"
+                            className="p-0.5 rounded hover:bg-blue-50 text-blue-400 hover:text-primary transition cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[12px]">
+                              {copiedId === `#${sel.caseNumber}` ? 'check' : 'content_copy'}
+                            </span>
+                          </button>
+                        </span>
+
+                        {selDisp ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selDisp.cls}`}
+                            title="ბოლო სტატუსი"
+                          >
+                            {selDisp.label}
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            title="ბოლო სტატუსი"
+                          >
+                            ახალი კონტაქტი
+                          </span>
+                        )}
+
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border font-mono ${selRatingCls}`}
+                          title="რეიტინგი"
+                        >
+                          • Grade {sel.rating || 'E'}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -1250,7 +1323,7 @@ export default function CrmPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted px-1">
               <div className="flex items-center gap-2">
                 <span>
-                  ნაჩვენებია <strong className="text-text-primary">{filteredQueue.length}</strong> ჩანაწერი {entityBaseList.length}-დან
+                  ნაჩვენებია <strong className="text-text-primary">{paginatedQueue.length}</strong> ჩანაწერი {filteredQueue.length}-დან
                 </span>
                 {activeFiltersCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-blue-50 text-primary text-[11px] font-semibold">
@@ -1292,11 +1365,8 @@ export default function CrmPage() {
                         <th className="py-3 px-4">ელ-ფოსტა</th>
                         <th className="py-3 px-4">კრედიტორი</th>
                         <th className="py-3 px-4">მიმდინარე დავალიანება</th>
-                        <th className="py-3 px-4">ვადაგადაცილება</th>
-                        <th className="py-3 px-4">საქმის N</th>
-                        <th className="py-3 px-4">ბოლო სტატუსი</th>
+                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">გრაფიკი</th>
-                        <th className="py-3 px-4">რეიტინგი</th>
                       </>
                     )}
 
@@ -1309,10 +1379,8 @@ export default function CrmPage() {
                         <th className="py-3 px-4">ელ-ფოსტა</th>
                         <th className="py-3 px-4">იურიდიული მისამართი</th>
                         <th className="py-3 px-4">მიმდინარე დავალიანება</th>
-                        <th className="py-3 px-4">ვადაგადაცილება</th>
+                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">კრედიტორი</th>
-                        <th className="py-3 px-4">ბოლო სტატუსი</th>
-                        <th className="py-3 px-4">რეიტინგი</th>
                       </>
                     )}
 
@@ -1324,10 +1392,8 @@ export default function CrmPage() {
                         <th className="py-3 px-4">დირექტორი</th>
                         <th className="py-3 px-4">იურიდიული მისამართი</th>
                         <th className="py-3 px-4">მიმდინარე დავალიანება</th>
-                        <th className="py-3 px-4">ვადაგადაცილება</th>
+                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">კრედიტორი</th>
-                        <th className="py-3 px-4">ბოლო სტატუსი</th>
-                        <th className="py-3 px-4">რეიტინგი</th>
                       </>
                     )}
                   </tr>
@@ -1336,7 +1402,10 @@ export default function CrmPage() {
                 <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                   {loadingQueue && (
                     <tr>
-                      <td colSpan={12} className="py-12 text-center text-text-muted">
+                      <td
+                        colSpan={entityTab === 'PHYSICAL' ? 10 : 9}
+                        className="py-12 text-center text-text-muted"
+                      >
                         <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                           sync
                         </span>
@@ -1347,7 +1416,10 @@ export default function CrmPage() {
 
                   {!loadingQueue && paginatedQueue.length === 0 && (
                     <tr>
-                      <td colSpan={12} className="py-12 text-center text-text-muted">
+                      <td
+                        colSpan={entityTab === 'PHYSICAL' ? 10 : 9}
+                        className="py-12 text-center text-text-muted"
+                      >
                         <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                           call_end
                         </span>
@@ -1359,10 +1431,6 @@ export default function CrmPage() {
                   {!loadingQueue &&
                     paginatedQueue.map((item) => {
                       const isSelected = selectedIds.includes(item.id);
-                      const dispInfo = item.lastDisposition
-                        ? DISPOSITION_LABELS[item.lastDisposition]
-                        : null;
-                      const ratingCls = getRatingBadgeClass(item.rating);
                       const { firstName, lastName } = splitPersonName(item);
 
                       const idCell = (
@@ -1439,42 +1507,13 @@ export default function CrmPage() {
                         </td>
                       );
 
-                      const overdueCell = (
+                      const originationDateCell = (
                         <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold font-mono ${
-                              Number(item.daysOverdue || 0) >= 60
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border border-amber-200'
-                            }`}
-                          >
-                            {item.daysOverdue} დღე
-                          </span>
-                        </td>
-                      );
-
-                      const dispositionCell = (
-                        <td className="py-3 px-4">
-                          {dispInfo ? (
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${dispInfo.cls}`}
-                            >
-                              {dispInfo.label}
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold">
+                            <span className="material-symbols-outlined text-[13px] text-primary">
+                              calendar_today
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              ახალი კონტაქტი
-                            </span>
-                          )}
-                        </td>
-                      );
-
-                      const ratingCell = (
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border font-mono ${ratingCls}`}
-                          >
-                            • Grade {item.rating || 'E'}
+                            {formatGeorgianDate(item.debtOriginationDate || item.createdAt)}
                           </span>
                         </td>
                       );
@@ -1525,11 +1564,7 @@ export default function CrmPage() {
                               {emailCell}
                               {creditorCell}
                               {debtCell}
-                              {overdueCell}
-                              <td className="py-3 px-4 font-mono font-bold text-primary">
-                                #{item.caseNumber}
-                              </td>
-                              {dispositionCell}
+                              {originationDateCell}
                               <td className="py-3 px-4">
                                 {item.hasActiveSchedule ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">
@@ -1540,7 +1575,6 @@ export default function CrmPage() {
                                   <span className="text-text-muted text-[11px]">—</span>
                                 )}
                               </td>
-                              {ratingCell}
                             </>
                           )}
 
@@ -1558,10 +1592,8 @@ export default function CrmPage() {
                                 {item.legalAddress || '—'}
                               </td>
                               {debtCell}
-                              {overdueCell}
+                              {originationDateCell}
                               {creditorCell}
-                              {dispositionCell}
-                              {ratingCell}
                             </>
                           )}
 
@@ -1582,10 +1614,8 @@ export default function CrmPage() {
                                 {item.legalAddress || '—'}
                               </td>
                               {debtCell}
-                              {overdueCell}
+                              {originationDateCell}
                               {creditorCell}
-                              {dispositionCell}
-                              {ratingCell}
                             </>
                           )}
                         </tr>
