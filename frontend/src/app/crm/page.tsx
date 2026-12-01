@@ -95,21 +95,6 @@ function splitPersonName(item: any): { firstName: string; lastName: string } {
   };
 }
 
-const GEORGIAN_MONTHS = [
-  'იანვარი',
-  'თებერვალი',
-  'მარტი',
-  'აპრილი',
-  'მაისი',
-  'ივნისი',
-  'ივლისი',
-  'აგვისტო',
-  'სექტემბერი',
-  'ოქტომბერი',
-  'ნოემბერი',
-  'დეკემბერი',
-];
-
 function formatShortDate(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -117,11 +102,13 @@ function formatShortDate(iso?: string | null): string {
   return d.toISOString().split('T')[0];
 }
 
-function formatGeorgianDate(iso?: string | null): string {
+function formatNumericDate(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return `${d.getDate()} ${GEORGIAN_MONTHS[d.getMonth()]}, ${d.getFullYear()}`;
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  return `${day}.${month}.${d.getFullYear()}`;
 }
 
 function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
@@ -1509,11 +1496,11 @@ export default function CrmPage() {
 
                       const originationDateCell = (
                         <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono text-[11px] font-semibold">
                             <span className="material-symbols-outlined text-[13px] text-primary">
                               calendar_today
                             </span>
-                            {formatGeorgianDate(item.debtOriginationDate || item.createdAt)}
+                            {formatNumericDate(item.debtOriginationDate || item.createdAt)}
                           </span>
                         </td>
                       );
