@@ -189,6 +189,69 @@ export function getScheduleStatusBadge(ws?: EvaluatedWorkSchedule | null): {
   };
 }
 
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+function TimePicker24h({
+  value,
+  onChange,
+  size = 'md',
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  size?: 'md' | 'sm';
+}) {
+  const [rawH, rawM] = String(value || '09:00').split(':');
+  const hh = HOURS_24.includes(rawH) ? rawH : '09';
+  const mm = MINUTES_60.includes(rawM) ? rawM : '00';
+
+  const containerCls =
+    size === 'sm'
+      ? 'h-8 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold'
+      : 'w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold';
+
+  return (
+    <div
+      className={`${containerCls} flex items-center justify-between gap-1 font-mono text-slate-900 focus-within:border-primary focus-within:bg-white transition`}
+    >
+      <div className="flex items-center gap-0.5">
+        <select
+          aria-label="საათი (24 სთ)"
+          value={hh}
+          onChange={(e) => onChange(`${e.target.value}:${mm}`)}
+          className="bg-transparent outline-none cursor-pointer appearance-none px-1 py-0.5 rounded hover:bg-slate-200/70 text-center"
+        >
+          {HOURS_24.map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </select>
+        <span className="text-slate-400 font-bold select-none">:</span>
+        <select
+          aria-label="წუთი"
+          value={mm}
+          onChange={(e) => onChange(`${hh}:${e.target.value}`)}
+          className="bg-transparent outline-none cursor-pointer appearance-none px-1 py-0.5 rounded hover:bg-slate-200/70 text-center"
+        >
+          {MINUTES_60.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+      <span
+        className={`material-symbols-outlined text-slate-400 select-none ${
+          size === 'sm' ? 'text-[14px]' : 'text-[18px]'
+        }`}
+      >
+        schedule
+      </span>
+    </div>
+  );
+}
+
 export default function StaffWorkScheduleManager({
   staffList: externalStaffList,
   fixedStaffId,
@@ -856,36 +919,30 @@ export default function StaffWorkScheduleManager({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                    სამუშაო საათი (აქედან)
+                    სამუშაო საათი (აქედან • 24სთ)
                   </label>
-                  <input
-                    type="time"
+                  <TimePicker24h
                     value={defaultStartTime}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onChange={(val) => {
                       setDefaultStartTime(val);
                       if (calcHoursBetween(val, defaultEndTime) > 0) {
                         handleApplyAutoToAll(val, defaultEndTime);
                       }
                     }}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-slate-900 outline-none focus:border-primary"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                    სამუშაო საათი (აქამდე)
+                    სამუშაო საათი (აქამდე • 24სთ)
                   </label>
-                  <input
-                    type="time"
+                  <TimePicker24h
                     value={defaultEndTime}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onChange={(val) => {
                       setDefaultEndTime(val);
                       if (calcHoursBetween(defaultStartTime, val) > 0) {
                         handleApplyAutoToAll(defaultStartTime, val);
                       }
                     }}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-mono text-sm font-bold text-slate-900 outline-none focus:border-primary"
                   />
                 </div>
                 <div className="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between">
@@ -935,18 +992,16 @@ export default function StaffWorkScheduleManager({
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <input
-                            type="time"
+                          <TimePicker24h
+                            size="sm"
                             value={slot.startTime}
-                            onChange={(e) => handleUpdateDayTime(slot.date, 'startTime', e.target.value)}
-                            className="h-8 px-2 rounded-lg bg-slate-50 border border-slate-200 font-mono text-xs font-semibold outline-none focus:border-primary"
+                            onChange={(val) => handleUpdateDayTime(slot.date, 'startTime', val)}
                           />
                           <span className="text-slate-400 text-xs">—</span>
-                          <input
-                            type="time"
+                          <TimePicker24h
+                            size="sm"
                             value={slot.endTime}
-                            onChange={(e) => handleUpdateDayTime(slot.date, 'endTime', e.target.value)}
-                            className="h-8 px-2 rounded-lg bg-slate-50 border border-slate-200 font-mono text-xs font-semibold outline-none focus:border-primary"
+                            onChange={(val) => handleUpdateDayTime(slot.date, 'endTime', val)}
                           />
                           <span
                             className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-bold ${
