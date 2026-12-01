@@ -26,8 +26,6 @@ interface CrmFiltersState {
   scheduleFilter: 'ALL' | 'HAS_SCHEDULE' | 'NO_SCHEDULE';
   minAmount: string;
   maxAmount: string;
-  minOverdue: string;
-  maxOverdue: string;
   dateFrom: string;
   dateTo: string;
 }
@@ -47,8 +45,6 @@ const INITIAL_CRM_FILTERS: CrmFiltersState = {
   scheduleFilter: 'ALL',
   minAmount: '',
   maxAmount: '',
-  minOverdue: '',
-  maxOverdue: '',
   dateFrom: '',
   dateTo: '',
 };
@@ -190,14 +186,6 @@ function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
     return false;
   }
   if (f.maxAmount.trim() !== '' && !Number.isNaN(Number(f.maxAmount)) && amount > Number(f.maxAmount)) {
-    return false;
-  }
-
-  const overdue = Number(item.daysOverdue || 0);
-  if (f.minOverdue.trim() !== '' && !Number.isNaN(Number(f.minOverdue)) && overdue < Number(f.minOverdue)) {
-    return false;
-  }
-  if (f.maxOverdue.trim() !== '' && !Number.isNaN(Number(f.maxOverdue)) && overdue > Number(f.maxOverdue)) {
     return false;
   }
 
@@ -389,8 +377,6 @@ export default function CrmPage() {
     if (filters.scheduleFilter !== 'ALL') count++;
     if (filters.minAmount.trim()) count++;
     if (filters.maxAmount.trim()) count++;
-    if (filters.minOverdue.trim()) count++;
-    if (filters.maxOverdue.trim()) count++;
     if (filters.dateFrom) count++;
     if (filters.dateTo) count++;
     return count;
@@ -1145,27 +1131,6 @@ export default function CrmPage() {
                         type="number"
                         value={filters.maxAmount}
                         onChange={(e) => updateFilter('maxAmount', e.target.value)}
-                        placeholder="მაქს"
-                        className="w-full h-9 px-2 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      ვადაგადაცილება (დღე -დან / -მდე)
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="number"
-                        value={filters.minOverdue}
-                        onChange={(e) => updateFilter('minOverdue', e.target.value)}
-                        placeholder="მინ"
-                        className="w-full h-9 px-2 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
-                      />
-                      <input
-                        type="number"
-                        value={filters.maxOverdue}
-                        onChange={(e) => updateFilter('maxOverdue', e.target.value)}
                         placeholder="მაქს"
                         className="w-full h-9 px-2 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
                       />
