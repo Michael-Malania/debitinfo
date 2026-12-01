@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
 import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalChartStudioModal from '@/components/legal/LegalChartStudioModal';
+import LegalHeader from '@/components/legal/LegalHeader';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
 
@@ -297,6 +297,8 @@ function buildExcelRows(list: DetailedLegalCase[]) {
       'რეიტინგი': `Grade ${c.amounts.riskRating || 'E'}`,
       'მომდევნო სხდომა': formatShortDate(c.nextHearingDate),
       'სააღსრულებო ფურცელი': c.executionSheetNumber || '—',
+      'ამოღებული თანხა (₾)': c.recoveredAmount ?? 0,
+      'გამომუშავებული ბონუსი (₾)': c.earnedBonus ?? 0,
     };
   });
 }
@@ -309,6 +311,7 @@ export default function LegalPortalPage() {
   const [entityTab, setEntityTab] = useState<EntityTab>('ALL');
   const [loading, setLoading] = useState(true);
   const [cases, setCases] = useState<DetailedLegalCase[]>([]);
+  const [bonusPercent, setBonusPercent] = useState<number>(5);
 
   const [filters, setFilters] = useState<LegalFiltersState>(INITIAL_FILTERS);
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
@@ -317,6 +320,10 @@ export default function LegalPortalPage() {
   const [modalCase, setModalCase] = useState<DetailedLegalCase | null>(null);
   const [isChartStudioOpen, setIsChartStudioOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Pagination (matching Debtors Registry)
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(15);
 
   // Auth Guard
   useEffect(() => {
@@ -344,8 +351,14 @@ export default function LegalPortalPage() {
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      const casesRes = await legalService.getCases({ tab: 'all' });
+      const [casesRes, bonusCfg] = await Promise.all([
+        legalService.getCases({ tab: 'all' }),
+        legalService.getBonusConfig(),
+      ]);
       setCases(casesRes);
+      if (typeof bonusCfg?.bonusPercent === 'number') {
+        setBonusPercent(bonusCfg.bonusPercent);
+      }
     } catch (err) {
       console.error('Failed to fetch legal portal data', err);
     } finally {
@@ -393,6 +406,22 @@ export default function LegalPortalPage() {
     () => filteredCases.reduce((sum, c) => sum + Number(c.amounts.totalClaim || 0), 0),
     [filteredCases],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredCases.length / pageSize));
+  const paginatedCases = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredCases.slice(start, start + pageSize);
+  }, [filteredCases, currentPage, pageSize]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [entityTab, filters]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
 
   const activeFiltersCount = useMemo(() => {
     let count = 0;
@@ -496,50 +525,19 @@ export default function LegalPortalPage() {
   }
 
   return (
-    <div className="bg-bg-main text-text-primary min-h-screen flex flex-col">
-      {/* Top Navigation Header */}
-      <header className="sticky top-0 z-30 bg-surface-card border-b border-border-subtle px-6 py-3 flex items-center justify-between shadow-sm">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="size-9 bg-primary text-white rounded-lg flex items-center justify-center shadow-sm group-hover:bg-primary-hover transition-colors">
-            <span className="material-symbols-outlined text-[20px]">gavel</span>
-          </div>
-          <div>
-            <span className="font-bold text-lg tracking-tight block leading-none text-text-primary">
-              Debitinfo.GE
-            </span>
-            <span className="text-[11px] font-medium text-text-muted">
-              იურიდიული დეპარტამენტის პორტალი
-            </span>
-          </div>
-        </Link>
+    <div className="bg-white text-text-primary min-h-screen flex flex-col">
+      <LegalHeader
+        activeNav="registry"
+        user={user}
+        onLogout={handleLogout}
+        bonusPercent={bonusPercent}
+      />
 
-        <div className="flex items-center gap-3">
-          <div className="text-right hidden sm:block">
-            <p className="text-xs font-bold text-text-primary">
-              {user?.name || 'მთავარი იურისტი'}
-            </p>
-            <p className="text-[11px] text-text-muted">
-              {user?.role === 'ADMIN' ? 'HR / სისტემური ადმინისტრატორი' : 'სასამართლო წარმომადგენლობა'}
-            </p>
-          </div>
-          <div className="size-9 rounded-full bg-blue-50 text-primary flex items-center justify-center font-bold text-xs border border-blue-200">
-            {user?.name ? user.name.substring(0, 2).toUpperCase() : 'იუ'}
-          </div>
-          <button
-            onClick={handleLogout}
-            title="სისტემიდან გასვლა"
-            className="p-1.5 text-text-muted hover:text-rose-600 rounded-md hover:bg-rose-50 transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[18px]">logout</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Debtors-Registry-Aligned Legal Cases Registry Card */}
-        <section className="bg-surface-card rounded-xl border border-border-subtle p-6 shadow-sm space-y-5">
-          {/* Card Header */}
+      {/* Full-Width Edge-to-Edge Main Container (no outer box frames) */}
+      <main className="flex-1 w-full flex flex-col">
+        <section className="w-full flex-1 flex flex-col">
+          <div className="px-4 sm:px-6 pt-5 pb-4 space-y-4">
+          {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">
               <div className="size-11 rounded-xl bg-primary text-white flex items-center justify-center shadow-sm shrink-0">
@@ -1063,9 +1061,11 @@ export default function LegalPortalPage() {
             </div>
           </div>
 
-          {/* Registry Horizontal Table */}
-          <div className="overflow-x-auto rounded-xl border border-border-subtle shadow-2xs">
-            <table className="w-full text-left border-collapse text-xs">
+          </div>
+
+          {/* Full-Width Edge-to-Edge Table */}
+          <div className="overflow-x-auto w-full border-y border-border-subtle flex-1">
+            <table className="w-full text-left border-collapse min-w-[1280px]">
               <thead>
                 <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-3 w-11 text-center">
@@ -1159,7 +1159,7 @@ export default function LegalPortalPage() {
                 )}
 
                 {!loading &&
-                  filteredCases.map((c) => {
+                  paginatedCases.map((c) => {
                     const isSelected = selectedCaseIds.includes(c.id);
                     const stageBadge = getStageBadge(c.stage);
                     const priorityBadge = getPriorityBadge(c.priority);
@@ -1425,6 +1425,81 @@ export default function LegalPortalPage() {
                   })}
               </tbody>
             </table>
+          </div>
+
+          {/* Pagination Footer (matching Debtors Registry) */}
+          <div className="px-4 sm:px-6 py-3.5 bg-slate-50/70 border-b border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-muted select-none">
+            <div className="flex items-center gap-3">
+              <span>
+                ნაჩვენებია{' '}
+                <strong className="text-text-primary font-mono">
+                  {filteredCases.length === 0 ? 0 : (currentPage - 1) * pageSize + 1} -{' '}
+                  {Math.min(currentPage * pageSize, filteredCases.length)}
+                </strong>{' '}
+                / {filteredCases.length} საქმე
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px]">გვერდზე:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="px-2 py-1 rounded-lg border border-border-subtle bg-white text-xs font-semibold text-text-primary focus:outline-none cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 flex items-center gap-1 transition cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-sm">chevron_left</span>
+                <span>წინა</span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                  .map((p, idx, arr) => (
+                    <React.Fragment key={p}>
+                      {idx > 0 && arr[idx - 1] !== p - 1 && (
+                        <span className="px-1 text-slate-400 text-xs">...</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        className={`w-7 h-7 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center ${
+                          currentPage === p
+                            ? 'bg-primary text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white border border-transparent hover:border-border-subtle'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    </React.Fragment>
+                  ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-slate-700 flex items-center gap-1 transition cursor-pointer"
+              >
+                <span>შემდეგი</span>
+                <span className="material-symbols-outlined text-sm">chevron_right</span>
+              </button>
+            </div>
           </div>
         </section>
       </main>

@@ -21,6 +21,8 @@ export interface UpdateLegalCaseDto {
   nextHearingDate?: string | null;
   deadlineDate?: string | null;
   priority?: string;
+  recoveredAmount?: number | null;
+  outcome?: string;
 }
 
 export interface CreateTimelineEventDto {
@@ -149,7 +151,8 @@ export class LegalService {
       ],
     });
 
-    return cases.map((c) => this.formatCase(c));
+    const bonusCfg = await this.getBonusConfig();
+    return cases.map((c) => this.formatCase(c, bonusCfg.bonusPercent));
   }
 
   async getCaseById(id: string) {
@@ -199,7 +202,8 @@ export class LegalService {
       throw new NotFoundException(`Legal case ${id} not found`);
     }
 
-    return this.formatCase(legalCase);
+    const bonusCfg = await this.getBonusConfig();
+    return this.formatCase(legalCase, bonusCfg.bonusPercent);
   }
 
   async updateCase(id: string, dto: UpdateLegalCaseDto, user?: any) {
@@ -241,10 +245,44 @@ export class LegalService {
               ? new Date(dto.deadlineDate)
               : undefined,
         priority: dto.priority !== undefined ? dto.priority : undefined,
+        recoveredAmount:
+          dto.recoveredAmount === null
+            ? null
+            : dto.recoveredAmount !== undefined && !Number.isNaN(Number(dto.recoveredAmount))
+              ? Math.max(0, Math.round(Number(dto.recoveredAmount) * 100) / 100)
+              : undefined,
+        outcome:
+          dto.outcome !== undefined
+            ? dto.outcome
+            : dto.stage === 'CLOSED' && !legalCase.outcome
+              ? 'WON'
+              : undefined,
+        resolvedAt:
+          dto.stage === 'CLOSED' && !legalCase.resolvedAt ? new Date() : undefined,
+        assignedLawyerId:
+          !legalCase.assignedLawyerId && user?.id ? user.id : undefined,
       },
     });
 
     const changeNotes: string[] = [];
+
+    if (dto.recoveredAmount !== undefined) {
+      const oldRec =
+        legalCase.recoveredAmount !== null && legalCase.recoveredAmount !== undefined
+          ? Number(legalCase.recoveredAmount)
+          : null;
+      const newRec =
+        dto.recoveredAmount !== null && !Number.isNaN(Number(dto.recoveredAmount))
+          ? Math.max(0, Math.round(Number(dto.recoveredAmount) * 100) / 100)
+          : null;
+      if (newRec !== oldRec) {
+        changeNotes.push(
+          newRec !== null
+            ? `დასრულებულ საქმეზე ამოღებული თანხა დაფიქსირდა: ${newRec.toLocaleString('ka-GE')} ₾`
+            : 'ამოღებული თანხის ველი გაიწმინდა',
+        );
+      }
+    }
 
     if (
       dto.penaltyAmount !== undefined &&
@@ -481,7 +519,165 @@ export class LegalService {
     };
   }
 
-  private formatCase(c: any) {
+  private static readonly BONUS_KEY = 'LEGAL_BONUS_PERCENT';
+  private static readonly DEFAULT_BONUS_PERCENT = 5;
+
+  async getBonusConfig() {
+    const setting = await this.prisma.systemSetting.findUnique({
+      where: { key: LegalService.BONUS_KEY },
+    });
+    const parsed = setting ? Number(setting.value) : LegalService.DEFAULT_BONUS_PERCENT;
+    return {
+      bonusPercent: Number.isFinite(parsed) && parsed >= 0 ? parsed : LegalService.DEFAULT_BONUS_PERCENT,
+      updatedBy: setting?.updatedBy || 'სისტემური ნაგულისხმევი',
+      updatedAt: setting?.updatedAt || null,
+    };
+  }
+
+  async updateBonusConfig(bonusPercent: number, user?: any) {
+    if (!Number.isFinite(bonusPercent) || bonusPercent < 0 || bonusPercent > 100) {
+      throw new BadRequestException('ბონუსის პროცენტი უნდა იყოს 0-დან 100-მდე');
+    }
+    const cleanPercent = Math.round(bonusPercent * 100) / 100;
+    const actor = user?.name || user?.email || 'ბუღალტერი';
+
+    const saved = await this.prisma.systemSetting.upsert({
+      where: { key: LegalService.BONUS_KEY },
+      update: {
+        value: String(cleanPercent),
+        updatedBy: actor,
+      },
+      create: {
+        key: LegalService.BONUS_KEY,
+        value: String(cleanPercent),
+        updatedBy: actor,
+      },
+    });
+
+    if (user?.id) {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'UPDATE_LEGAL_BONUS_RATE',
+          entity: 'SYSTEM_SETTING',
+          entityId: LegalService.BONUS_KEY,
+          metadata: { bonusPercent: cleanPercent, updatedBy: actor },
+        },
+      });
+    }
+
+    return {
+      bonusPercent: cleanPercent,
+      updatedBy: saved.updatedBy,
+      updatedAt: saved.updatedAt,
+    };
+  }
+
+  async getBonusesSummary(user?: any) {
+    const cfg = await this.getBonusConfig();
+    const rate = cfg.bonusPercent;
+
+    const where: any = { stage: 'CLOSED' };
+    if (user?.role === 'LEGAL' && user?.id) {
+      where.OR = [{ assignedLawyerId: user.id }, { assignedLawyerId: null }];
+    }
+
+    const closedCases = await this.prisma.legalCase.findMany({
+      where,
+      include: {
+        claim: {
+          include: {
+            debtor: {
+              include: {
+                companyProfile: true,
+                individualProfile: true,
+              },
+            },
+            creditor: {
+              include: {
+                companyProfile: true,
+                individualProfile: true,
+              },
+            },
+          },
+        },
+        assignedLawyer: {
+          include: { staffProfile: true },
+        },
+      },
+      orderBy: [{ resolvedAt: 'desc' }, { updatedAt: 'desc' }],
+    });
+
+    const items = closedCases.map((c) => {
+      const formatted = this.formatCase(c, rate);
+      return {
+        id: formatted.id,
+        caseNumber: formatted.caseNumber,
+        courtCaseNumber: formatted.courtCaseNumber,
+        debtorName: formatted.debtor.name,
+        identification: formatted.debtor.identification,
+        isCompany: formatted.debtor.isCompany,
+        creditorName: formatted.creditorName,
+        totalClaim: formatted.amounts.totalClaim,
+        principalAmount: formatted.amounts.principalAmount,
+        recoveredAmount: formatted.recoveredAmount ?? 0,
+        bonusPercent: rate,
+        earnedBonus: formatted.earnedBonus,
+        resolvedAt: formatted.resolvedAt || formatted.updatedAt,
+        assignedLawyerId: formatted.assignedLawyer?.id || null,
+        lawyerName: formatted.assignedLawyer?.name || 'მთავარი იურისტი',
+        lawyerEmail: formatted.assignedLawyer?.email || null,
+      };
+    });
+
+    const lawyerMap = new Map<
+      string,
+      {
+        lawyerId: string;
+        lawyerName: string;
+        lawyerEmail: string | null;
+        casesCount: number;
+        totalRecoveredAmount: number;
+        totalEarnedBonus: number;
+      }
+    >();
+
+    for (const item of items) {
+      const key = item.assignedLawyerId || 'unassigned';
+      const existing = lawyerMap.get(key) || {
+        lawyerId: key,
+        lawyerName: item.lawyerName,
+        lawyerEmail: item.lawyerEmail,
+        casesCount: 0,
+        totalRecoveredAmount: 0,
+        totalEarnedBonus: 0,
+      };
+      existing.casesCount += 1;
+      existing.totalRecoveredAmount =
+        Math.round((existing.totalRecoveredAmount + item.recoveredAmount) * 100) / 100;
+      existing.totalEarnedBonus =
+        Math.round((existing.totalEarnedBonus + item.earnedBonus) * 100) / 100;
+      lawyerMap.set(key, existing);
+    }
+
+    const totalRecoveredAmount =
+      Math.round(items.reduce((s, i) => s + i.recoveredAmount, 0) * 100) / 100;
+    const totalEarnedBonus =
+      Math.round(items.reduce((s, i) => s + i.earnedBonus, 0) * 100) / 100;
+
+    return {
+      bonusPercent: rate,
+      updatedBy: cfg.updatedBy,
+      updatedAt: cfg.updatedAt,
+      totalCases: items.length,
+      totalRecoveredAmount,
+      totalEarnedBonus,
+      byLawyer: Array.from(lawyerMap.values()),
+      cases: items,
+    };
+  }
+
+  private formatCase(c: any, bonusPercent = LegalService.DEFAULT_BONUS_PERCENT) {
     const claim = c.claim;
     const debtor = claim?.debtor;
     const company = debtor?.companyProfile;
@@ -526,6 +722,17 @@ export class LegalService {
       checklistWarningSent: c.checklistWarningSent,
       checklistLawsuitDrafted: c.checklistLawsuitDrafted,
       checklistDutyPaid: c.checklistDutyPaid,
+      recoveredAmount:
+        c.recoveredAmount !== null && c.recoveredAmount !== undefined
+          ? Number(c.recoveredAmount)
+          : null,
+      resolvedAt: c.resolvedAt || null,
+      outcome: c.outcome || 'IN_PROGRESS',
+      legalBonusPercent: bonusPercent,
+      earnedBonus:
+        c.stage === 'CLOSED' && c.recoveredAmount !== null && c.recoveredAmount !== undefined
+          ? Math.round(Number(c.recoveredAmount) * (bonusPercent / 100) * 100) / 100
+          : 0,
       documentsCount: c.documentsCount,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,

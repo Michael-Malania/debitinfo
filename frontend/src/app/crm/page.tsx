@@ -7,7 +7,6 @@ import * as XLSX from 'xlsx';
 import { blogService, authService, crmBackendService } from '@/services';
 import { BlogPost } from '@/types';
 import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
-import CrmChartStudioModal from '@/components/crm/CrmChartStudioModal';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -29,6 +28,8 @@ interface CrmFiltersState {
   maxAmount: string;
   minOverdue: string;
   maxOverdue: string;
+  dateFrom: string;
+  dateTo: string;
 }
 
 const INITIAL_CRM_FILTERS: CrmFiltersState = {
@@ -48,6 +49,8 @@ const INITIAL_CRM_FILTERS: CrmFiltersState = {
   maxAmount: '',
   minOverdue: '',
   maxOverdue: '',
+  dateFrom: '',
+  dateTo: '',
 };
 
 const DISPOSITION_LABELS: Record<string, { label: string; cls: string }> = {
@@ -198,6 +201,14 @@ function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
     return false;
   }
 
+  const dateStr = formatShortDate(item.debtOriginationDate || item.createdAt);
+  if (f.dateFrom && dateStr !== '—' && dateStr < f.dateFrom) {
+    return false;
+  }
+  if (f.dateTo && dateStr !== '—' && dateStr > f.dateTo) {
+    return false;
+  }
+
   return true;
 }
 
@@ -261,7 +272,6 @@ export default function CrmPage() {
   // Modal State
   const [modalClaim, setModalClaim] = useState<any | null>(null);
   const [modalInitialTab, setModalInitialTab] = useState<CrmModalTab>('call');
-  const [isChartStudioOpen, setIsChartStudioOpen] = useState(false);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -381,6 +391,8 @@ export default function CrmPage() {
     if (filters.maxAmount.trim()) count++;
     if (filters.minOverdue.trim()) count++;
     if (filters.maxOverdue.trim()) count++;
+    if (filters.dateFrom) count++;
+    if (filters.dateTo) count++;
     return count;
   }, [filters]);
 
@@ -806,9 +818,6 @@ export default function CrmPage() {
                     <h1 className="text-headline-sm font-headline-sm font-bold text-text-primary">
                       ქოლ-ცენტრის სამუშაო რეესტრი
                     </h1>
-                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold font-mono">
-                      {queue.length} სულ საქმე
-                    </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono">
                       პორტფელის ჯამი: {totalQueueDebt.toLocaleString('ka-GE')} ₾
                     </span>
@@ -817,17 +826,6 @@ export default function CrmPage() {
                     ზარების რიგი, მოვალეთა საკონტაქტო ბაზა, გადახდის გრაფიკები და კომუნიკაციების აღრიცხვა
                   </p>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-border-subtle text-xs font-semibold text-text-secondary">
-                  <span className="material-symbols-outlined text-[15px] text-primary">person</span>
-                  ფიზიკური: <strong className="font-mono text-text-primary">{physicalCount}</strong>
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-border-subtle text-xs font-semibold text-text-secondary">
-                  <span className="material-symbols-outlined text-[15px] text-indigo-600">business</span>
-                  იურიდიული: <strong className="font-mono text-text-primary">{legalCount}</strong>
-                </span>
               </div>
             </div>
 
@@ -961,19 +959,6 @@ export default function CrmPage() {
                     refresh
                   </span>
                   <span>განახლება</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsChartStudioOpen(true)}
-                  className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[17px]">bar_chart</span>
-                  <span>
-                    {selectedList.length > 0
-                      ? `გრაფიკის აგება (${selectedList.length})`
-                      : 'გრაფიკების სტუდია'}
-                  </span>
                 </button>
 
                 <button
@@ -1186,6 +1171,30 @@ export default function CrmPage() {
                       />
                     </div>
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                        თარიღი (-დან)
+                      </label>
+                      <input
+                        type="date"
+                        value={filters.dateFrom}
+                        onChange={(e) => updateFilter('dateFrom', e.target.value)}
+                        className="w-full h-9 px-2 rounded-lg bg-white border border-border-subtle text-[11px] outline-none focus:border-primary"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                        თარიღი (-მდე)
+                      </label>
+                      <input
+                        type="date"
+                        value={filters.dateTo}
+                        onChange={(e) => updateFilter('dateTo', e.target.value)}
+                        className="w-full h-9 px-2 rounded-lg bg-white border border-border-subtle text-[11px] outline-none focus:border-primary"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1259,15 +1268,6 @@ export default function CrmPage() {
                       </button>
                     </>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => setIsChartStudioOpen(true)}
-                    className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-[15px]">bar_chart</span>
-                    <span>გრაფიკის აგება ({selectedList.length})</span>
-                  </button>
 
                   <button
                     type="button"
@@ -1684,13 +1684,6 @@ export default function CrmPage() {
         onClose={() => setModalClaim(null)}
         onUpdated={loadQueueAndStats}
         onExportSingle={(item) => exportToExcel([item], `crm_case_${item.caseNumber}.xlsx`)}
-      />
-
-      {/* Analytics Chart Studio Modal */}
-      <CrmChartStudioModal
-        isOpen={isChartStudioOpen}
-        items={selectedList.length > 0 ? selectedList : filteredQueue}
-        onClose={() => setIsChartStudioOpen(false)}
       />
     </div>
   );

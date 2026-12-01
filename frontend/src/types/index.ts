@@ -139,6 +139,11 @@ export interface DetailedLegalCase {
   checklistWarningSent: boolean;
   checklistLawsuitDrafted: boolean;
   checklistDutyPaid: boolean;
+  recoveredAmount?: number | null;
+  resolvedAt?: string | null;
+  outcome?: string | null;
+  legalBonusPercent?: number;
+  earnedBonus?: number;
   documentsCount: number;
   createdAt: string;
   updatedAt: string;

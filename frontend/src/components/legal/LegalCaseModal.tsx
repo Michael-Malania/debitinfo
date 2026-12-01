@@ -40,6 +40,7 @@ export default function LegalCaseModal({
   const [courtInstanceInput, setCourtInstanceInput] = useState<string>('');
   const [courtCaseNumberInput, setCourtCaseNumberInput] = useState<string>('');
   const [judgeNameInput, setJudgeNameInput] = useState<string>('');
+  const [recoveredAmountInput, setRecoveredAmountInput] = useState<string>('');
   const [opinionText, setOpinionText] = useState<string>('');
   const [warningSent, setWarningSent] = useState(false);
   const [lawsuitDrafted, setLawsuitDrafted] = useState(false);
@@ -78,6 +79,11 @@ export default function LegalCaseModal({
     setCourtInstanceInput(legalCase.courtInstance || '');
     setCourtCaseNumberInput(legalCase.courtCaseNumber || '');
     setJudgeNameInput(legalCase.judgeName || '');
+    setRecoveredAmountInput(
+      legalCase.recoveredAmount !== null && legalCase.recoveredAmount !== undefined
+        ? String(legalCase.recoveredAmount)
+        : ''
+    );
     setOpinionText(legalCase.legalOpinion || '');
     setWarningSent(Boolean(legalCase.checklistWarningSent));
     setLawsuitDrafted(Boolean(legalCase.checklistLawsuitDrafted));
@@ -100,6 +106,8 @@ export default function LegalCaseModal({
       const parsedPenalty = penaltyAmountInput.trim() === '' ? 0 : Number(penaltyAmountInput);
       const parsedDuty =
         courtDutyFeeInput.trim() === '' ? null : Number(courtDutyFeeInput);
+      const parsedRecovered =
+        recoveredAmountInput.trim() === '' ? null : Number(recoveredAmountInput);
 
       const updated = await legalService.updateCase(legalCase.id, {
         stage: currentStage,
@@ -112,6 +120,14 @@ export default function LegalCaseModal({
             : Number.isNaN(parsedDuty)
               ? undefined
               : Math.max(0, parsedDuty),
+        recoveredAmount:
+          currentStage === 'CLOSED'
+            ? parsedRecovered === null
+              ? null
+              : Number.isNaN(parsedRecovered)
+                ? undefined
+                : Math.max(0, parsedRecovered)
+            : undefined,
         courtInstance: courtInstanceInput.trim() || undefined,
         courtCaseNumber: courtCaseNumberInput.trim() || undefined,
         judgeName: judgeNameInput.trim() || undefined,
@@ -398,6 +414,46 @@ export default function LegalCaseModal({
                   </div>
                 </div>
               </div>
+
+              {/* Completed Stage Outcome: Recovered Amount & Lawyer Bonus */}
+              {legalCase.stage === 'CLOSED' && (
+                <div className="p-4 rounded-xl bg-emerald-50/90 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="size-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                      <span className="material-symbols-outlined text-2xl">payments</span>
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-emerald-900">
+                        დასრულებული საქმის ფინანსური შედეგი
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1 text-xs">
+                        <span className="text-emerald-800">
+                          ამოღებული თანხა:{' '}
+                          <strong className="font-mono text-sm text-emerald-950">
+                            {legalCase.recoveredAmount !== null &&
+                            legalCase.recoveredAmount !== undefined
+                              ? `${legalCase.recoveredAmount.toLocaleString('ka-GE')} ₾`
+                              : 'მითითებული არაა'}
+                          </strong>
+                        </span>
+                        <span className="text-emerald-800">
+                          გამომუშავებული ბონუსი ({legalCase.legalBonusPercent ?? 5}%):{' '}
+                          <strong className="font-mono text-sm text-emerald-700">
+                            {(legalCase.earnedBonus ?? 0).toLocaleString('ka-GE')} ₾
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('control')}
+                    className="px-3.5 py-2 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition cursor-pointer self-start sm:self-center shrink-0"
+                  >
+                    ამოღებული თანხის შეყვანა / შეცვლა
+                  </button>
+                </div>
+              )}
 
               {/* Identity & Contact Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -759,6 +815,49 @@ export default function LegalCaseModal({
                   ))}
                 </div>
               </div>
+
+              {currentStage === 'CLOSED' && (
+                <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-emerald-700 text-lg">
+                        workspace_premium
+                      </span>
+                      <span className="text-xs font-bold text-emerald-950">
+                        დასრულებული საქმე — ამოღებული თანხა &amp; იურისტის ბონუსი
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold text-emerald-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
+                      მოქმედი ბონუსი ({legalCase.legalBonusPercent ?? 5}%):{' '}
+                      {(
+                        ((Number(recoveredAmountInput) || 0) * (legalCase.legalBonusPercent ?? 5)) /
+                        100
+                      ).toLocaleString('ka-GE')}{' '}
+                      ₾
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div>
+                      <label className="text-xs font-bold text-emerald-900 block mb-1">
+                        ამოღებული თანხა (₾):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={recoveredAmountInput}
+                        onChange={(e) => setRecoveredAmountInput(e.target.value)}
+                        placeholder="შეიყვანეთ საბოლოოდ ამოღებული თანხა..."
+                        className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
+                    <p className="text-[11px] text-emerald-800 leading-relaxed pt-4">
+                      ბონუსის პროცენტს განსაზღვრავს ბუღალტერი თავისი პორტალიდან — პროცენტის შეცვლა ავტომატურად განაახლებს ყველა დასრულებულ საქმეზე გამომუშავებულ ბონუსს.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

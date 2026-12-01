@@ -218,6 +218,8 @@ export const legalService = {
       nextHearingDate?: string | null;
       deadlineDate?: string | null;
       priority?: string;
+      recoveredAmount?: number | null;
+      outcome?: string;
     }
   ): Promise<DetailedLegalCase | null> {
     try {
@@ -302,6 +304,66 @@ export const legalService = {
       console.error(`[legalService.uploadDocument] Failed:`, err);
       return null;
     }
+  },
+
+  async getBonusConfig(): Promise<{
+    bonusPercent: number;
+    updatedBy?: string;
+    updatedAt?: string | null;
+  }> {
+    try {
+      return await apiFetch('/api/v1/legal/bonus-config');
+    } catch {
+      return { bonusPercent: 5 };
+    }
+  },
+
+  async updateBonusConfig(bonusPercent: number): Promise<{
+    bonusPercent: number;
+    updatedBy?: string;
+    updatedAt?: string | null;
+  }> {
+    return await apiFetch('/api/v1/legal/bonus-config', {
+      method: 'PATCH',
+      body: JSON.stringify({ bonusPercent }),
+    });
+  },
+
+  async getBonusesSummary(): Promise<{
+    bonusPercent: number;
+    updatedBy?: string;
+    updatedAt?: string | null;
+    totalCases: number;
+    totalRecoveredAmount: number;
+    totalEarnedBonus: number;
+    byLawyer: Array<{
+      lawyerId: string;
+      lawyerName: string;
+      lawyerEmail: string | null;
+      casesCount: number;
+      totalRecoveredAmount: number;
+      totalEarnedBonus: number;
+    }>;
+    cases: Array<{
+      id: string;
+      caseNumber: string;
+      courtCaseNumber?: string | null;
+      debtorName: string;
+      identification: string;
+      isCompany: boolean;
+      creditorName: string;
+      totalClaim: number;
+      principalAmount: number;
+      recoveredAmount: number;
+      bonusPercent: number;
+      earnedBonus: number;
+      resolvedAt: string;
+      assignedLawyerId?: string | null;
+      lawyerName: string;
+      lawyerEmail?: string | null;
+    }>;
+  }> {
+    return await apiFetch('/api/v1/legal/bonuses');
   },
 };
 

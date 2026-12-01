@@ -731,3 +731,11 @@ model WrittenOffDebt {
   @@index([stagedItemId])
 }
 
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+

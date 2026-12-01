@@ -23,11 +23,11 @@ import { UserRole } from '@prisma/client';
 
 @Controller('api/v1/legal')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.LEGAL, UserRole.ADMIN)
 export class LegalController {
   constructor(private readonly legalService: LegalService) {}
 
   @Get('cases')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async getLegalCases(
     @Query('stage') stage?: string,
     @Query('tab') tab?: string,
@@ -38,16 +38,40 @@ export class LegalController {
   }
 
   @Get('stats')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async getLegalStats() {
     return await this.legalService.getLegalStats();
   }
 
+  @Get('bonus-config')
+  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ADMIN)
+  async getBonusConfig() {
+    return await this.legalService.getBonusConfig();
+  }
+
+  @Patch('bonus-config')
+  @Roles(UserRole.ACCOUNTANT, UserRole.ADMIN)
+  async updateBonusConfig(
+    @Body() body: { bonusPercent: number },
+    @CurrentUser() user: any,
+  ) {
+    return await this.legalService.updateBonusConfig(Number(body?.bonusPercent), user);
+  }
+
+  @Get('bonuses')
+  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ADMIN)
+  async getBonusesSummary(@CurrentUser() user: any) {
+    return await this.legalService.getBonusesSummary(user);
+  }
+
   @Get('cases/:id')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async getCaseById(@Param('id') id: string) {
     return await this.legalService.getCaseById(id);
   }
 
   @Patch('cases/:id')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async updateCase(
     @Param('id') id: string,
     @Body() dto: UpdateLegalCaseDto,
@@ -57,6 +81,7 @@ export class LegalController {
   }
 
   @Post('cases/:id/timeline')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async addTimelineEvent(
     @Param('id') id: string,
     @Body() dto: CreateTimelineEventDto,
@@ -66,6 +91,7 @@ export class LegalController {
   }
 
   @Post('cases/:id/documents')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async addDocument(
     @Param('id') id: string,
     @Body() dto: AddDocumentDto,
@@ -74,6 +100,7 @@ export class LegalController {
   }
 
   @Post('cases/:id/documents/upload')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
   async uploadDocument(
     @Param('id') id: string,
     @Req() req: any,

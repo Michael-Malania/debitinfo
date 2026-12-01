@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { authService, paymentsService, PaymentReceiptItem, AuthUser } from '@/services';
+import * as XLSX from 'xlsx';
+import { authService, paymentsService, legalService, PaymentReceiptItem, AuthUser } from '@/services';
 
 export default function AccountantDashboardPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [activeSection, setActiveSection] = useState<'payments' | 'bonuses'>('payments');
   const [receipts, setReceipts] = useState<PaymentReceiptItem[]>([]);
   const [metrics, setMetrics] = useState({
     totalCount: 0,
@@ -19,6 +21,14 @@ export default function AccountantDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Legal Bonuses Config & Summary State
+  const [bonusSummary, setBonusSummary] = useState<Awaited<
+    ReturnType<typeof legalService.getBonusesSummary>
+  > | null>(null);
+  const [bonusPercentInput, setBonusPercentInput] = useState<string>('5');
+  const [savingBonusRate, setSavingBonusRate] = useState(false);
+  const [bonusToast, setBonusToast] = useState<string | null>(null);
 
   // Accountant Confirmation Modal
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentReceiptItem | null>(null);
@@ -45,10 +55,17 @@ export default function AccountantDashboardPage() {
         }
         setCurrentUser(me);
 
-        const data = await paymentsService.getAccountantPayments();
+        const [data, bonusData] = await Promise.all([
+          paymentsService.getAccountantPayments(),
+          legalService.getBonusesSummary().catch(() => null),
+        ]);
         if (isMounted && data) {
           setReceipts(data.receipts);
           setMetrics(data.metrics);
+        }
+        if (isMounted && bonusData) {
+          setBonusSummary(bonusData);
+          setBonusPercentInput(String(bonusData.bonusPercent ?? 5));
         }
       } catch (err) {
         console.warn('Could not load accountant data:', err);
@@ -61,6 +78,55 @@ export default function AccountantDashboardPage() {
       isMounted = false;
     };
   }, [router]);
+
+  const handleSaveBonusRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Number(bonusPercentInput);
+    if (Number.isNaN(val) || val < 0 || val > 100) {
+      alert('გთხოვთ მიუთითოთ ბონუსის ვალიდური პროცენტი 0-დან 100-მდე.');
+      return;
+    }
+    setSavingBonusRate(true);
+    try {
+      await legalService.updateBonusConfig(val);
+      const refreshed = await legalService.getBonusesSummary();
+      setBonusSummary(refreshed);
+      setBonusPercentInput(String(refreshed.bonusPercent));
+      setBonusToast(
+        `იურისტის ბონუსის განაკვეთი (${refreshed.bonusPercent}%) განახლდა და აისახა ყველა დასრულებულ საქმეზე!`,
+      );
+      setTimeout(() => setBonusToast(null), 5000);
+    } catch (err: any) {
+      alert(err?.message || 'ბონუსის პროცენტის განახლება ვერ მოხერხდა');
+    } finally {
+      setSavingBonusRate(false);
+    }
+  };
+
+  const handleExportBonusesXlsx = () => {
+    const list = bonusSummary?.cases || [];
+    if (list.length === 0) {
+      alert('დასრულებული იურიდიული საქმეები ჯერ არ არის.');
+      return;
+    }
+    const rows = list.map((c, idx) => ({
+      '#': idx + 1,
+      'საქმის N': c.caseNumber,
+      'იურისტი': c.lawyerName,
+      'მოვალე': c.debtorName,
+      'კრედიტორი': c.creditorName,
+      'ამოღებული თანხა (₾)': c.recoveredAmount,
+      'ბონუსის განაკვეთი (%)': c.bonusPercent,
+      'დარიცხული ბონუსი (₾)': c.earnedBonus,
+      'დასრულების თარიღი': c.resolvedAt
+        ? new Date(c.resolvedAt).toISOString().split('T')[0]
+        : '—',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'იურისტების ბონუსები');
+    XLSX.writeFile(wb, `debitinfo_accountant_legal_bonuses_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
 
   const handleLogout = async () => {
     await authService.logout();
@@ -260,13 +326,208 @@ export default function AccountantDashboardPage() {
               დებიტორების მიერ ატვირთული ქვითრების მონიტორინგი, კრედიტორის ნაცვლად სატელეფონო დასტურის საფუძველზე თანხის ასახვა და ოფიციალური ბრძანებების გენერირება.
             </p>
           </div>
-          <div className="flex items-center gap-2 self-start md:self-center">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              სისტემა აქტიურია
-            </span>
+          <div className="flex items-center gap-2 self-start md:self-center flex-wrap">
+            <button
+              type="button"
+              onClick={() => setActiveSection('payments')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                activeSection === 'payments'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                  : 'bg-white text-text-secondary border-border-subtle hover:bg-slate-50'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">receipt_long</span>
+              <span>გადახდის ქვითრები ({receipts.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('bonuses')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                activeSection === 'bonuses'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                  : 'bg-white text-text-secondary border-border-subtle hover:bg-slate-50'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">workspace_premium</span>
+              <span>იურისტების ბონუსები ({bonusSummary?.bonusPercent ?? 5}%)</span>
+            </button>
           </div>
         </div>
+
+        {/* LAWYER BONUS RATE CONFIG & BREAKDOWN SECTION */}
+        <section
+          className={`bg-surface-card rounded-2xl border p-6 shadow-xs space-y-5 ${
+            activeSection === 'bonuses' ? 'border-emerald-300' : 'border-border-subtle'
+          }`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border-subtle">
+            <div className="flex items-start gap-3">
+              <div className="size-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]">percent</span>
+              </div>
+              <div>
+                <h2 className="font-bold text-body-lg text-text-primary">
+                  იურისტების ბონუსის განაკვეთი და დარიცხვები (დასრულებული საქმეები)
+                </h2>
+                <p className="text-xs text-text-muted mt-0.5">
+                  ბონუსის პროცენტის შეცვლისას ავტომატურად იცვლება ყველა დასრულებულ იურიდიულ საქმეზე დარიცხული ბონუსის ოდენობა.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveBonusRate} className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="text-xs font-bold text-text-secondary">ბონუსის პროცენტი (%):</label>
+              <div className="relative w-28">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={bonusPercentInput}
+                  onChange={(e) => setBonusPercentInput(e.target.value)}
+                  className="w-full h-9 pl-3 pr-7 rounded-lg border border-emerald-300 bg-white text-sm font-mono font-bold text-emerald-800 focus:outline-none focus:border-emerald-600"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-700">
+                  %
+                </span>
+              </div>
+              <button
+                type="submit"
+                disabled={savingBonusRate}
+                className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[16px]">save</span>
+                <span>{savingBonusRate ? 'ინახება...' : 'ყველაზე გავრცელება'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportBonusesXlsx}
+                className="h-9 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-text-primary text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">download</span>
+                <span>Excel</span>
+              </button>
+            </form>
+          </div>
+
+          {bonusToast && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+              <span className="material-symbols-outlined text-emerald-600 text-[18px]">check_circle</span>
+              <span>{bonusToast}</span>
+            </div>
+          )}
+
+          {/* Summary Row per Lawyer & Overall */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <span className="text-[11px] font-bold text-emerald-800 uppercase block">
+                მოქმედი ბონუსის %
+              </span>
+              <span className="text-2xl font-extrabold font-mono text-emerald-700 mt-1 block">
+                {bonusSummary?.bonusPercent ?? 5}%
+              </span>
+              <span className="text-[11px] text-emerald-800/80">
+                ბოლო განახლება: {bonusSummary?.updatedBy || 'სისტემა'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-border-subtle">
+              <span className="text-[11px] font-bold text-text-muted uppercase block">
+                გასაცემი საერთო ბონუსი
+              </span>
+              <span className="text-2xl font-extrabold font-mono text-primary mt-1 block">
+                {(bonusSummary?.totalEarnedBonus ?? 0).toLocaleString('ka-GE')} ₾
+              </span>
+              <span className="text-[11px] text-text-muted">
+                {bonusSummary?.totalCases ?? 0} დასრულებული საქმიდან
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-border-subtle">
+              <span className="text-[11px] font-bold text-text-muted uppercase block">
+                სულ ამოღებული თანხა
+              </span>
+              <span className="text-2xl font-extrabold font-mono text-text-primary mt-1 block">
+                {(bonusSummary?.totalRecoveredAmount ?? 0).toLocaleString('ka-GE')} ₾
+              </span>
+              <span className="text-[11px] text-text-muted">იურიდიული წარმოებით</span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-border-subtle">
+              <span className="text-[11px] font-bold text-text-muted uppercase block">
+                იურისტების განაწილება
+              </span>
+              <div className="mt-1 space-y-1 max-h-16 overflow-y-auto text-xs">
+                {bonusSummary && bonusSummary.byLawyer.length > 0 ? (
+                  bonusSummary.byLawyer.map((l) => (
+                    <div key={l.lawyerId} className="flex justify-between gap-2">
+                      <span className="font-semibold text-text-primary truncate">{l.lawyerName}</span>
+                      <span className="font-mono font-bold text-emerald-700 shrink-0">
+                        {l.totalEarnedBonus.toLocaleString('ka-GE')} ₾
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <span className="text-[11px] text-text-muted">დასრულებული საქმეები ჯერ არ არის</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {activeSection === 'bonuses' && (
+            <div className="overflow-x-auto rounded-xl border border-border-subtle">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-border-subtle text-text-muted text-[11px] font-bold uppercase whitespace-nowrap">
+                    <th className="py-3 px-4">საქმის N</th>
+                    <th className="py-3 px-4">იურისტი</th>
+                    <th className="py-3 px-4">მოვალე</th>
+                    <th className="py-3 px-4">კრედიტორი</th>
+                    <th className="py-3 px-4 text-right">ამოღებული თანხა</th>
+                    <th className="py-3 px-4 text-center">ბონუსის %</th>
+                    <th className="py-3 px-4 text-right">დარიცხული ბონუსი</th>
+                    <th className="py-3 px-4">დასრულების თარიღი</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle bg-white">
+                  {(!bonusSummary || bonusSummary.cases.length === 0) ? (
+                    <tr>
+                      <td colSpan={8} className="py-10 text-center text-text-muted">
+                        დასრულებული იურიდიული საქმეები ამოღებული თანხით ჯერ არ მოიძებნა.
+                      </td>
+                    </tr>
+                  ) : (
+                    bonusSummary.cases.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50 whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono font-bold text-primary">#{c.caseNumber}</td>
+                        <td className="py-3 px-4 font-semibold text-text-primary">{c.lawyerName}</td>
+                        <td className="py-3 px-4 text-text-primary">{c.debtorName}</td>
+                        <td className="py-3 px-4 text-text-secondary">{c.creditorName}</td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-text-primary">
+                          {c.recoveredAmount.toLocaleString('ka-GE')} ₾
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-primary border border-blue-200 font-mono font-bold text-[11px]">
+                            {c.bonusPercent}%
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-extrabold text-emerald-700">
+                          +{c.earnedBonus.toLocaleString('ka-GE')} ₾
+                        </td>
+                        <td className="py-3 px-4 font-mono text-text-muted">
+                          {c.resolvedAt ? new Date(c.resolvedAt).toLocaleDateString('ka-GE') : '—'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {activeSection === 'payments' && (
+        <>
 
         {/* METRICS CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -530,6 +791,8 @@ export default function AccountantDashboardPage() {
             </table>
           </div>
         </section>
+        </>
+        )}
       </main>
 
       {/* ACCOUNTANT CONFIRMATION & ORDER GENERATION MODAL */}
