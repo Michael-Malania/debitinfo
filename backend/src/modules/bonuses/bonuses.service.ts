@@ -3,7 +3,6 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   UserRole,
   VisitStatus,
-  CallDisposition,
   PaymentReceiptStatus,
 } from '@prisma/client';
 
@@ -36,8 +35,8 @@ export const BONUS_ROLE_META: Record<BonusStaffRole, BonusRoleConfigMeta> = {
     settingKey: 'OPERATOR_BONUS_PERCENT',
     defaultPercent: 2,
     titleKa: 'კრედიტ მენეჯერები (CRM)',
-    subtitleKa: 'მოლაპარაკებებით დაფარული და შეთანხმებული (PTP) თანხების მიხედვით',
-    baseAmountLabelKa: 'დაფარული / შეთანხმებული (₾)',
+    subtitleKa: 'დებიტორის მიერ დადასტურებული გრაფიკებისა და დამოწმებული გადახდების მიხედვით',
+    baseAmountLabelKa: 'დადასტურებული შეთანხმება / გადახდა (₾)',
   },
   ACCOUNTANT: {
     settingKey: 'ACCOUNTANT_BONUS_PERCENT',
@@ -188,10 +187,17 @@ export class BonusesService {
     let items: BonusRecordItem[] = [];
 
     if (role === 'LEGAL') {
-      const where: any = { stage: 'CLOSED' };
-      if (scopeUserId) {
-        where.OR = [{ assignedLawyerId: scopeUserId }, { assignedLawyerId: null }];
-      }
+      const recoveryFilter = {
+        OR: [{ stage: 'CLOSED' }, { recoveredAmount: { gt: 0 } }],
+      };
+      const where: any = scopeUserId
+        ? {
+            AND: [
+              recoveryFilter,
+              { OR: [{ assignedLawyerId: scopeUserId }, { assignedLawyerId: null }] },
+            ],
+          }
+        : recoveryFilter;
       const rows = await this.prisma.legalCase.findMany({
         where,
         include: {
@@ -206,30 +212,32 @@ export class BonusesService {
         orderBy: [{ resolvedAt: 'desc' }, { updatedAt: 'desc' }],
       });
 
-      items = rows.map((c) => {
-        const d = extractDebtorMeta(c.claim?.debtor);
-        const baseAmount = roundMoney(Number(c.recoveredAmount || 0));
-        return {
-          id: c.id,
-          caseNumber: c.caseNumber,
-          reference: c.courtCaseNumber || c.courtInstance || 'დასრულებული საქმე',
-          debtorName: d.name,
-          identification: d.identification,
-          creditorName: extractCreditorName(c.claim?.creditor),
-          claimAmount: roundMoney(Number(c.claim?.remainingAmount || 0)),
-          baseAmount,
-          bonusPercent: rate,
-          earnedBonus: roundMoney(baseAmount * (rate / 100)),
-          resolvedAt: c.resolvedAt || c.updatedAt,
-          employeeId: c.assignedLawyerId || 'unassigned-legal',
-          employeeName:
-            c.assignedLawyer?.staffProfile?.fullName ||
-            c.assignedLawyer?.email ||
-            'მთავარი იურისტი',
-          employeeEmail: c.assignedLawyer?.email || null,
-          categoryLabel: 'იურიდიული დასრულება',
-        };
-      });
+      items = rows
+        .map((c) => {
+          const d = extractDebtorMeta(c.claim?.debtor);
+          const baseAmount = roundMoney(Number(c.recoveredAmount || 0));
+          return {
+            id: c.id,
+            caseNumber: c.caseNumber,
+            reference: c.courtCaseNumber || c.courtInstance || 'დასრულებული საქმე',
+            debtorName: d.name,
+            identification: d.identification,
+            creditorName: extractCreditorName(c.claim?.creditor),
+            claimAmount: roundMoney(Number(c.claim?.remainingAmount || 0)),
+            baseAmount,
+            bonusPercent: rate,
+            earnedBonus: roundMoney(baseAmount * (rate / 100)),
+            resolvedAt: c.resolvedAt || c.updatedAt,
+            employeeId: c.assignedLawyerId || 'unassigned-legal',
+            employeeName:
+              c.assignedLawyer?.staffProfile?.fullName ||
+              c.assignedLawyer?.email ||
+              'მთავარი იურისტი',
+            employeeEmail: c.assignedLawyer?.email || null,
+            categoryLabel: 'დადასტურებული ამოღება',
+          };
+        })
+        .filter((i) => i.baseAmount > 0);
     } else if (role === 'FIELD_OFFICER') {
       const where: any = { status: VisitStatus.COMPLETED };
       if (scopeUserId) {
@@ -249,44 +257,127 @@ export class BonusesService {
         orderBy: [{ completedAt: 'desc' }, { updatedAt: 'desc' }],
       });
 
-      items = tasks.map((t) => {
-        const d = extractDebtorMeta(t.claim?.debtor);
-        const paidDelta = Math.max(
-          0,
-          Number(t.claim?.initialAmount || 0) - Number(t.claim?.remainingAmount || 0),
-        );
-        const fallbackBase = paidDelta > 0 ? paidDelta : Number(t.claim?.remainingAmount || 0);
+      items = tasks
+        .map((t) => {
+          const d = extractDebtorMeta(t.claim?.debtor);
+          const paidDelta = Math.max(
+            0,
+            Number(t.claim?.initialAmount || 0) - Number(t.claim?.remainingAmount || 0),
+          );
+          const baseAmount = roundMoney(
+            t.collectedAmount !== null && t.collectedAmount !== undefined
+              ? Number(t.collectedAmount)
+              : paidDelta,
+          );
+          return {
+            id: t.id,
+            caseNumber: t.claim?.caseNumber || '—',
+            reference: `${t.district} • ${t.addressSnapshot}`,
+            debtorName: d.name,
+            identification: d.identification,
+            creditorName: extractCreditorName(t.claim?.creditor),
+            claimAmount: roundMoney(Number(t.claim?.remainingAmount || 0)),
+            baseAmount,
+            bonusPercent: rate,
+            earnedBonus: roundMoney(baseAmount * (rate / 100)),
+            resolvedAt: t.completedAt || t.updatedAt,
+            employeeId: t.officerId,
+            employeeName:
+              t.officer?.staffProfile?.fullName || t.officer?.email || 'საველე ვიზიტორი',
+            employeeEmail: t.officer?.email || null,
+            categoryLabel: 'დადასტურებული ვიზიტი',
+          };
+        })
+        .filter((i) => i.baseAmount > 0);
+    } else if (role === 'OPERATOR') {
+      // Only APPROVED repayment schedules (confirmed by debtor) and CONFIRMED payment receipts qualify
+      const operatorUsers = await this.prisma.user.findMany({
+        where: { role: UserRole.OPERATOR },
+        include: { staffProfile: true },
+      });
+      const opMap = new Map(operatorUsers.map((u) => [u.id, u]));
+      const fallbackOp = operatorUsers[0];
+
+      const scheduleWhere: any = {
+        approvalStatus: 'APPROVED',
+        isActive: true,
+      };
+      if (scopeUserId) {
+        scheduleWhere.OR = [
+          { createdById: scopeUserId },
+          { claim: { assignedOperatorId: scopeUserId } },
+        ];
+      }
+
+      const approvedSchedules = await this.prisma.repaymentSchedule.findMany({
+        where: scheduleWhere,
+        include: {
+          installments: true,
+          claim: {
+            include: {
+              debtor: { include: { companyProfile: true, individualProfile: true } },
+              creditor: { include: { companyProfile: true, individualProfile: true } },
+            },
+          },
+        },
+        orderBy: [{ debtorRespondedAt: 'desc' }, { updatedAt: 'desc' }],
+      });
+
+      const approvedClaimIds = new Set<string>();
+      for (const s of approvedSchedules) {
+        const empUser =
+          (s.createdById ? opMap.get(s.createdById) : null) ||
+          (s.claim?.assignedOperatorId ? opMap.get(s.claim.assignedOperatorId) : null) ||
+          fallbackOp;
+        if (!empUser) continue;
+        if (scopeUserId && empUser.id !== scopeUserId) continue;
+
+        const installmentsSum = Array.isArray(s.installments)
+          ? s.installments.reduce((acc, inst) => acc + Number(inst.amount || 0), 0)
+          : 0;
         const baseAmount = roundMoney(
-          t.collectedAmount !== null && t.collectedAmount !== undefined
-            ? Number(t.collectedAmount)
-            : fallbackBase,
+          installmentsSum > 0
+            ? installmentsSum
+            : Number(s.totalMonths || 0) * Number(s.monthlyAmount || 0),
         );
-        return {
-          id: t.id,
-          caseNumber: t.claim?.caseNumber || '—',
-          reference: `${t.district} • ${t.addressSnapshot}`,
+        if (baseAmount <= 0) continue;
+
+        approvedClaimIds.add(s.claimId);
+        const d = extractDebtorMeta(s.claim?.debtor);
+        items.push({
+          id: s.id,
+          caseNumber: s.claim?.caseNumber || '—',
+          reference: `გრაფიკი • ${s.totalMonths} თვე (დადასტურებულია)`,
           debtorName: d.name,
           identification: d.identification,
-          creditorName: extractCreditorName(t.claim?.creditor),
-          claimAmount: roundMoney(Number(t.claim?.remainingAmount || 0)),
+          creditorName: extractCreditorName(s.claim?.creditor),
+          claimAmount: roundMoney(Number(s.claim?.remainingAmount || 0)),
           baseAmount,
           bonusPercent: rate,
           earnedBonus: roundMoney(baseAmount * (rate / 100)),
-          resolvedAt: t.completedAt || t.updatedAt,
-          employeeId: t.officerId,
+          resolvedAt: s.debtorRespondedAt || s.updatedAt,
+          employeeId: empUser.id,
           employeeName:
-            t.officer?.staffProfile?.fullName || t.officer?.email || 'საველე ვიზიტორი',
-          employeeEmail: t.officer?.email || null,
-          categoryLabel: 'შესრულებული ვიზიტი',
-        };
-      });
-    } else if (role === 'OPERATOR') {
-      const logWhere: any = { disposition: CallDisposition.PROMISE_TO_PAY };
-      if (scopeUserId) {
-        logWhere.operatorId = scopeUserId;
+            empUser.staffProfile?.fullName || empUser.email || 'კრედიტ მენეჯერი',
+          employeeEmail: empUser.email || null,
+          categoryLabel: 'დადასტურებული შეთანხმება',
+        });
       }
-      const ptpLogs = await this.prisma.crmCallLog.findMany({
-        where: logWhere,
+
+      const receiptWhere: any = {
+        status: {
+          in: [
+            PaymentReceiptStatus.CONFIRMED_BY_CREDITOR,
+            PaymentReceiptStatus.CONFIRMED_BY_ACCOUNTANT,
+          ],
+        },
+        claim: {
+          assignedOperatorId: scopeUserId ? scopeUserId : { not: null },
+        },
+      };
+
+      const confirmedReceipts = await this.prisma.paymentReceipt.findMany({
+        where: receiptWhere,
         include: {
           claim: {
             include: {
@@ -294,43 +385,37 @@ export class BonusesService {
               creditor: { include: { companyProfile: true, individualProfile: true } },
             },
           },
-          operator: { include: { staffProfile: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ confirmedAt: 'desc' }, { updatedAt: 'desc' }],
       });
 
-      // Deduplicate per claim+operator so multiple calls on the same claim don't double-count
-      const seen = new Set<string>();
-      for (const l of ptpLogs) {
-        const key = `${l.operatorId}:${l.claimId}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+      for (const r of confirmedReceipts) {
+        if (approvedClaimIds.has(r.claimId)) continue;
+        const op = r.claim?.assignedOperatorId
+          ? opMap.get(r.claim.assignedOperatorId)
+          : undefined;
+        if (!op) continue;
 
-        const d = extractDebtorMeta(l.claim?.debtor);
-        const paidDelta = Math.max(
-          0,
-          Number(l.claim?.initialAmount || 0) - Number(l.claim?.remainingAmount || 0),
-        );
-        const baseAmount = roundMoney(
-          paidDelta > 0 ? paidDelta : Number(l.promisedAmount || 0),
-        );
+        const baseAmount = roundMoney(Number(r.amount || 0));
+        if (baseAmount <= 0) continue;
+
+        const d = extractDebtorMeta(r.claim?.debtor);
         items.push({
-          id: l.id,
-          caseNumber: l.claim?.caseNumber || '—',
-          reference: l.claim?.agreementNumber || 'სატელეფონო შეთანხმება (PTP)',
-          debtorName: d.name,
+          id: r.id,
+          caseNumber: r.claim?.caseNumber || r.receiptNumber,
+          reference: `ქვითარი #${r.receiptNumber}`,
+          debtorName: r.debtorName || d.name,
           identification: d.identification,
-          creditorName: extractCreditorName(l.claim?.creditor),
-          claimAmount: roundMoney(Number(l.claim?.remainingAmount || 0)),
+          creditorName: r.creditorName || extractCreditorName(r.claim?.creditor),
+          claimAmount: roundMoney(Number(r.claim?.remainingAmount || 0)),
           baseAmount,
           bonusPercent: rate,
           earnedBonus: roundMoney(baseAmount * (rate / 100)),
-          resolvedAt: l.createdAt,
-          employeeId: l.operatorId,
-          employeeName:
-            l.operator?.staffProfile?.fullName || l.operator?.email || 'კრედიტ მენეჯერი',
-          employeeEmail: l.operator?.email || null,
-          categoryLabel: paidDelta > 0 ? 'დაფარული თანხა' : 'დაპირებული (PTP)',
+          resolvedAt: r.confirmedAt || r.paymentDate || r.updatedAt,
+          employeeId: op.id,
+          employeeName: op.staffProfile?.fullName || op.email || 'კრედიტ მენეჯერი',
+          employeeEmail: op.email || null,
+          categoryLabel: 'დადასტურებული გადახდა',
         });
       }
     } else if (role === 'ACCOUNTANT') {

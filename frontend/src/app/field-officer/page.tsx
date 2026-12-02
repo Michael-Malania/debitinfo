@@ -28,6 +28,8 @@ export default function FieldOfficerPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [districtFilter, setDistrictFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(5);
 
   // Form submission
   const [reportStatus, setReportStatus] = useState<string>('COMPLETED');
@@ -87,6 +89,10 @@ export default function FieldOfficerPage() {
     }
   }, [statusFilter, districtFilter]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, districtFilter, pageSize]);
+
   const handleCompleteTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTask) return;
@@ -124,6 +130,10 @@ export default function FieldOfficerPage() {
       t.caseNumber.toLowerCase().includes(q)
     );
   });
+
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTasks = filteredTasks.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   if (!authorized) {
     return (
@@ -343,7 +353,7 @@ export default function FieldOfficerPage() {
                     <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">ვიზიტების მარშრუტი</h2>
                   </div>
                   <span className="text-label-sm font-label-sm font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                    სულ: {filteredTasks.length}
+                    ნაჩვენებია: {paginatedTasks.length} / {filteredTasks.length}
                   </span>
                 </div>
                 {/* Search Bar */}
@@ -403,7 +413,7 @@ export default function FieldOfficerPage() {
                     <span>მითითებული ფილტრით ვიზიტები არ მოიძებნა</span>
                   </div>
                 )}
-                {filteredTasks.map((t) => {
+                {paginatedTasks.map((t) => {
                   const isSelected = selectedTask?.id === t.id;
                   const isCompleted = t.status === 'COMPLETED';
                   const isUnreachable = t.status === 'UNREACHABLE';
@@ -487,6 +497,82 @@ export default function FieldOfficerPage() {
                   );
                 })}
               </div>
+
+              {/* ROUTE PAGINATION BAR */}
+              {!loadingTasks && filteredTasks.length > 0 && (
+                <div className="bg-surface-card rounded-xl border border-border-subtle px-3.5 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-text-muted">
+                    <span>
+                      გვერდი <strong className="text-text-primary">{safePage}</strong> / {totalPages}
+                    </span>
+                    <span className="text-border-subtle">•</span>
+                    <label className="flex items-center gap-1.5">
+                      <span>გვერდზე:</span>
+                      <select
+                        value={pageSize}
+                        onChange={(e) => setPageSize(Number(e.target.value))}
+                        className="px-2 py-1 rounded-md border border-border-subtle bg-white text-text-primary font-semibold text-xs outline-none focus:border-primary cursor-pointer"
+                      >
+                        <option value={5}>5</option>
+                        <option value={10}>10</option>
+                        <option value={15}>15</option>
+                        <option value={25}>25</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="size-7 rounded-lg border border-border-subtle flex items-center justify-center text-text-secondary hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      aria-label="წინა გვერდი"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">chevron_left</span>
+                    </button>
+
+                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                      .filter((pageNum) => {
+                        if (totalPages <= 5) return true;
+                        if (pageNum === 1 || pageNum === totalPages) return true;
+                        return Math.abs(pageNum - safePage) <= 1;
+                      })
+                      .map((pageNum, idx, arr) => {
+                        const prev = arr[idx - 1];
+                        const showEllipsis = prev && pageNum - prev > 1;
+                        return (
+                          <React.Fragment key={pageNum}>
+                            {showEllipsis && (
+                              <span className="px-1 text-text-muted font-mono">...</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setCurrentPage(pageNum)}
+                              className={`min-w-[28px] h-7 px-2 rounded-lg text-xs font-mono font-bold transition cursor-pointer ${
+                                pageNum === safePage
+                                  ? 'bg-primary text-white shadow-2xs'
+                                  : 'border border-border-subtle bg-white text-text-secondary hover:bg-slate-50'
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          </React.Fragment>
+                        );
+                      })}
+
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="size-7 rounded-lg border border-border-subtle flex items-center justify-center text-text-secondary hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      aria-label="შემდეგი გვერდი"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* RIGHT COLUMN: SELECTED DEBTOR PROFILE & REPORT FORM */}

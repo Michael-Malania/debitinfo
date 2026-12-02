@@ -577,10 +577,18 @@ export class LegalService {
     const cfg = await this.getBonusConfig();
     const rate = cfg.bonusPercent;
 
-    const where: any = { stage: 'CLOSED' };
-    if (user?.role === 'LEGAL' && user?.id) {
-      where.OR = [{ assignedLawyerId: user.id }, { assignedLawyerId: null }];
-    }
+    const recoveryFilter = {
+      OR: [{ stage: 'CLOSED' }, { recoveredAmount: { gt: 0 } }],
+    };
+    const where: any =
+      user?.role === 'LEGAL' && user?.id
+        ? {
+            AND: [
+              recoveryFilter,
+              { OR: [{ assignedLawyerId: user.id }, { assignedLawyerId: null }] },
+            ],
+          }
+        : recoveryFilter;
 
     const closedCases = await this.prisma.legalCase.findMany({
       where,
@@ -730,7 +738,9 @@ export class LegalService {
       outcome: c.outcome || 'IN_PROGRESS',
       legalBonusPercent: bonusPercent,
       earnedBonus:
-        c.stage === 'CLOSED' && c.recoveredAmount !== null && c.recoveredAmount !== undefined
+        c.recoveredAmount !== null &&
+        c.recoveredAmount !== undefined &&
+        (c.stage === 'CLOSED' || Number(c.recoveredAmount) > 0)
           ? Math.round(Number(c.recoveredAmount) * (bonusPercent / 100) * 100) / 100
           : 0,
       documentsCount: c.documentsCount,

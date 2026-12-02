@@ -11,6 +11,7 @@ import {
   BonusStaffRole,
 } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
+import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
 const ROLE_CARDS_META: Array<{
   role: BonusStaffRole;
@@ -58,6 +59,8 @@ export default function AnalystBonusesManagementPage() {
 
   const [overview, setOverview] = useState<AnalystBonusesOverview | null>(null);
   const [activeRoleTab, setActiveRoleTab] = useState<BonusStaffRole>('LEGAL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [rateInputs, setRateInputs] = useState<Record<BonusStaffRole, string>>({
     LEGAL: '5',
     FIELD_OFFICER: '3',
@@ -171,6 +174,12 @@ export default function AnalystBonusesManagementPage() {
   }
 
   const activeSummary = overview?.byRole?.[activeRoleTab] || null;
+  const activeItems = activeSummary?.items || [];
+  const { paginated: paginatedActiveItems, safePage } = paginateItems(
+    activeItems,
+    currentPage,
+    pageSize,
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-body-md antialiased">
@@ -294,7 +303,10 @@ export default function AnalystBonusesManagementPage() {
               return (
                 <div
                   key={meta.role}
-                  onClick={() => setActiveRoleTab(meta.role)}
+                  onClick={() => {
+                    setActiveRoleTab(meta.role);
+                    setCurrentPage(1);
+                  }}
                   className={`bg-white rounded-2xl border p-5 shadow-2xs transition cursor-pointer flex flex-col justify-between gap-4 ${
                     isSelected
                       ? 'border-primary ring-2 ring-primary/15'
@@ -425,14 +437,14 @@ export default function AnalystBonusesManagementPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
-                    {activeSummary.items.length === 0 ? (
+                    {activeItems.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="py-10 text-center text-slate-400">
                           ამ დეპარტამენტში დაბონუსებული ოპერაციები ჯერ არ ფიქსირდება.
                         </td>
                       </tr>
                     ) : (
-                      activeSummary.items.map((item) => (
+                      paginatedActiveItems.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50 whitespace-nowrap">
                           <td className="py-3 px-4 font-bold text-slate-900">{item.employeeName}</td>
                           <td className="py-3 px-4 font-mono font-bold text-primary">
@@ -465,6 +477,18 @@ export default function AnalystBonusesManagementPage() {
                   </tbody>
                 </table>
               </div>
+
+              <PaginationBar
+                totalItems={activeItems.length}
+                shownCount={paginatedActiveItems.length}
+                currentPage={safePage}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setCurrentPage(1);
+                }}
+              />
             </section>
           )}
         </main>

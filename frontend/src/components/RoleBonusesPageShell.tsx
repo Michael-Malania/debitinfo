@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, bonusesService, BonusStaffRole, RoleBonusSummaryData } from '@/services';
+import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
 interface RoleBonusesPageShellProps {
   role: BonusStaffRole;
@@ -32,6 +33,8 @@ export default function RoleBonusesPageShell({
   const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<RoleBonusSummaryData | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -118,7 +121,9 @@ export default function RoleBonusesPageShell({
     );
   }
 
-  const maxBase = Math.max(1, ...(summary?.items || []).map((c) => c.baseAmount || 0));
+  const allItems = summary?.items || [];
+  const { paginated: paginatedItems, safePage } = paginateItems(allItems, currentPage, pageSize);
+  const maxBase = Math.max(1, ...allItems.map((c) => c.baseAmount || 0));
 
   return (
     <div className="bg-bg-main text-text-primary min-h-screen flex flex-col">
@@ -287,7 +292,7 @@ export default function RoleBonusesPageShell({
                 </span>
               </div>
               <div className="space-y-2.5">
-                {summary.items.slice(0, 12).map((item) => {
+                {paginatedItems.map((item) => {
                   const pct = Math.max(4, Math.round((item.baseAmount / maxBase) * 100));
                   return (
                     <div key={item.id} className="space-y-1">
@@ -346,7 +351,7 @@ export default function RoleBonusesPageShell({
                   </tr>
                 )}
                 {!loading &&
-                  summary?.items.map((item) => (
+                  paginatedItems.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-mono font-bold text-primary whitespace-nowrap">
                         #{item.caseNumber}
@@ -381,6 +386,20 @@ export default function RoleBonusesPageShell({
               </tbody>
             </table>
           </div>
+
+          {!loading && (
+            <PaginationBar
+              totalItems={allItems.length}
+              shownCount={paginatedItems.length}
+              currentPage={safePage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+            />
+          )}
         </div>
       </main>
     </div>

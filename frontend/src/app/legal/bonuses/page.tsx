@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
 import LegalHeader from '@/components/legal/LegalHeader';
+import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
 export default function LegalBonusesPage() {
   const router = useRouter();
   const [authChecking, setAuthChecking] = useState(true);
   const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [summary, setSummary] = useState<Awaited<
     ReturnType<typeof legalService.getBonusesSummary>
   > | null>(null);
@@ -100,7 +103,9 @@ export default function LegalBonusesPage() {
     );
   }
 
-  const maxRecovered = Math.max(1, ...(summary?.cases || []).map((c) => c.recoveredAmount || 0));
+  const allCases = summary?.cases || [];
+  const { paginated: paginatedCases, safePage } = paginateItems(allCases, currentPage, pageSize);
+  const maxRecovered = Math.max(1, ...allCases.map((c) => c.recoveredAmount || 0));
 
   return (
     <div className="bg-bg-main text-text-primary min-h-screen flex flex-col">
@@ -185,7 +190,7 @@ export default function LegalBonusesPage() {
               {summary?.bonusPercent ?? 5}%
             </p>
             <span className="text-[11px] text-text-muted mt-1 block">
-              განსაზღვრულია ბუღალტრის მიერ ({summary?.updatedBy || 'სისტემა'})
+              მართულია ანალიტიკოსის მიერ ({summary?.updatedBy || 'სისტემა'})
             </span>
           </div>
 
@@ -209,7 +214,7 @@ export default function LegalBonusesPage() {
               ბონუსების განაწილება დასრულებული საქმეების მიხედვით
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {summary.cases.slice(0, 9).map((c) => {
+              {paginatedCases.map((c) => {
                 const pct = Math.max(4, Math.round((c.recoveredAmount / maxRecovered) * 100));
                 return (
                   <div
@@ -279,7 +284,7 @@ export default function LegalBonusesPage() {
               )}
 
               {!loading &&
-                summary?.cases.map((c) => (
+                paginatedCases.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/70 whitespace-nowrap">
                     <td className="py-3 px-4 font-mono font-bold text-primary">#{c.caseNumber}</td>
                     <td className="py-3 px-4 font-medium text-text-primary">{c.debtorName}</td>
@@ -307,6 +312,22 @@ export default function LegalBonusesPage() {
             </tbody>
           </table>
         </div>
+
+        {!loading && (
+          <div className="px-4 sm:px-6 py-4 border-t border-border-subtle bg-white">
+            <PaginationBar
+              totalItems={allCases.length}
+              shownCount={paginatedCases.length}
+              currentPage={safePage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+            />
+          </div>
+        )}
       </main>
     </div>
   );
