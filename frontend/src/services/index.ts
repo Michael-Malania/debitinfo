@@ -1487,3 +1487,82 @@ export const paymentsService = {
     });
   },
 };
+
+export type BonusStaffRole = 'LEGAL' | 'FIELD_OFFICER' | 'OPERATOR' | 'ACCOUNTANT';
+
+export interface RoleBonusRecordItem {
+  id: string;
+  caseNumber: string;
+  reference: string;
+  debtorName: string;
+  identification: string;
+  creditorName: string;
+  claimAmount: number;
+  baseAmount: number;
+  bonusPercent: number;
+  earnedBonus: number;
+  resolvedAt: string;
+  employeeId: string;
+  employeeName: string;
+  employeeEmail: string | null;
+  categoryLabel: string;
+}
+
+export interface RoleBonusSummaryData {
+  role: BonusStaffRole;
+  roleTitle: string;
+  subtitle: string;
+  baseAmountLabel: string;
+  bonusPercent: number;
+  updatedBy: string;
+  updatedAt: string | null;
+  totalRecords: number;
+  totalBaseAmount: number;
+  totalEarnedBonus: number;
+  byEmployee: Array<{
+    employeeId: string;
+    employeeName: string;
+    employeeEmail: string | null;
+    recordsCount: number;
+    totalBaseAmount: number;
+    totalEarnedBonus: number;
+  }>;
+  items: RoleBonusRecordItem[];
+}
+
+export interface AnalystBonusesOverview {
+  overall: {
+    totalEarnedBonus: number;
+    totalBaseAmount: number;
+    totalRecords: number;
+  };
+  configs: Array<{
+    role: BonusStaffRole;
+    roleTitle: string;
+    bonusPercent: number;
+    updatedBy: string;
+    updatedAt: string | null;
+  }>;
+  byRole: Record<BonusStaffRole, RoleBonusSummaryData>;
+}
+
+export const bonusesService = {
+  async getMySummary(role?: BonusStaffRole): Promise<RoleBonusSummaryData> {
+    const qs = role ? `?role=${encodeURIComponent(role)}` : '';
+    return await apiFetch<RoleBonusSummaryData>(`/api/v1/bonuses/my-summary${qs}`);
+  },
+
+  async getAnalystOverview(): Promise<AnalystBonusesOverview> {
+    return await apiFetch<AnalystBonusesOverview>('/api/v1/bonuses/overview');
+  },
+
+  async updateRoleConfig(role: BonusStaffRole, bonusPercent: number) {
+    return await apiFetch<{ role: BonusStaffRole; bonusPercent: number; updatedBy: string; updatedAt: string }>(
+      '/api/v1/bonuses/config',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ role, bonusPercent }),
+      },
+    );
+  },
+};

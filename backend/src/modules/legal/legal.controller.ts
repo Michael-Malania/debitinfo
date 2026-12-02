@@ -44,13 +44,13 @@ export class LegalController {
   }
 
   @Get('bonus-config')
-  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ADMIN)
+  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ANALYST, UserRole.ADMIN)
   async getBonusConfig() {
     return await this.legalService.getBonusConfig();
   }
 
   @Patch('bonus-config')
-  @Roles(UserRole.ACCOUNTANT, UserRole.ADMIN)
+  @Roles(UserRole.ANALYST, UserRole.ACCOUNTANT, UserRole.ADMIN)
   async updateBonusConfig(
     @Body() body: { bonusPercent: number },
     @CurrentUser() user: any,
@@ -59,7 +59,7 @@ export class LegalController {
   }
 
   @Get('bonuses')
-  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ADMIN)
+  @Roles(UserRole.LEGAL, UserRole.ACCOUNTANT, UserRole.ANALYST, UserRole.ADMIN)
   async getBonusesSummary(@CurrentUser() user: any) {
     return await this.legalService.getBonusesSummary(user);
   }

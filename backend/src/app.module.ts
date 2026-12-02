@@ -11,6 +11,7 @@ import { LegalModule } from './modules/legal/legal.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { BonusesModule } from './modules/bonuses/bonuses.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { WorkScheduleGuard } from './common/guards/work-schedule.guard';
@@ -33,6 +34,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
     VisitsModule,
     CrmModule,
     PaymentsModule,
+    BonusesModule,
   ],
   providers: [
     {

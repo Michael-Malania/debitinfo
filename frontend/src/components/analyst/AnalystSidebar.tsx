@@ -14,6 +14,7 @@ export type AnalystViewType =
   | 'risk-zone'
   | 'expired-consignments'
   | 'staff'
+  | 'bonuses'
   | 'written-off';
 
 interface AnalystSidebarProps {
@@ -147,6 +148,10 @@ export default function AnalystSidebar({
   const handleNavClick = (view: AnalystViewType) => {
     if (view === 'staff') {
       router.push('/analyst/staff');
+      return;
+    }
+    if (view === 'bonuses') {
+      router.push('/analyst/bonuses');
       return;
     }
     if (view === 'written-off') {
@@ -318,6 +323,20 @@ export default function AnalystSidebar({
             }`}
           >
             <span className="material-symbols-outlined text-[20px]">groups</span>
+          </button>
+
+          {/* Bonuses & Statistics Management */}
+          <button
+            type="button"
+            onClick={() => handleNavClick('bonuses')}
+            title="ბონუსები & სტატისტიკა"
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              activeView === 'bonuses'
+                ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 ring-2 ring-emerald-500/20'
+                : 'text-emerald-600 hover:bg-slate-100'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[20px]">workspace_premium</span>
           </button>
 
           {/* Written-off Debts Registry */}
@@ -596,6 +615,36 @@ export default function AnalystSidebar({
                 }`}
               >
                 HR
+              </span>
+            </Link>
+
+            {/* 7.5 Bonuses & Statistics Management */}
+            <Link
+              href="/analyst/bonuses"
+              className={`flex items-center justify-between px-3 py-2.5 rounded-lg transition-colors font-body-md font-medium ${
+                activeView === 'bonuses'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-700 hover:text-emerald-700 hover:bg-emerald-50/60'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={`material-symbols-outlined text-[20px] ${
+                    activeView === 'bonuses' ? 'text-white' : 'text-emerald-600'
+                  }`}
+                >
+                  workspace_premium
+                </span>
+                <span>ბონუსები &amp; სტატისტიკა</span>
+              </div>
+              <span
+                className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                  activeView === 'bonuses'
+                    ? 'bg-white/20 text-white border border-white/30'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}
+              >
+                KPI%
               </span>
             </Link>
 

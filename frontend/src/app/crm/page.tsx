@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
-import { blogService, authService, crmBackendService } from '@/services';
+import { blogService, authService, crmBackendService, bonusesService } from '@/services';
 import { BlogPost } from '@/types';
 import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
 
@@ -249,6 +249,7 @@ export default function CrmPage() {
   const [authorized, setAuthorized] = useState(false);
   const [currentTab, setCurrentTab] = useState<CrmTab>('calls');
   const [entityTab, setEntityTab] = useState<EntityTab>('ALL');
+  const [crmBonusPercent, setCrmBonusPercent] = useState<number>(2);
 
   const [queue, setQueue] = useState<any[]>([]);
   const [loadingQueue, setLoadingQueue] = useState(false);
@@ -289,12 +290,16 @@ export default function CrmPage() {
   const loadQueueAndStats = useCallback(async () => {
     setLoadingQueue(true);
     try {
-      const [q, stats] = await Promise.all([
+      const [q, stats, bonusInfo] = await Promise.all([
         crmBackendService.getQueue(),
         crmBackendService.getStats(),
+        bonusesService.getMySummary('OPERATOR').catch(() => null),
       ]);
       setQueue(q || []);
       setCrmStats(stats || {});
+      if (bonusInfo && typeof bonusInfo.bonusPercent === 'number') {
+        setCrmBonusPercent(bonusInfo.bonusPercent);
+      }
     } catch (err) {
       console.warn('Could not load CRM queue/stats:', err);
     } finally {
@@ -524,7 +529,7 @@ export default function CrmPage() {
             </div>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">
+          <nav className="hidden md:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">
             <button
               type="button"
               onClick={() => setCurrentTab('calls')}
@@ -537,6 +542,17 @@ export default function CrmPage() {
               <span>სამუშაო რეესტრი ({queue.length})</span>
               <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
             </button>
+
+            <Link
+              href="/crm/bonuses"
+              className="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition text-text-secondary hover:text-text-primary"
+            >
+              <span className="material-symbols-outlined text-[15px]">workspace_premium</span>
+              <span>ბონუსები &amp; სტატისტიკა</span>
+              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                {crmBonusPercent}%
+              </span>
+            </Link>
 
             {isAdmin && (
               <button

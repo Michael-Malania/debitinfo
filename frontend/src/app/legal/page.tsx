@@ -6,7 +6,6 @@ import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
 import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
-import LegalChartStudioModal from '@/components/legal/LegalChartStudioModal';
 import LegalHeader from '@/components/legal/LegalHeader';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -318,7 +317,6 @@ export default function LegalPortalPage() {
 
   const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
   const [modalCase, setModalCase] = useState<DetailedLegalCase | null>(null);
-  const [isChartStudioOpen, setIsChartStudioOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Pagination (matching Debtors Registry)
@@ -548,9 +546,6 @@ export default function LegalPortalPage() {
                   <h1 className="text-headline-sm font-headline-sm font-bold text-text-primary">
                     იურიდიული საქმეების რეესტრი
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold font-mono">
-                    {cases.length} სულ საქმე
-                  </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono">
                     სადავო ჯამი: {totalRegistryDebt.toLocaleString('ka-GE')} ₾
                   </span>
@@ -559,17 +554,6 @@ export default function LegalPortalPage() {
                   იურიდიული დავების, სარჩელებისა და მოვალეთა მონაცემების ერთიანი რეესტრი (ფიზიკური და იურიდიული პირები)
                 </p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-border-subtle text-xs font-semibold text-text-secondary">
-                <span className="material-symbols-outlined text-[15px] text-primary">person</span>
-                ფიზიკური: <strong className="font-mono text-text-primary">{physicalCount}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-border-subtle text-xs font-semibold text-text-secondary">
-                <span className="material-symbols-outlined text-[15px] text-indigo-600">business</span>
-                იურიდიული: <strong className="font-mono text-text-primary">{legalCount}</strong>
-              </span>
             </div>
           </div>
 
@@ -699,18 +683,6 @@ export default function LegalPortalPage() {
                   refresh
                 </span>
                 <span>განახლება</span>
-              </button>
-
-              <button
-                onClick={() => setIsChartStudioOpen(true)}
-                className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[17px]">bar_chart</span>
-                <span>
-                  {selectedCasesList.length > 0
-                    ? `გრაფიკის აგება (${selectedCasesList.length})`
-                    : 'გრაფიკების სტუდია'}
-                </span>
               </button>
 
               <button
@@ -980,7 +952,7 @@ export default function LegalPortalPage() {
           {/* Active Selection Action Banner — exact match with Debtors Registry */}
           {selectedCaseIds.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-medium animate-fadeIn">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span className="material-symbols-outlined text-[18px] text-primary">
                   check_circle
                 </span>
@@ -988,6 +960,34 @@ export default function LegalPortalPage() {
                   მონიშნულია <strong className="font-mono">{selectedCasesList.length}</strong>{' '}
                   ჩანაწერი ({entityLabel}) — სულ {filteredCases.length}-დან
                 </span>
+                {selectedCaseIds.length === 1 && selectedCasesList.length === 1 && (() => {
+                  const sel = selectedCasesList[0];
+                  const prio = getPriorityBadge(sel.priority);
+                  const rCls = getRatingBadgeClass(sel.amounts.riskRating);
+                  const hDate = sel.nextHearingDate || sel.deadlineDate;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l border-blue-200">
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 font-mono font-bold text-primary text-[11px]">
+                        საქმე #{sel.caseNumber}
+                      </span>
+                      {sel.courtCaseNumber && (
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-slate-600 text-[11px]">
+                          სასამ.: {sel.courtCaseNumber}
+                        </span>
+                      )}
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${prio.cls}`}>
+                        {prio.label}
+                      </span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border font-mono ${rCls}`}>
+                        • Grade {sel.amounts.riskRating || 'E'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-blue-200 font-mono text-[11px] font-semibold text-blue-700">
+                        <span className="material-symbols-outlined text-[13px]">event</span>
+                        სხდომა / ვადა: {hDate ? formatShortDate(hDate) : 'მიმდინარე'}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1019,14 +1019,6 @@ export default function LegalPortalPage() {
                 )}
 
                 <button
-                  onClick={() => setIsChartStudioOpen(true)}
-                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[15px]">bar_chart</span>
-                  <span>გრაფიკის აგება ({selectedCasesList.length})</span>
-                </button>
-
-                <button
                   onClick={() => exportCasesToExcel(selectedCasesList)}
                   className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 >
@@ -1041,8 +1033,8 @@ export default function LegalPortalPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted px-1">
             <div className="flex items-center gap-2">
               <span>
-                ნაჩვენებია <strong className="text-text-primary">{filteredCases.length}</strong>{' '}
-                ჩანაწერი {entityBaseList.length}-დან
+                ნაჩვენებია <strong className="text-text-primary">{paginatedCases.length}</strong>{' '}
+                ჩანაწერი {filteredCases.length}-დან
               </span>
               {activeFiltersCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 text-primary text-[11px] font-semibold">
@@ -1087,11 +1079,7 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">იურიდიული მისამართი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
                       <th className="py-3.5 px-3">სადავო დავალიანება</th>
-                      <th className="py-3.5 px-3">საქმის N</th>
                       <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
-                      <th className="py-3.5 px-3">პრიორიტეტი</th>
-                      <th className="py-3.5 px-3">რეიტინგი</th>
-                      <th className="py-3.5 px-3">სხდომა / ვადა</th>
                     </>
                   )}
 
@@ -1107,10 +1095,7 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">სადავო დავალიანება</th>
                       <th className="py-3.5 px-3">წარმოქმნის თარიღი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">საქმის N</th>
                       <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
-                      <th className="py-3.5 px-3">რეიტინგი</th>
-                      <th className="py-3.5 px-3">სხდომა / ვადა</th>
                     </>
                   )}
 
@@ -1126,10 +1111,7 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">სადავო დავალიანება</th>
                       <th className="py-3.5 px-3">წარმოქმნის თარიღი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">საქმის N</th>
                       <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
-                      <th className="py-3.5 px-3">რეიტინგი</th>
-                      <th className="py-3.5 px-3">სხდომა / ვადა</th>
                     </>
                   )}
                 </tr>
@@ -1138,7 +1120,7 @@ export default function LegalPortalPage() {
               <tbody className="divide-y divide-border-subtle text-xs bg-white">
                 {loading && (
                   <tr>
-                    <td colSpan={15} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 9 : 12} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                         sync
                       </span>
@@ -1149,7 +1131,7 @@ export default function LegalPortalPage() {
 
                 {!loading && filteredCases.length === 0 && (
                   <tr>
-                    <td colSpan={15} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 9 : 12} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                         folder_off
                       </span>
@@ -1162,12 +1144,9 @@ export default function LegalPortalPage() {
                   paginatedCases.map((c) => {
                     const isSelected = selectedCaseIds.includes(c.id);
                     const stageBadge = getStageBadge(c.stage);
-                    const priorityBadge = getPriorityBadge(c.priority);
-                    const ratingCls = getRatingBadgeClass(c.amounts.riskRating);
                     const { firstName, lastName } = splitPersonName(c);
                     const displayPhone = c.debtor.phone || c.debtor.directorPhone;
                     const displayEmail = c.debtor.email || c.debtor.directorEmail;
-                    const hearingOrDeadline = c.nextHearingDate || c.deadlineDate;
 
                     const idCell = (
                       <td className="py-3.5 px-3 font-mono font-semibold text-text-primary whitespace-nowrap">
@@ -1250,17 +1229,6 @@ export default function LegalPortalPage() {
                       </td>
                     );
 
-                    const caseNumberCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="font-mono font-bold text-primary">#{c.caseNumber}</span>
-                        {c.courtCaseNumber && (
-                          <span className="block text-[10px] font-mono text-text-muted mt-0.5">
-                            სასამ.: {c.courtCaseNumber}
-                          </span>
-                        )}
-                      </td>
-                    );
-
                     const stageCell = (
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <span
@@ -1269,29 +1237,6 @@ export default function LegalPortalPage() {
                           <span className={`size-1.5 rounded-full ${stageBadge.dot}`} />
                           {stageBadge.label}
                         </span>
-                      </td>
-                    );
-
-                    const ratingCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border font-mono ${ratingCls}`}
-                        >
-                          • Grade {c.amounts.riskRating || 'E'}
-                        </span>
-                      </td>
-                    );
-
-                    const deadlineCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        {hearingOrDeadline ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[11px] font-semibold">
-                            <span className="material-symbols-outlined text-[13px]">event</span>
-                            {formatShortDate(hearingOrDeadline)}
-                          </span>
-                        ) : (
-                          <span className="text-text-muted text-[11px]">მიმდინარე</span>
-                        )}
                       </td>
                     );
 
@@ -1353,17 +1298,7 @@ export default function LegalPortalPage() {
                             </td>
                             {creditorCell}
                             {debtCell}
-                            {caseNumberCell}
                             {stageCell}
-                            <td className="py-3.5 px-3 whitespace-nowrap">
-                              <span
-                                className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${priorityBadge.cls}`}
-                              >
-                                {priorityBadge.label}
-                              </span>
-                            </td>
-                            {ratingCell}
-                            {deadlineCell}
                           </>
                         )}
 
@@ -1387,10 +1322,7 @@ export default function LegalPortalPage() {
                             {debtCell}
                             {originationDateCell}
                             {creditorCell}
-                            {caseNumberCell}
                             {stageCell}
-                            {ratingCell}
-                            {deadlineCell}
                           </>
                         )}
 
@@ -1414,10 +1346,7 @@ export default function LegalPortalPage() {
                             {debtCell}
                             {originationDateCell}
                             {creditorCell}
-                            {caseNumberCell}
                             {stageCell}
-                            {ratingCell}
-                            {deadlineCell}
                           </>
                         )}
                       </tr>
@@ -1518,13 +1447,6 @@ export default function LegalPortalPage() {
         onClose={() => setModalCase(null)}
         onCaseUpdated={handleCaseUpdated}
         onExportSingle={(c) => exportCasesToExcel([c], `legal_case_${c.caseNumber}.xlsx`)}
-      />
-
-      {/* Chart Studio Modal ("გრაფიკების სტუდია") */}
-      <LegalChartStudioModal
-        isOpen={isChartStudioOpen}
-        items={selectedCasesList.length > 0 ? selectedCasesList : filteredCases}
-        onClose={() => setIsChartStudioOpen(false)}
       />
     </div>
   );

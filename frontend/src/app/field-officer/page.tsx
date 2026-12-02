@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { authService, visitsBackendService } from '@/services';
+import { authService, visitsBackendService, bonusesService } from '@/services';
 
 export default function FieldOfficerPage() {
   const router = useRouter();
@@ -36,14 +36,19 @@ export default function FieldOfficerPage() {
   const [reportAgreedAmount, setReportAgreedAmount] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [bonusPercent, setBonusPercent] = useState<number>(3);
 
   const loadData = async () => {
     setLoadingTasks(true);
     try {
-      const [tList, m] = await Promise.all([
+      const [tList, m, bonusInfo] = await Promise.all([
         visitsBackendService.getTasks(statusFilter, districtFilter),
         visitsBackendService.getMetrics(),
+        bonusesService.getMySummary('FIELD_OFFICER').catch(() => null),
       ]);
+      if (bonusInfo && typeof bonusInfo.bonusPercent === 'number') {
+        setBonusPercent(bonusInfo.bonusPercent);
+      }
       setTasks(tList || []);
       setMetrics(m || {});
       if (tList && tList.length > 0) {
@@ -150,6 +155,25 @@ export default function FieldOfficerPage() {
                 </span>
                 <span className="text-text-muted text-body-sm font-body-sm">Field Officer Console</span>
               </div>
+              <nav className="hidden lg:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">
+                <Link
+                  href="/field-officer"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition bg-white text-text-primary shadow-sm"
+                >
+                  <span>საველე დავალებები</span>
+                  <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                </Link>
+                <Link
+                  href="/field-officer/bonuses"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition text-text-secondary hover:text-text-primary"
+                >
+                  <span className="material-symbols-outlined text-[15px]">workspace_premium</span>
+                  <span>ბონუსები &amp; სტატისტიკა</span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                    {bonusPercent}%
+                  </span>
+                </Link>
+              </nav>
             </div>
             {/* Officer Info & Daily Progress Pill */}
             <div className="hidden md:flex items-center gap-6">

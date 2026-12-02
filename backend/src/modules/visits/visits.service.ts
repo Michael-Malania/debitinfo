@@ -141,6 +141,10 @@ export class VisitsService {
         notes: dto.notes !== undefined ? dto.notes : task.notes,
         signatureUrl: dto.signatureUrl || task.signatureUrl,
         photos: dto.photos && dto.photos.length > 0 ? dto.photos : task.photos,
+        collectedAmount:
+          dto.collectedAmount !== undefined && !Number.isNaN(Number(dto.collectedAmount))
+            ? Math.max(0, Math.round(Number(dto.collectedAmount) * 100) / 100)
+            : task.collectedAmount,
         completedAt: isDone ? new Date() : null,
       },
       include: {
@@ -296,7 +300,16 @@ export class VisitsService {
     const totalAmount = tasks.reduce((sum, t) => sum + Number(t.claim?.remainingAmount || 0), 0);
     const recoveredAmount = tasks
       .filter((t) => t.status === VisitStatus.COMPLETED)
-      .reduce((sum, t) => sum + Number(t.claim?.remainingAmount || 0), 0);
+      .reduce(
+        (sum, t) =>
+          sum +
+          Number(
+            t.collectedAmount !== null && t.collectedAmount !== undefined
+              ? t.collectedAmount
+              : t.claim?.remainingAmount || 0,
+          ),
+        0,
+      );
 
     const completionRate = totalScheduled > 0 ? Math.round((completed / totalScheduled) * 100) : 0;
 
@@ -348,6 +361,10 @@ export class VisitsService {
       notes: t.notes,
       signatureUrl: t.signatureUrl,
       photos: t.photos || [],
+      collectedAmount:
+        t.collectedAmount !== null && t.collectedAmount !== undefined
+          ? Number(t.collectedAmount)
+          : null,
       completedAt: t.completedAt,
       createdAt: t.createdAt,
     };

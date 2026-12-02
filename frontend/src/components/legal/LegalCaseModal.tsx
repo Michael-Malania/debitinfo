@@ -11,6 +11,62 @@ const COURT_INSTANCE_OPTIONS = [
   'არბიტრაჟი',
 ];
 
+const LEGAL_STAGE_OPTIONS = [
+  { id: 'OFFICIAL_WARNING', label: 'გაფრთხილება' },
+  { id: 'LAWSUIT_PREPARATION', label: 'სარჩელის მომზადება' },
+  { id: 'COURT_PROCEEDINGS', label: 'სასამართლო' },
+  { id: 'SETTLEMENT', label: 'მორიგება' },
+  { id: 'ENFORCEMENT', label: 'სააღსრულებო' },
+  { id: 'CLOSED', label: 'დასრულებული' },
+] as const;
+
+const DOC_FOLDERS = [
+  {
+    id: 'LAWSUIT',
+    label: 'სასამართლო სარჩელი',
+    icon: 'gavel',
+    chipCls: 'bg-blue-50 text-blue-700 border-blue-200',
+    iconCls: 'text-blue-600',
+  },
+  {
+    id: 'PAYMENT_RECEIPT',
+    label: 'ბაჟის გადახდის ქვითარი',
+    icon: 'receipt_long',
+    chipCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    iconCls: 'text-emerald-600',
+  },
+  {
+    id: 'COURT_RULING',
+    label: 'სასამართლო განჩინება / გადაწყვეტილება',
+    icon: 'balance',
+    chipCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    iconCls: 'text-indigo-600',
+  },
+  {
+    id: 'ENFORCEMENT_WRIT',
+    label: 'სააღსრულებო ფურცელი',
+    icon: 'policy',
+    chipCls: 'bg-amber-50 text-amber-800 border-amber-200',
+    iconCls: 'text-amber-600',
+  },
+  {
+    id: 'WARNING_LETTER',
+    label: 'ოფიციალური გაფრთხილება',
+    icon: 'mail',
+    chipCls: 'bg-rose-50 text-rose-700 border-rose-200',
+    iconCls: 'text-rose-600',
+  },
+  {
+    id: 'OTHER',
+    label: 'სხვა დოკუმენტი',
+    icon: 'folder',
+    chipCls: 'bg-slate-100 text-slate-700 border-slate-200',
+    iconCls: 'text-slate-600',
+  },
+] as const;
+
+const KNOWN_DOC_TYPES = new Set<string>(DOC_FOLDERS.map((f) => f.id));
+
 interface LegalCaseModalProps {
   legalCase: DetailedLegalCase | null;
   onClose: () => void;
@@ -49,6 +105,7 @@ export default function LegalCaseModal({
 
   // Add Legal Document Form State
   const [showAddDocForm, setShowAddDocForm] = useState(false);
+  const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [docAddMode, setDocAddMode] = useState<'file' | 'url'>('file');
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docTitle, setDocTitle] = useState('');
@@ -60,6 +117,7 @@ export default function LegalCaseModal({
   const [newNoteText, setNewNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const [localToast, setLocalToast] = useState<string | null>(null);
+  const prevCaseIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     if (!legalCase) return;
@@ -88,9 +146,13 @@ export default function LegalCaseModal({
     setWarningSent(Boolean(legalCase.checklistWarningSent));
     setLawsuitDrafted(Boolean(legalCase.checklistLawsuitDrafted));
     setDutyPaid(Boolean(legalCase.checklistDutyPaid));
-    setShowAddDocForm(false);
-    setActiveTab('dossier');
-    setLocalToast(null);
+    if (prevCaseIdRef.current !== legalCase.id) {
+      prevCaseIdRef.current = legalCase.id;
+      setShowAddDocForm(false);
+      setOpenFolderId(null);
+      setActiveTab('dossier');
+      setLocalToast(null);
+    }
   }, [legalCase]);
 
   if (!legalCase) return null;
@@ -228,6 +290,250 @@ export default function LegalCaseModal({
   };
 
   const ratingGrade = legalCase.amounts.riskRating || 'B';
+
+  const renderDocumentsWorkspace = (title: string, iconName: string, showCountBadge = false) => (
+    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-bold text-slate-800 flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-primary text-base">{iconName}</span>
+          <span>{title}</span>
+          {showCountBadge && (
+            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-700">
+              სულ {(legalCase.documents || []).length} ფაილი
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddDocForm((p) => !p)}
+          className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-hover transition cursor-pointer"
+        >
+          {showAddDocForm ? 'ფორმის დახურვა' : '+ დოკუმენტის დამატება'}
+        </button>
+      </div>
+
+      {showAddDocForm && (
+        <form
+          onSubmit={handleAddDocument}
+          className="p-3.5 rounded-xl bg-white border border-blue-200 space-y-3 overflow-hidden"
+        >
+          {/* Mode Switcher: Local File vs External Link */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100">
+            <button
+              type="button"
+              onClick={() => setDocAddMode('file')}
+              className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                docAddMode === 'file'
+                  ? 'bg-primary text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-white'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">upload_file</span>
+              <span>ლოკალური ფაილის ატვირთვა</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDocAddMode('url')}
+              className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                docAddMode === 'url'
+                  ? 'bg-primary text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-white'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px]">link</span>
+              <span>გარე ბმული (URL)</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              required={docAddMode === 'url'}
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              placeholder={
+                docAddMode === 'file'
+                  ? 'დოკუმენტის დასახელება (არასავალდებულო, აიღებს ფაილის სახელს)'
+                  : 'დოკუმენტის დასახელება *'
+              }
+              className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
+            />
+            <select
+              value={docType}
+              onChange={(e) => setDocType(e.target.value)}
+              className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-primary cursor-pointer"
+            >
+              {DOC_FOLDERS.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {docAddMode === 'file' ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full min-w-0">
+              <label className="flex-1 min-w-0 overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-dashed border-primary/50 bg-blue-50/40 hover:bg-blue-50 transition cursor-pointer">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="material-symbols-outlined text-primary text-[18px] shrink-0">
+                    attach_file
+                  </span>
+                  <span className="text-xs font-semibold text-slate-700 truncate block">
+                    {docFile
+                      ? `${docFile.name} (${(docFile.size / 1024).toFixed(1)} KB)`
+                      : 'აირჩიეთ ფაილი კომპიუტერიდან (PDF, სურათი, Word, Excel)...'}
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-white border border-blue-200 text-[11px] font-bold text-primary shrink-0">
+                  არჩევა
+                </span>
+                <input
+                  type="file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setDocFile(f);
+                    if (f && !docTitle.trim()) {
+                      setDocTitle(f.name);
+                    }
+                  }}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={savingDoc || !docFile}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {savingDoc ? 'იტვირთება...' : 'ატვირთვა'}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 w-full min-w-0">
+              <input
+                type="url"
+                required
+                value={docUrl}
+                onChange={(e) => setDocUrl(e.target.value)}
+                placeholder="https://example.com/document.pdf *"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
+              />
+              <button
+                type="submit"
+                disabled={savingDoc}
+                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {savingDoc ? 'ინახება...' : 'მიმაგრება'}
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        {DOC_FOLDERS.map((folder) => {
+          const folderDocs = (legalCase.documents || []).filter((d) =>
+            folder.id === 'OTHER'
+              ? !KNOWN_DOC_TYPES.has(d.documentType) || d.documentType === 'OTHER'
+              : d.documentType === folder.id,
+          );
+          const isOpen = openFolderId === folder.id;
+          return (
+            <div
+              key={folder.id}
+              className={`rounded-xl border transition-all ${
+                isOpen
+                  ? 'bg-white border-primary/40 shadow-xs sm:col-span-2 lg:col-span-3'
+                  : 'bg-white border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="p-3 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOpenFolderId(isOpen ? null : folder.id)}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <div
+                    className={`size-8 rounded-lg border flex items-center justify-center shrink-0 ${folder.chipCls}`}
+                  >
+                    <span className={`material-symbols-outlined text-[17px] ${folder.iconCls}`}>
+                      {isOpen ? 'folder_open' : folder.icon}
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-bold text-slate-800 block truncate">
+                      {folder.label}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {folderDocs.length} ფაილი
+                    </span>
+                  </div>
+                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDocType(folder.id);
+                      setShowAddDocForm(true);
+                      setOpenFolderId(folder.id);
+                    }}
+                    title="დამატება ამ საქაღალდეში"
+                    className="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-primary text-[10px] font-bold cursor-pointer"
+                  >
+                    + ატვირთვა
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenFolderId(isOpen ? null : folder.id)}
+                    className="p-1 rounded-md hover:bg-slate-100 text-slate-500 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">
+                      {isOpen ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {isOpen && (
+                <div className="px-3 pb-3 pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                  {folderDocs.length > 0 ? (
+                    folderDocs.map((doc) => {
+                      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+                      const resolvedHref = doc.fileUrl?.startsWith('/uploads/')
+                        ? `${apiBase}${doc.fileUrl}`
+                        : doc.fileUrl || '#';
+                      return (
+                        <a
+                          key={doc.id}
+                          href={resolvedHref}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-500 text-slate-800 hover:text-blue-700 text-xs font-medium transition"
+                        >
+                          <span className="material-symbols-outlined text-[15px] text-emerald-600">
+                            {doc.isVerified ? 'verified' : 'description'}
+                          </span>
+                          <span>{doc.title}</span>
+                          {doc.fileSize && (
+                            <span className="text-[10px] font-mono text-slate-400">
+                              ({doc.fileSize})
+                            </span>
+                          )}
+                        </a>
+                      );
+                    })
+                  ) : (
+                    <span className="text-[11px] text-slate-500 py-1">
+                      ამ საქაღალდეში ფაილები ჯერ არ არის ატვირთული.
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -508,176 +814,11 @@ export default function LegalCaseModal({
                   </div>
                 </div>
 
-                {/* Verified Documents */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                      <span className="material-symbols-outlined text-emerald-600 text-base">
-                        verified_user
-                      </span>
-                      <span>დამოწმებული დოკუმენტაცია &amp; რეესტრები</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddDocForm((p) => !p)}
-                      className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-hover transition cursor-pointer"
-                    >
-                      {showAddDocForm ? 'გაუქმება' : '+ დოკუმენტის დამატება'}
-                    </button>
-                  </div>
-
-                  {showAddDocForm && (
-                    <form
-                      onSubmit={handleAddDocument}
-                      className="p-3.5 rounded-xl bg-white border border-blue-200 space-y-3"
-                    >
-                      {/* Mode Switcher: Local File vs External Link */}
-                      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100">
-                        <button
-                          type="button"
-                          onClick={() => setDocAddMode('file')}
-                          className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                            docAddMode === 'file'
-                              ? 'bg-primary text-white shadow-2xs'
-                              : 'text-slate-600 hover:bg-white'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[15px]">upload_file</span>
-                          <span>ლოკალური ფაილის ატვირთვა</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDocAddMode('url')}
-                          className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                            docAddMode === 'url'
-                              ? 'bg-primary text-white shadow-2xs'
-                              : 'text-slate-600 hover:bg-white'
-                          }`}
-                        >
-                          <span className="material-symbols-outlined text-[15px]">link</span>
-                          <span>გარე ბმული (URL)</span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          required={docAddMode === 'url'}
-                          value={docTitle}
-                          onChange={(e) => setDocTitle(e.target.value)}
-                          placeholder={
-                            docAddMode === 'file'
-                              ? 'დოკუმენტის დასახელება (არასავალდებულო, აიღებს ფაილის სახელს)'
-                              : 'დოკუმენტის დასახელება *'
-                          }
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
-                        />
-                        <select
-                          value={docType}
-                          onChange={(e) => setDocType(e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white outline-none focus:border-primary cursor-pointer"
-                        >
-                          <option value="LAWSUIT">სასამართლო სარჩელი</option>
-                          <option value="PAYMENT_RECEIPT">ბაჟის გადახდის ქვითარი</option>
-                          <option value="COURT_RULING">სასამართლო განჩინება / გადაწყვეტილება</option>
-                          <option value="ENFORCEMENT_WRIT">სააღსრულებო ფურცელი</option>
-                          <option value="WARNING_LETTER">ოფიციალური გაფრთხილება</option>
-                          <option value="OTHER">სხვა დოკუმენტი</option>
-                        </select>
-                      </div>
-
-                      {docAddMode === 'file' ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                          <label className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-dashed border-primary/50 bg-blue-50/40 hover:bg-blue-50 transition cursor-pointer">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="material-symbols-outlined text-primary text-[18px] shrink-0">
-                                attach_file
-                              </span>
-                              <span className="text-xs font-semibold text-slate-700 truncate">
-                                {docFile
-                                  ? `${docFile.name} (${(docFile.size / 1024).toFixed(1)} KB)`
-                                  : 'აირჩიეთ ფაილი კომპიუტერიდან (PDF, სურათი, Word, Excel)...'}
-                              </span>
-                            </div>
-                            <span className="px-2.5 py-1 rounded bg-white border border-blue-200 text-[11px] font-bold text-primary shrink-0">
-                              არჩევა
-                            </span>
-                            <input
-                              type="file"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setDocFile(f);
-                                if (f && !docTitle.trim()) {
-                                  setDocTitle(f.name);
-                                }
-                              }}
-                              className="hidden"
-                            />
-                          </label>
-                          <button
-                            type="submit"
-                            disabled={savingDoc || !docFile}
-                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
-                          >
-                            {savingDoc ? 'იტვირთება...' : 'ატვირთვა'}
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="url"
-                            required
-                            value={docUrl}
-                            onChange={(e) => setDocUrl(e.target.value)}
-                            placeholder="https://example.com/document.pdf *"
-                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
-                          />
-                          <button
-                            type="submit"
-                            disabled={savingDoc}
-                            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                          >
-                            {savingDoc ? 'ინახება...' : 'მიმაგრება'}
-                          </button>
-                        </div>
-                      )}
-                    </form>
-                  )}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {legalCase.documents && legalCase.documents.length > 0 ? (
-                      legalCase.documents.map((doc) => {
-                        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-                        const resolvedHref = doc.fileUrl?.startsWith('/uploads/')
-                          ? `${apiBase}${doc.fileUrl}`
-                          : doc.fileUrl || '#';
-                        return (
-                          <a
-                            key={doc.id}
-                            href={resolvedHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-slate-200 hover:border-blue-500 text-slate-800 hover:text-blue-700 text-xs font-medium transition shadow-2xs"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-emerald-600">
-                              {doc.isVerified ? 'verified' : 'description'}
-                            </span>
-                            <span>{doc.title}</span>
-                            {doc.fileSize && (
-                              <span className="text-[10px] font-mono text-slate-400">
-                                ({doc.fileSize})
-                              </span>
-                            )}
-                          </a>
-                        );
-                      })
-                    ) : (
-                      <div className="text-slate-500 py-4">
-                        დოკუმენტები ჯერჯერობით მიბმული არ არის.
-                      </div>
-                    )}
-                  </div>
+                {/* Verified Documents Organized by Type Folders */}
+                <div className="space-y-3">
+                  {renderDocumentsWorkspace('დამოწმებული დოკუმენტაცია & რეესტრები', 'verified_user', true)}
                   {legalCase.legalOpinion && (
-                    <div className="p-3 rounded-lg bg-white border border-slate-200 text-slate-700">
+                    <div className="p-3 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
                         იურისტის დასკვნა:
                       </span>
@@ -788,18 +929,28 @@ export default function LegalCaseModal({
           {activeTab === 'control' && (
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-2">
-                  სამართლებრივი ეტაპის გადაყვანა:
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <label className="text-xs font-bold text-slate-700">
+                    სამართლებრივი ეტაპის გადაყვანა:
+                  </label>
+                  {currentStage !== legalCase.stage && (
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                        არჩეულია ახალი ეტაპი (შეინახეთ დასაფიქსირებლად)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSaveControlCenter}
+                        disabled={savingAction}
+                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {savingAction ? '...' : 'ეტაპის შენახვა'}
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 bg-slate-100 border border-slate-200 rounded-xl text-center text-xs font-medium">
-                  {[
-                    { id: 'OFFICIAL_WARNING', label: 'გაფრთხილება' },
-                    { id: 'LAWSUIT_PREPARATION', label: 'სარჩელის მომზადება' },
-                    { id: 'COURT_PROCEEDINGS', label: 'სასამართლო' },
-                    { id: 'SETTLEMENT', label: 'მორიგება' },
-                    { id: 'ENFORCEMENT', label: 'სააღსრულებო' },
-                    { id: 'CLOSED', label: 'დასრულებული' },
-                  ].map((st) => (
+                  {LEGAL_STAGE_OPTIONS.map((st) => (
                     <button
                       key={st.id}
                       type="button"
@@ -815,6 +966,9 @@ export default function LegalCaseModal({
                   ))}
                 </div>
               </div>
+
+              {/* Document Folders Grouped by Type */}
+              {renderDocumentsWorkspace('საქმის დოკუმენტების საქაღალდეები (ტიპების მიხედვით)', 'folder_open', true)}
 
               {currentStage === 'CLOSED' && (
                 <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-3">
@@ -853,7 +1007,7 @@ export default function LegalCaseModal({
                       />
                     </div>
                     <p className="text-[11px] text-emerald-800 leading-relaxed pt-4">
-                      ბონუსის პროცენტს განსაზღვრავს ბუღალტერი თავისი პორტალიდან — პროცენტის შეცვლა ავტომატურად განაახლებს ყველა დასრულებულ საქმეზე გამომუშავებულ ბონუსს.
+                      ბონუსის პროცენტს განსაზღვრავს ანალიტიკოსი თავისი პორტალიდან — პროცენტის შეცვლა ავტომატურად განაახლებს ყველა დასრულებულ საქმეზე გამომუშავებულ ბონუსს.
                     </p>
                   </div>
                 </div>
