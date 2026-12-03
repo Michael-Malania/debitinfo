@@ -4,6 +4,40 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService } from '@/services';
+import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
+
+const HR_STAFF_ROLE_OPTIONS = [
+  {
+    role: 'FIELD_OFFICER' as const,
+    department: 'საველე მონიტორინგი & ინსპექცია',
+    label: '📍 საველე ვიზიტორი — საველე მონიტორინგი & ინსპექცია (Field Visits & Inspection)',
+  },
+  {
+    role: 'ANALYST' as const,
+    department: 'რისკების ანალიტიკა & რეესტრი',
+    label: '📊 ფინანსური ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
+  },
+  {
+    role: 'OPERATOR' as const,
+    department: 'ქოლ-ცენტრი & მოლაპარაკებები (CRM)',
+    label: '🎧 კრედიტ მენეჯერი — მოლაპარაკებები & CRM (Call Center)',
+  },
+  {
+    role: 'LEGAL' as const,
+    department: 'იურიდიული დეპარტამენტი & სააღსრულებო',
+    label: '⚖️ იურისტი — იურიდიული დეპარტამენტი & სააღსრულებო (Legal & Enforcement)',
+  },
+  {
+    role: 'ACCOUNTANT' as const,
+    department: 'ფინანსური აღრიცხვა & ბუღალტერია',
+    label: '💼 მთავარი ბუღალტერი — ფინანსური აღრიცხვა & გადახდების დასტური (Finance & Accounting)',
+  },
+  {
+    role: 'CONTENT_MANAGER' as const,
+    department: 'საიტის კონტენტი & მედია მართვა (CMS)',
+    label: '📰 კონტენტ მენეჯერი — საიტის სექციები, მედია & სიახლეები (CMS)',
+  },
+];
 
 export interface QuotaAlert {
   id: string;
@@ -179,27 +213,52 @@ export default function HrPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
 
-  // Modals
+  // Modals & Collapsible Sidebar State
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [activeDossierTab, setActiveDossierTab] = useState<'tab-docs' | 'tab-bank' | 'tab-discipline' | 'tab-access'>('tab-docs');
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
 
-  // New staff form state
+  // New staff form state (matches 4-step HR modal design)
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newPersonalId, setNewPersonalId] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('+995 599 ');
-  const [newRole, setNewRole] = useState<'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ADMIN'>('OPERATOR');
-  const [newDepartment, setNewDepartment] = useState('ქოლ-ცენტრი & მოლაპარაკებები');
+  const [newRole, setNewRole] = useState<'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ACCOUNTANT' | 'CONTENT_MANAGER'>('FIELD_OFFICER');
+  const [newDepartment, setNewDepartment] = useState('საველე მონიტორინგი & ინსპექცია');
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
+  const [isSameAddress, setIsSameAddress] = useState(true);
+  const [isContactSectionOpen, setIsContactSectionOpen] = useState(false);
+  const [contactFirstName, setContactFirstName] = useState('');
+  const [contactLastName, setContactLastName] = useState('');
+  const [contactPhone, setContactPhone] = useState('+995 ');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactAddress, setContactAddress] = useState('');
+  const [contactRelationType, setContactRelationType] = useState('EMERGENCY');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // HR Employment Status Control
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [terminationReasonInput, setTerminationReasonInput] = useState('');
+
+  const toggleSidebar = () => {
+    setIsSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('debitinfo_hr_sidebar_open', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const loadStaffData = async () => {
     setLoadingStaff(true);
     try {
-      const data = await opsBackendService.getStaff();
+      const data = await opsBackendService.getHrEmployees();
       setStaffList(data || []);
       if (data && data.length > 0) {
         setSelectedStaff((prev: any) => {
@@ -209,26 +268,49 @@ export default function HrPage() {
         });
       }
     } catch (err) {
-      console.warn('Could not load staff data:', err);
+      console.warn('Could not load HR employees:', err);
     } finally {
       setLoadingStaff(false);
     }
   };
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem('debitinfo_hr_sidebar_open');
+      if (saved !== null) setIsSidebarOpen(saved === 'true');
+    } catch {
+      // ignore
+    }
+
     const u = authService.getCurrentUser();
     if (!u) {
       router.replace('/ops?redirect=/hr');
       return;
     }
-    if (u.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(u.role);
-      router.replace(dest);
+    if (!authService.canAccessPage(u, '/hr')) {
+      const firstAllowed = authService.getFirstAllowedRoute(u);
+      if (!firstAllowed || firstAllowed === '/hr') {
+        authService.clearSession();
+        router.replace('/ops');
+      } else {
+        router.replace(firstAllowed);
+      }
       return;
     }
     setCurrentUser(u);
     setAuthorized(true);
     loadStaffData();
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('register') === '1') {
+        setIsRegisterModalOpen(true);
+      }
+      const f = params.get('filter');
+      if (f === 'PENDING' || f === 'TERMINATED' || f === 'ALL') {
+        setDeptFilter(f);
+      }
+    }
   }, [router]);
 
   const handleRegisterEmployee = async (e: React.FormEvent) => {
@@ -237,10 +319,27 @@ export default function HrPage() {
       alert('გთხოვთ შეავსოთ ყველა სავალდებულო ველი');
       return;
     }
+    if (newPersonalId.trim().length !== 11) {
+      alert('პირადი ნომერი უნდა შედგებოდეს 11 ციფრისგან');
+      return;
+    }
+
+    const effectiveActualAddress = isSameAddress ? newLegalAddress.trim() : newActualAddress.trim();
+    const contactPersonPayload =
+      contactFirstName.trim() && contactLastName.trim() && contactPhone.trim()
+        ? {
+            firstName: contactFirstName.trim(),
+            lastName: contactLastName.trim(),
+            phone: contactPhone.trim(),
+            email: contactEmail.trim() || undefined,
+            address: contactAddress.trim() || undefined,
+            relationType: contactRelationType || 'EMERGENCY',
+          }
+        : undefined;
 
     setIsSubmitting(true);
     try {
-      await opsBackendService.createStaff({
+      const res = await opsBackendService.createHrEmployee({
         firstName: newFirstName.trim(),
         lastName: newLastName.trim(),
         fullName: `${newFirstName.trim()} ${newLastName.trim()}`,
@@ -248,20 +347,38 @@ export default function HrPage() {
         email: newEmail.trim().toLowerCase(),
         phone: newPhone.trim(),
         role: newRole,
-        department: newDepartment,
-        legalAddress: newLegalAddress.trim(),
-        actualAddress: newActualAddress.trim() || newLegalAddress.trim(),
+        department:
+          newDepartment.trim() ||
+          HR_STAFF_ROLE_OPTIONS.find((o) => o.role === newRole)?.department ||
+          'საოპერაციო დეპარტამენტი',
+        legalAddress: newLegalAddress.trim() || undefined,
+        actualAddress: effectiveActualAddress || undefined,
+        contactPerson: contactPersonPayload,
       });
 
-      setActionSuccessMessage(`თანამშრომელი ${newFirstName} ${newLastName} წარმატებით დარეგისტრირდა!`);
+      setActionSuccessMessage(
+        res?.message ||
+          `თანამშრომელი ${newFirstName} ${newLastName} დარეგისტრირდა HR რეესტრში და გადაეცა ადმინისტრატორს გვერდებზე წვდომის დასადასტურებლად.`,
+      );
       setIsRegisterModalOpen(false);
       setNewFirstName('');
       setNewLastName('');
       setNewPersonalId('');
       setNewEmail('');
+      setNewPhone('+995 599 ');
       setNewLegalAddress('');
       setNewActualAddress('');
-      setTimeout(() => setActionSuccessMessage(null), 5000);
+      setIsSameAddress(true);
+      setNewRole('FIELD_OFFICER');
+      setNewDepartment('საველე მონიტორინგი & ინსპექცია');
+      setContactFirstName('');
+      setContactLastName('');
+      setContactPhone('+995 ');
+      setContactEmail('');
+      setContactAddress('');
+      setContactRelationType('EMERGENCY');
+      setIsContactSectionOpen(false);
+      setTimeout(() => setActionSuccessMessage(null), 6000);
       await loadStaffData();
     } catch (err: any) {
       alert(err?.message || 'თანამშრომლის რეგისტრაცია ვერ მოხერხდა');
@@ -270,9 +387,45 @@ export default function HrPage() {
     }
   };
 
+  const handleChangeEmploymentStatus = async (
+    staffId: string,
+    nextStatus: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED',
+  ) => {
+    if (
+      nextStatus === 'TERMINATED' &&
+      !confirm(
+        'ნამდვილად გსურთ თანამშრომლის სტატუსის შეცვლა „გაშვებულზე“ (TERMINATED)? უშუალოდ გვერდებზე წვდომის შეწყვეტას განახორციელებს ადმინისტრატორი.',
+      )
+    ) {
+      return;
+    }
+
+    setIsUpdatingStatus(true);
+    try {
+      const res = await opsBackendService.updateHrEmploymentStatus(staffId, {
+        status: nextStatus,
+        reason: terminationReasonInput.trim() || undefined,
+      });
+      setActionSuccessMessage(res?.message || 'თანამშრომლის დასაქმების სტატუსი განახლდა!');
+      setTerminationReasonInput('');
+      setTimeout(() => setActionSuccessMessage(null), 6000);
+      await loadStaffData();
+    } catch (err: any) {
+      alert(err?.message || 'სტატუსის განახლება ვერ მოხერხდა');
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
   // Filtered staff list
   const filteredStaff = staffList.filter((s) => {
-    if (deptFilter !== 'ALL' && s.role !== deptFilter) return false;
+    if (deptFilter === 'PENDING') {
+      if (s.status !== 'PENDING_ADMIN_APPROVAL') return false;
+    } else if (deptFilter === 'TERMINATED') {
+      if (s.employmentStatus !== 'TERMINATED') return false;
+    } else if (deptFilter !== 'ALL' && s.role !== deptFilter) {
+      return false;
+    }
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const name = s.staffProfile?.fullName?.toLowerCase() || '';
@@ -321,10 +474,13 @@ export default function HrPage() {
 
   const roleTitlesKa: Record<string, string> = {
     ADMIN: 'სისტემური ადმინისტრატორი',
+    HR: 'HR მენეჯერი',
     ANALYST: 'ფინანსური ანალიტიკოსი',
     LEGAL: 'იურისტი',
     OPERATOR: 'კრედიტ მენეჯერი',
     FIELD_OFFICER: 'საველე ვიზიტორი',
+    ACCOUNTANT: 'მთავარი ბუღალტერი',
+    CONTENT_MANAGER: 'კონტენტ მენეჯერი',
   };
 
   return (
@@ -337,8 +493,8 @@ export default function HrPage() {
               <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight group-hover:underline">
                 Debitinfo.GE
               </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-accent-mint/20 text-[#047857] border border-accent-mint/30 ml-2 font-semibold">
-                HR &amp; ადმინისტრატორი Live
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-indigo-50 text-indigo-800 border border-indigo-200 ml-2 font-semibold">
+                {currentUser?.role === 'HR' ? 'HR მენეჯერის კაბინეტი Live' : 'HR & ადმინისტრატორი Live'}
               </span>
             </Link>
             {/* Search Bar */}
@@ -358,26 +514,30 @@ export default function HrPage() {
 
           {/* Trailing Actions & User info */}
           <div className="flex items-center gap-space-md">
-            <Link
-              href="/ops"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-primary border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition shadow-2xs"
-              title="საოპერაციო ცენტრში გადასვლა"
-            >
-              <span className="material-symbols-outlined text-base">admin_panel_settings</span>
-              <span className="hidden sm:inline">საოპერაციო ცენტრი</span>
-            </Link>
+            {currentUser?.role === 'ADMIN' && (
+              <Link
+                href="/ops"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 text-primary border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition shadow-2xs"
+                title="ადმინისტრატორის კონსოლში გადასვლა"
+              >
+                <span className="material-symbols-outlined text-base">admin_panel_settings</span>
+                <span className="hidden sm:inline">ადმინის კონსოლი</span>
+              </Link>
+            )}
 
             <div className="h-6 w-px bg-border-subtle" />
             {/* Profile Section */}
             <div className="flex items-center gap-space-sm pl-1">
-              <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-body-sm border border-primary/20">
+              <div className="w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center font-bold text-body-sm border border-indigo-200">
                 HR
               </div>
               <div className="hidden sm:flex flex-col text-left">
                 <span className="text-body-sm font-body-sm font-semibold text-text-primary leading-tight">
-                  {currentUser?.name || currentUser?.email || 'ადმინისტრატორი'}
+                  {currentUser?.name || currentUser?.email || 'HR მენეჯერი'}
                 </span>
-                <span className="text-label-sm font-label-sm text-text-muted">HR &amp; Security</span>
+                <span className="text-label-sm font-label-sm text-text-muted">
+                  {currentUser?.role === 'HR' ? 'HR მენეჯერი' : 'ადმინისტრატორი'}
+                </span>
               </div>
             </div>
 
@@ -403,25 +563,36 @@ export default function HrPage() {
           </div>
         )}
 
-        {/* BODY CONTENT AREA */}
+        {/* BODY CONTENT AREA WITH COLLAPSIBLE HR SIDEBAR */}
         <div className="flex flex-1 overflow-hidden relative">
+          <HrSidebar
+            activeFilter={deptFilter}
+            onSelectFilter={(f: HrSidebarViewType) => setDeptFilter(f)}
+            onOpenRegisterModal={() => setIsRegisterModalOpen(true)}
+            totalCount={staffList.length}
+            pendingCount={staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length}
+            terminatedCount={staffList.filter((s) => s.employmentStatus === 'TERMINATED').length}
+            isOpen={isSidebarOpen}
+            onToggleOpen={toggleSidebar}
+          />
           <main className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border-subtle">
               <div>
                 <h1 className="text-headline-lg font-headline-lg text-text-primary font-bold">
                   თანამშრომელთა მენეჯმენტი და პერსონალის დოსიე
                 </h1>
-                <p className="text-body-md font-body-md text-text-muted mt-0.5">
-                  კადრების რეესტრი, როლები, საკონტაქტო პირები და ციფრული კანცელარია (Live PostgreSQL)
-                </p>
               </div>
               <div className="flex items-center flex-wrap gap-2">
                 <button
-                  onClick={() => setIsRegisterModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-container text-on-primary rounded-lg text-body-md font-body-md hover:bg-[#0A37CA] transition-colors shadow-sm cursor-pointer"
+                  type="button"
+                  onClick={loadStaffData}
+                  disabled={loadingStaff}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-card border border-border-subtle rounded-lg text-xs font-medium text-text-primary hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
-                  <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                  <span>+ ახალი თანამშრომლის რეგისტრაცია</span>
+                  <span className={`material-symbols-outlined text-[16px] ${loadingStaff ? 'animate-spin' : ''}`}>
+                    autorenew
+                  </span>
+                  <span>განახლება</span>
                 </button>
               </div>
             </div>
@@ -432,7 +603,7 @@ export default function HrPage() {
                 <span className="text-body-sm font-medium text-text-muted">სულ თანამშრომელი</span>
                 <div className="mt-2 text-headline-lg font-bold text-text-primary">{staffList.length}</div>
                 <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">
-                  აქტიური შტატი: {staffList.filter((s) => s.status === 'ACTIVE').length} კადრი
+                  აქტიური: {staffList.filter((s) => s.status === 'ACTIVE').length} • მოლოდინში: {staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length}
                 </div>
               </div>
               <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
@@ -450,11 +621,13 @@ export default function HrPage() {
                 <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">CRM კომუნიკაციები</div>
               </div>
               <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                <span className="text-body-sm font-medium text-text-muted">ვიზიტორები</span>
+                <span className="text-body-sm font-medium text-text-muted">ვიზიტორები &amp; გაშვებული</span>
                 <div className="mt-2 text-headline-lg font-bold text-amber-700">
-                  {staffList.filter((s) => s.role === 'FIELD_OFFICER').length}
+                  {staffList.filter((s) => s.role === 'FIELD_OFFICER').length} / {staffList.filter((s) => s.employmentStatus === 'TERMINATED').length}
                 </div>
-                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">ინსპექცია &amp; ვიზიტები</div>
+                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">
+                  ბუღალტერი: {staffList.filter((s) => s.role === 'ACCOUNTANT').length} • CMS: {staffList.filter((s) => s.role === 'CONTENT_MANAGER').length} • გაშვებული
+                </div>
               </div>
             </div>
 
@@ -501,10 +674,14 @@ export default function HrPage() {
                   <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-3 border-b border-border-subtle">
                     {[
                       { key: 'ALL', label: `ყველა (${staffList.length})` },
+                      { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
+                      { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
                       { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
                       { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
                       { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
                       { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
+                      { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
+                      { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
                     ].map((tab) => (
                       <button
                         key={tab.key}
@@ -621,9 +798,32 @@ export default function HrPage() {
                                 </div>
                               </td>
                               <td className="py-3 px-3 text-center">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-mint/20 text-[#047857]">
-                                  {staff.status === 'ACTIVE' ? 'აქტიური' : staff.status}
-                                </span>
+                                <div className="flex flex-col items-center gap-1">
+                                  {staff.employmentStatus === 'TERMINATED' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                      HR: გაშვებული
+                                    </span>
+                                  ) : staff.employmentStatus === 'ON_LEAVE' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800">
+                                      შვებულებაში
+                                    </span>
+                                  ) : staff.status === 'PENDING_ADMIN_APPROVAL' ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                      დადასტურების მოლოდინში
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-mint/20 text-[#047857]">
+                                      მომუშავე
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] text-text-muted">
+                                    {staff.status === 'ACTIVE'
+                                      ? `წვდომა: ${(staff.allowedPages || []).length} გვერდი`
+                                      : staff.status === 'PENDING_ADMIN_APPROVAL'
+                                      ? 'ელოდება ადმინს'
+                                      : 'წვდომა შეწყვეტილია'}
+                                  </span>
+                                </div>
                               </td>
                               <td className="py-3 px-3 text-right">
                                 <button
@@ -679,6 +879,74 @@ export default function HrPage() {
                         <div>
                           <span className="text-label-sm text-text-muted block">სისტემური როლი:</span>
                           <span className="font-medium text-primary font-semibold">{selectedStaff.role}</span>
+                        </div>
+                      </div>
+
+                      {/* HR Employment Status & Termination Control */}
+                      <div className="mt-3 pt-3 border-t border-border-subtle/70 space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <span className="text-xs font-bold text-text-primary flex items-center gap-1">
+                            <span className="material-symbols-outlined text-sm text-indigo-600">badge</span>
+                            HR დასაქმების სტატუსი &amp; წვდომის კონტროლი
+                          </span>
+                          <span className="text-[11px] font-mono text-text-muted">
+                            წვდომა: {(selectedStaff.allowedPages || []).length} გვერდი
+                          </span>
+                        </div>
+
+                        {selectedStaff.status === 'PENDING_ADMIN_APPROVAL' && (
+                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            თანამშრომელი ელოდება <strong>ადმინისტრატორის</strong> მიერ გვერდებზე წვდომის დადასტურებას და ერთჯერადი პაროლის გაგზავნას ელფოსტაზე.
+                          </div>
+                        )}
+
+                        {selectedStaff.employmentStatus === 'TERMINATED' && (
+                          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                            <strong>HR სტატუსი: გაშვებული (TERMINATED)</strong>
+                            {selectedStaff.terminationReason ? ` — ${selectedStaff.terminationReason}` : ''}
+                            <div className="mt-0.5 text-[11px]">
+                              {selectedStaff.needsAccessRevocation
+                                ? '⚠️ კონკრეტულ გვერდებზე წვდომის შეწყვეტას ახორციელებს ადმინისტრატორი (/ops).'
+                                : '✅ გვერდებზე წვდომა შეწყვეტილია ადმინისტრატორის მიერ.'}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={terminationReasonInput}
+                            onChange={(e) => setTerminationReasonInput(e.target.value)}
+                            placeholder="მიზეზი / შენიშვნა სტატუსის ცვლილებაზე (არასავალდებულო)"
+                            className="flex-1 px-2.5 py-1.5 bg-white border border-border-subtle rounded-lg text-xs"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'ACTIVE'}
+                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'ACTIVE')}
+                            className="px-2.5 py-1 rounded-md text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            აქტიური (მომუშავე)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'ON_LEAVE'}
+                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'ON_LEAVE')}
+                            className="px-2.5 py-1 rounded-md text-xs font-semibold border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            შვებულებაში
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'TERMINATED'}
+                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'TERMINATED')}
+                            className="px-2.5 py-1 rounded-md text-xs font-bold border border-rose-300 bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 cursor-pointer"
+                          >
+                            გაშვება (TERMINATED)
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1000,128 +1268,372 @@ export default function HrPage() {
           </main>
         </div>
 
-        {/* REGISTER EMPLOYEE MODAL */}
+        {/* REGISTER EMPLOYEE MODAL (Exact 4-step HR modal architecture) */}
         {isRegisterModalOpen && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border-subtle space-y-4">
+          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
+            <div
+              className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+              onClick={() => setIsRegisterModalOpen(false)}
+            />
+            <div className="relative bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border-subtle z-10 space-y-5 animate-in fade-in zoom-in-95 my-8 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
-                <h3 className="text-headline-sm font-bold text-text-primary">ახალი თანამშრომლის რეგისტრაცია</h3>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm">
+                    <span className="material-symbols-outlined text-2xl">person_add</span>
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-text-primary text-body-lg">
+                      ახალი თანამშრომლის რეგისტრაცია
+                    </h3>
+                    <p className="text-xs text-text-muted">
+                      შეიყვანეთ პერსონალური მონაცემები, მისამართები და შეარჩიეთ დეპარტამენტი
+                    </p>
+                  </div>
+                </div>
                 <button
+                  type="button"
                   onClick={() => setIsRegisterModalOpen(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-text-muted cursor-pointer"
+                  className="text-text-muted hover:text-text-primary cursor-pointer"
                 >
-                  <span className="material-symbols-outlined">close</span>
+                  <span className="material-symbols-outlined text-xl">close</span>
                 </button>
               </div>
 
               <form onSubmit={handleRegisterEmployee} className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">სახელი *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newFirstName}
-                      onChange={(e) => setNewFirstName(e.target.value)}
-                      placeholder="მაგ: გიორგი"
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm"
-                    />
+                {/* Step 1: Personal Data */}
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1 border-b border-border-subtle">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
+                      1
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted">იდენტიფიკაცია</span>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">გვარი *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newLastName}
-                      onChange={(e) => setNewLastName(e.target.value)}
-                      placeholder="მაგ: ბერიძე"
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm"
-                    />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        სახელი <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newFirstName}
+                        onChange={(e) => setNewFirstName(e.target.value)}
+                        placeholder="მაგ: გიორგი"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        გვარი <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newLastName}
+                        onChange={(e) => setNewLastName(e.target.value)}
+                        placeholder="მაგ: მახარაძე"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        პირადი ნომერი (11 ნიშნა) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={11}
+                        value={newPersonalId}
+                        onChange={(e) => setNewPersonalId(e.target.value.replace(/\D/g, ''))}
+                        placeholder="01019088776"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm font-mono focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        სამსახურებრივი ელფოსტა <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                        placeholder="g.makharadze@debitinfo.ge"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm font-mono focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        საკონტაქტო ტელეფონი
+                      </label>
+                      <input
+                        type="tel"
+                        value={newPhone}
+                        onChange={(e) => setNewPhone(e.target.value)}
+                        placeholder="+995 599 12 34 56"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm font-mono focus:outline-none focus:border-primary"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">პირადი ნომერი (11 ნიშნა) *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newPersonalId}
-                      onChange={(e) => setNewPersonalId(e.target.value)}
-                      placeholder="01019012345"
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm font-mono"
-                    />
+                {/* Step 2: Addresses */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 pb-1 border-b border-border-subtle">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
+                      2
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted">მისამართები</span>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">ელ. ფოსტა *</label>
-                    <input
-                      type="email"
-                      required
-                      value={newEmail}
-                      onChange={(e) => setNewEmail(e.target.value)}
-                      placeholder="employee@debitinfo.ge"
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm"
-                    />
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        იურიდიული მისამართი (რეგისტრაციის ადგილი) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={newLegalAddress}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewLegalAddress(val);
+                          if (isSameAddress) {
+                            setNewActualAddress(val);
+                          }
+                        }}
+                        placeholder="მაგ: თბილისი, ვაჟა-ფშაველას გამზ. 45, ბინა 12"
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-text-primary">
+                          ფაქტობრივი მისამართი (საცხოვრებელი ადგილი) <span className="text-red-500">*</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={isSameAddress}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setIsSameAddress(checked);
+                              if (checked) {
+                                setNewActualAddress(newLegalAddress);
+                              }
+                            }}
+                            className="rounded border-border-subtle text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
+                          />
+                          <span>ემთხვევა იურიდიულს</span>
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        disabled={isSameAddress}
+                        value={isSameAddress ? newLegalAddress : newActualAddress}
+                        onChange={(e) => setNewActualAddress(e.target.value)}
+                        placeholder={isSameAddress ? 'ემთხვევა იურიდიულ მისამართს' : 'მაგ: თბილისი, ჭავჭავაძის გამზ. 18'}
+                        className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary disabled:bg-slate-50 disabled:text-text-muted"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">ტელეფონი</label>
-                    <input
-                      type="text"
-                      value={newPhone}
-                      onChange={(e) => setNewPhone(e.target.value)}
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm font-mono"
-                    />
+                {/* Step 3: Position & Department */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 pb-1 border-b border-border-subtle">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
+                      3
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                      პოზიცია &amp; დეპარტამენტი
+                    </span>
                   </div>
+
                   <div>
-                    <label className="block text-xs font-semibold text-text-primary mb-1">როლი *</label>
+                    <label className="block text-xs font-semibold text-text-primary mb-1">
+                      საოპერაციო როლი &amp; დეპარტამენტი <span className="text-red-500">*</span>
+                    </label>
                     <select
                       value={newRole}
-                      onChange={(e: any) => {
-                        const r = e.target.value;
-                        setNewRole(r);
-                        if (r === 'ANALYST') setNewDepartment('რისკების ანალიტიკა & რეესტრი');
-                        else if (r === 'LEGAL') setNewDepartment('იურიდიული დეპარტამენტი');
-                        else if (r === 'OPERATOR') setNewDepartment('ქოლ-ცენტრი & მოლაპარაკებები');
-                        else if (r === 'FIELD_OFFICER') setNewDepartment('საველე მონიტორინგი & ინსპექცია');
+                      onChange={(e) => {
+                        const selectedRole = e.target.value as any;
+                        setNewRole(selectedRole);
+                        const opt = HR_STAFF_ROLE_OPTIONS.find((o) => o.role === selectedRole);
+                        if (opt) {
+                          setNewDepartment(opt.department);
+                        }
                       }}
-                      className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm"
+                      className="w-full px-3 py-2.5 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary cursor-pointer font-medium text-text-primary shadow-2xs"
                     >
-                      <option value="OPERATOR">კრედიტ მენეჯერი</option>
-                      <option value="ANALYST">ფინანსური ანალიტიკოსი</option>
-                      <option value="LEGAL">იურისტი</option>
-                      <option value="FIELD_OFFICER">საველე ვიზიტორი</option>
+                      {HR_STAFF_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.role} value={opt.role}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
+                    <p className="text-[11px] text-text-muted mt-1">
+                      განსაზღვრავს თანამშრომლის საოპერაციო დეპარტამენტს, სისტემურ უფლებებსა და სამუშაო პანელს.
+                    </p>
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-text-primary mb-1">იურიდიული მისამართი</label>
-                  <input
-                    type="text"
-                    value={newLegalAddress}
-                    onChange={(e) => setNewLegalAddress(e.target.value)}
-                    placeholder="ქ. თბილისი, რუსთაველის გამზ. #1"
-                    className="w-full px-3 py-2 border border-border-subtle rounded-lg text-sm"
-                  />
+                {/* Step 4: Contact Person (Collapsible Dropdown Accordion) */}
+                <div className="pt-2">
+                  <div className="border border-border-subtle rounded-xl overflow-hidden bg-surface-bg/40">
+                    <button
+                      type="button"
+                      onClick={() => setIsContactSectionOpen(!isContactSectionOpen)}
+                      className="w-full px-4 py-3 bg-slate-50/80 hover:bg-slate-100 flex items-center justify-between transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                          <span className="material-symbols-outlined text-[16px]">contacts</span>
+                        </div>
+                        <div className="text-left">
+                          <div className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                            <span>საკონტაქტო პირის ინფორმაცია</span>
+                            <span className="text-[10px] font-normal text-text-muted bg-white border border-border-subtle px-1.5 py-0.2 rounded">
+                              არასავალდებულო • ჩამოსაშლელი
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-text-muted">
+                            საგანგებო კონტაქტი, ნათესავი ან ნდობით აღჭურვილი პირი
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 text-text-muted">
+                        <span className="text-xs font-medium">
+                          {isContactSectionOpen ? 'აკეცვა' : 'შევსება'}
+                        </span>
+                        <span
+                          className={`material-symbols-outlined text-lg transition-transform duration-200 ${
+                            isContactSectionOpen ? 'rotate-180 text-primary' : ''
+                          }`}
+                        >
+                          expand_more
+                        </span>
+                      </div>
+                    </button>
+
+                    {isContactSectionOpen && (
+                      <div className="p-4 space-y-3 bg-white border-t border-border-subtle animate-in fade-in slide-in-from-top-2 duration-200">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-text-primary mb-1">სახელი</label>
+                            <input
+                              type="text"
+                              value={contactFirstName}
+                              onChange={(e) => setContactFirstName(e.target.value)}
+                              placeholder="მაგ: ანა"
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-text-primary mb-1">გვარი</label>
+                            <input
+                              type="text"
+                              value={contactLastName}
+                              onChange={(e) => setContactLastName(e.target.value)}
+                              placeholder="მაგ: მახარაძე"
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-text-primary mb-1">
+                              ტელეფონის ნომერი
+                            </label>
+                            <input
+                              type="tel"
+                              value={contactPhone}
+                              onChange={(e) => setContactPhone(e.target.value)}
+                              placeholder="+995 599 00 00 00"
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm font-mono focus:outline-none focus:border-primary"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-text-primary mb-1">ელფოსტა</label>
+                            <input
+                              type="email"
+                              value={contactEmail}
+                              onChange={(e) => setContactEmail(e.target.value)}
+                              placeholder="contact@mail.ge"
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm font-mono focus:outline-none focus:border-primary"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-text-primary mb-1">მისამართი</label>
+                            <input
+                              type="text"
+                              value={contactAddress}
+                              onChange={(e) => setContactAddress(e.target.value)}
+                              placeholder="მაგ: ქ. თბილისი, პეკინის ქ. 12"
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-semibold text-text-primary mb-1">
+                              კავშირის ტიპი / სტატუსი
+                            </label>
+                            <select
+                              value={contactRelationType}
+                              onChange={(e) => setContactRelationType(e.target.value)}
+                              className="w-full px-3 py-2 bg-white border border-border-subtle rounded-lg text-body-sm focus:outline-none focus:border-primary cursor-pointer text-text-primary"
+                            >
+                              <option value="EMERGENCY">საგანგებო კონტაქტი (Emergency Contact)</option>
+                              <option value="FAMILY">ოჯახის წევრი / ნათესავი (Family Member)</option>
+                              <option value="REPRESENTATIVE">ნდობით აღჭურვილი პირი / წარმომადგენელი (Representative)</option>
+                              <option value="GUARANTOR">თავდები / გარანტი (Guarantor)</option>
+                              <option value="OTHER">სხვა (Other)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
+                {/* HR Approval & Credentials Notice Box */}
+                <div className="p-3 bg-slate-50 rounded-lg border border-border-subtle text-xs space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-text-muted">ლოგინი &amp; ერთჯერადი პაროლი:</span>
+                    <span className="font-semibold text-primary">დასტურდება ადმინის მიერ</span>
+                  </div>
+                  <div className="text-[11px] text-text-muted">
+                    HR რეგისტრაციის შემდეგ ადმინისტრატორი მიანიჭებს თანამშრომელს კონკრეტულ გვერდებზე წვდომას და გაუგზავნის ერთჯერად პაროლს ელფოსტაზე.
+                  </div>
+                </div>
+
+                {/* Modal Actions */}
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-subtle">
                   <button
                     type="button"
                     onClick={() => setIsRegisterModalOpen(false)}
-                    className="px-4 py-2 border border-border-subtle rounded-lg text-sm hover:bg-slate-50 cursor-pointer"
+                    className="px-4 py-2 rounded-lg border border-border-subtle text-text-muted hover:bg-slate-100 text-body-sm font-medium cursor-pointer"
                   >
                     გაუქმება
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-5 py-2 bg-primary-container hover:bg-primary text-white rounded-lg text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-50"
+                    className="px-5 py-2 rounded-lg bg-primary hover:bg-[#0A37CA] text-white font-semibold text-body-sm shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
                   >
-                    {isSubmitting ? 'რეგისტრირდება...' : 'დარეგისტრირება'}
+                    {isSubmitting && (
+                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    )}
+                    <span>თანამშრომლის რეგისტრაცია</span>
                   </button>
                 </div>
               </form>

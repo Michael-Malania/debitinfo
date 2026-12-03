@@ -5,6 +5,8 @@ function getTargetRouteByRole(role?: string): string {
   switch (role) {
     case 'ADMIN':
       return '/ops';
+    case 'HR':
+      return '/hr';
     case 'LEGAL':
       return '/legal';
     case 'ANALYST':
@@ -15,14 +17,35 @@ function getTargetRouteByRole(role?: string): string {
       return '/field-officer';
     case 'ACCOUNTANT':
       return '/accountant';
-    case 'HR':
-      return '/hr';
+    case 'CONTENT_MANAGER':
+      return '/content-manager';
     case 'CREDITOR':
     case 'DEBTOR':
     case 'REGULAR':
     default:
       return '/dashboard';
   }
+}
+
+function getAllowedPagesCookie(request: NextRequest): string[] | null {
+  const raw = request.cookies.get('allowed_pages')?.value;
+  if (!raw) return null;
+  try {
+    const decoded = decodeURIComponent(raw);
+    const parsed = JSON.parse(decoded);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPermittedStaffRoute(request: NextRequest, pathname: string, expectedRole: string): boolean {
+  const userRole = request.cookies.get('user_role')?.value;
+  if (userRole === 'ADMIN') return true;
+  const allowedPages = getAllowedPagesCookie(request);
+  if (allowedPages && allowedPages.includes(pathname)) return true;
+  if (allowedPages !== null) return false;
+  return userRole === expectedRole;
 }
 
 export function middleware(request: NextRequest) {
@@ -42,14 +65,12 @@ export function middleware(request: NextRequest) {
 
   // If on Ops domain and accessing root '/', rewrite internally to /ops without changing browser URL
   if (isOpsDomain && pathname === '/') {
-    // If authenticated staff user who is NOT ADMIN, send them to their designated role portal
     if (accessToken && userRole && userRole !== 'ADMIN') {
       return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
     }
     return NextResponse.rewrite(new URL('/ops', request.url));
   }
 
-  // If on Ops domain and someone visits /ops explicitly, redirect to root '/' to keep the address bar clean
   if (isOpsDomain && pathname === '/ops') {
     const u = new URL('/', request.url);
     request.nextUrl.searchParams.forEach((value, key) => {
@@ -58,23 +79,20 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(u);
   }
 
-  // 1. Operations & Admin Portal (/ops)
+  // 1. Operations & Admin Portal (/ops) — Strictly ADMIN only (never HR)
   if (pathname === '/ops' || pathname.startsWith('/ops/')) {
-    // Unauthenticated staff are allowed to see the /ops login form
     if (!accessToken) {
       return NextResponse.next();
     }
-
-    // Authenticated users who are NOT ADMIN must be directed to their designated portal
     if (userRole && userRole !== 'ADMIN') {
-      const destUrl = new URL(getTargetRouteByRole(userRole), request.url);
-      return NextResponse.redirect(destUrl);
+      const allowedPages = getAllowedPagesCookie(request);
+      const fallbackDest =
+        allowedPages && allowedPages.length > 0 ? allowedPages[0] : getTargetRouteByRole(userRole);
+      return NextResponse.redirect(new URL(fallbackDest, request.url));
     }
-
     return NextResponse.next();
   }
 
-  // Helper for staff login redirects
   const getStaffLoginUrl = (req: NextRequest, redirectPath: string) => {
     const isDedicatedOpsSubdomain = allHosts.includes('ops.') || allHosts.includes('-ops');
     const u = new URL(isDedicatedOpsSubdomain ? '/' : '/ops', req.url);
@@ -83,81 +101,91 @@ export function middleware(request: NextRequest) {
     return u;
   };
 
-  // 2. HR & Staff Management (/hr)
+  // 2. HR Portal (/hr) — Dedicated HR role or Admin
   if (pathname === '/hr' || pathname.startsWith('/hr/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'HR')) {
+      return NextResponse.next(); // Let StaffAccessGuard render explicit access-denied overlay
     }
     return NextResponse.next();
   }
 
-  // 3. Legal Workspace (/legal) - Lawyers & Admins only
+  // 3. Legal Workspace (/legal)
   if (pathname === '/legal' || pathname.startsWith('/legal/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'LEGAL' && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'LEGAL')) {
+      return NextResponse.next(); // Handled by StaffAccessGuard overlay
     }
     return NextResponse.next();
   }
 
-  // 4. Financial Analyst Workspace (/analyst) - Analysts & Admins only
+  // 4. Financial Analyst Workspace (/analyst)
   if (pathname === '/analyst' || pathname.startsWith('/analyst/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'ANALYST' && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'ANALYST')) {
+      return NextResponse.next();
     }
     return NextResponse.next();
   }
 
-  // 5. CRM / Call Center Workspace (/crm) - Operators & Admins only
+  // 5. CRM Workspace (/crm)
   if (pathname === '/crm' || pathname.startsWith('/crm/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'OPERATOR' && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'OPERATOR')) {
+      return NextResponse.next();
     }
     return NextResponse.next();
   }
 
-  // 6. Field Officer Console (/field-officer) - Field Officers & Admins only
+  // 6. Field Officer Console (/field-officer)
   if (pathname === '/field-officer' || pathname.startsWith('/field-officer/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'FIELD_OFFICER' && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'FIELD_OFFICER')) {
+      return NextResponse.next();
     }
     return NextResponse.next();
   }
 
-  // 7. Accountant Console (/accountant) - Accountants & Admins only
+  // 7. Accountant Console (/accountant)
   if (pathname === '/accountant' || pathname.startsWith('/accountant/')) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && userRole !== 'ACCOUNTANT' && userRole !== 'ADMIN') {
-      return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'ACCOUNTANT')) {
+      return NextResponse.next();
     }
     return NextResponse.next();
   }
 
-  // 8. Client Dashboard (/dashboard) - Regular Users, Debtors, Creditors & Admin
+  // 7b. Content Manager CMS Console (/content-manager)
+  if (pathname === '/content-manager' || pathname.startsWith('/content-manager/')) {
+    if (!accessToken) {
+      return NextResponse.redirect(getStaffLoginUrl(request, pathname));
+    }
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'CONTENT_MANAGER')) {
+      return NextResponse.next();
+    }
+    return NextResponse.next();
+  }
+
+  // 8. Client Dashboard (/dashboard)
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
     if (!accessToken) {
       const loginUrl = new URL('/login', request.url);
       loginUrl.searchParams.set('redirect', pathname);
       return NextResponse.redirect(loginUrl);
     }
-    // Staff members should not view customer debt claims cabinet; send them to staff portal
-    if (userRole && ['LEGAL', 'ANALYST', 'OPERATOR', 'FIELD_OFFICER', 'ACCOUNTANT', 'HR'].includes(userRole)) {
+    if (userRole && ['LEGAL', 'ANALYST', 'OPERATOR', 'FIELD_OFFICER', 'ACCOUNTANT', 'HR', 'CONTENT_MANAGER'].includes(userRole)) {
       return NextResponse.redirect(new URL(getTargetRouteByRole(userRole), request.url));
     }
     return NextResponse.next();
@@ -177,5 +205,6 @@ export const config = {
     '/field-officer/:path*',
     '/accountant/:path*',
     '/hr/:path*',
+    '/content-manager/:path*',
   ],
 };

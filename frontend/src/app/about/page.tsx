@@ -1,9 +1,22 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { cmsService, resolveMediaUrl } from '@/services';
 
 export default function AboutPage() {
+  const [cmsSections, setCmsSections] = useState<Record<string, { isVisible: boolean; content: Record<string, any> }>>({});
+
+  useEffect(() => {
+    cmsService.getPublicSections('about').then((res) => {
+      if (res?.sectionsMap) setCmsSections(res.sectionsMap);
+    }).catch(() => {});
+  }, []);
+
+  const heroSec = cmsSections['about.hero'];
+  const statsSec = cmsSections['about.stats'];
+  const ahC = heroSec?.content || {};
+  const asC = statsSec?.content || {};
 
   return (
     <div className="bg-surface-bg text-text-primary antialiased selection:bg-primary selection:text-white">
@@ -63,6 +76,7 @@ export default function AboutPage() {
   </header>
   <main className="w-full">
     {/* ================= HERO SECTION ================= */}
+    {heroSec?.isVisible !== false && (
     <section className="relative pt-16 pb-20 overflow-hidden bg-gradient-to-b from-surface-card to-surface-bg border-b border-border-subtle">
       {/* Decorative grid pattern */}
       <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{backgroundImage: 'radial-gradient(#0D45FC 1px, transparent 1px)', backgroundSize: '24px 24px'}} />
@@ -71,16 +85,31 @@ export default function AboutPage() {
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary-fixed/30 border border-primary-fixed text-primary font-label-md text-label-md">
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-            ფინანსური მედიაციის ინოვაციური პლატფორმა
+            {ahC.badge || 'ფინანსური მედიაციის ინოვაციური პლატფორმა'}
           </div>
           {/* Main Title */}
           <h1 className="text-headline-xl font-headline-xl tracking-tight text-text-primary">
-            ვაკავშირებთ მხარეებს, ვაგვარებთ <span className="text-primary underline decoration-secondary-container decoration-4 underline-offset-4">ჩიხურ ფინანსურ</span> დავებს
+            {ahC.title && ahC.title !== 'ვაკავშირებთ მხარეებს, ვაგვარებთ ჩიხურ ფინანსურ დავებს' ? (
+              ahC.title
+            ) : (
+              <>
+                ვაკავშირებთ მხარეებს, ვაგვარებთ <span className="text-primary underline decoration-secondary-container decoration-4 underline-offset-4">ჩიხურ ფინანსურ</span> დავებს
+              </>
+            )}
           </h1>
           {/* Subtitle */}
           <p className="text-body-lg font-body-lg text-text-muted leading-relaxed">
-            Debitinfo.GE არის ნეიტრალური, ტექნოლოგიური მედიატორი, რომელიც ეხმარება კრედიტორებსა და დებიტორებს კონსტრუქციული შეთანხმების მიღწევაში, სასამართლო დავების თავიდან არიდებასა და რეპუტაციული რისკების მინიმიზაციაში.
+            {ahC.subtitle || 'Debitinfo.GE არის ნეიტრალური, ტექნოლოგიური მედიატორი, რომელიც ეხმარება კრედიტორებსა და დებიტორებს კონსტრუქციული შეთანხმების მიღწევაში, სასამართლო დავების თავიდან არიდებასა და რეპუტაციული რისკების მინიმიზაციაში.'}
           </p>
+          {ahC.heroImageUrl && (
+            <div className="rounded-2xl overflow-hidden border border-border-subtle shadow-sm max-h-64 mx-auto">
+              <img
+                src={resolveMediaUrl(ahC.heroImageUrl)}
+                alt={ahC.title || 'About Debitinfo'}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
           {/* Interactive Action Buttons */}
           <div className="flex items-center justify-center gap-4 pt-2">
             <a className="bg-primary-container hover:bg-primary text-white font-label-md text-label-md px-6 py-3 rounded-lg shadow-sm active:scale-95 transition-all flex items-center gap-2" href="#mediation-process">
@@ -94,33 +123,34 @@ export default function AboutPage() {
           </div>
         </div>
         {/* Quick KPI Stats Bar (Bento-style Strip) */}
+        {statsSec?.isVisible !== false && (
         <div className="mt-16 grid grid-cols-1 md:grid-cols-4 gap-4 p-4 bg-surface-card rounded-xl border border-border-subtle shadow-sm">
           {/* KPI 1 */}
           <div className="p-4 rounded-lg bg-surface-bg border border-border-subtle/60 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-label-sm font-label-sm text-text-muted">მართული პორტფელი</span>
+              <span className="text-label-sm font-label-sm text-text-muted">{asC.stat1Label || 'მართული პორტფელი'}</span>
               <span className="material-symbols-outlined text-primary text-[20px]">account_balance_wallet</span>
             </div>
-            <div className="text-data-mono-lg font-data-mono-lg text-text-primary tracking-tight">₾64,800,000+</div>
-            <span className="text-body-sm font-body-sm text-text-muted mt-1">სრულად ვერიფიცირებული</span>
+            <div className="text-data-mono-lg font-data-mono-lg text-text-primary tracking-tight">{asC.stat1Value || '₾64,800,000+'}</div>
+            <span className="text-body-sm font-body-sm text-text-muted mt-1">{asC.stat1Note || 'სრულად ვერიფიცირებული'}</span>
           </div>
           {/* KPI 2 */}
           <div className="p-4 rounded-lg bg-surface-bg border border-border-subtle/60 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-label-sm font-label-sm text-text-muted">წარმატების მაჩვენებელი</span>
+              <span className="text-label-sm font-label-sm text-text-muted">{asC.stat2Label || 'წარმატების მაჩვენებელი'}</span>
               <span className="px-2 py-0.5 rounded-full text-label-sm font-label-sm font-semibold bg-accent-mint/15 text-on-surface">Rating A</span>
             </div>
-            <div className="text-data-mono-lg font-data-mono-lg text-primary tracking-tight">94.2%</div>
-            <span className="text-body-sm font-body-sm text-text-muted mt-1">დარეგულირებული მედიაცია</span>
+            <div className="text-data-mono-lg font-data-mono-lg text-primary tracking-tight">{asC.stat2Value || '94.2%'}</div>
+            <span className="text-body-sm font-body-sm text-text-muted mt-1">{asC.stat2Note || 'დარეგულირებული მედიაცია'}</span>
           </div>
           {/* KPI 3 */}
           <div className="p-4 rounded-lg bg-surface-bg border border-border-subtle/60 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-label-sm font-label-sm text-text-muted">პარტნიორი ქსელი</span>
+              <span className="text-label-sm font-label-sm text-text-muted">{asC.stat3Label || 'პარტნიორი ქსელი'}</span>
               <span className="material-symbols-outlined text-secondary-container text-[20px]">handshake</span>
             </div>
-            <div className="text-data-mono-lg font-data-mono-lg text-text-primary tracking-tight">1,240+</div>
-            <span className="text-body-sm font-body-sm text-text-muted mt-1">აქტიური იურიდიული პირი</span>
+            <div className="text-data-mono-lg font-data-mono-lg text-text-primary tracking-tight">{asC.stat3Value || '1,240+'}</div>
+            <span className="text-body-sm font-body-sm text-text-muted mt-1">{asC.stat3Note || 'აქტიური იურიდიული პირი'}</span>
           </div>
           {/* KPI 4 */}
           <div className="p-4 rounded-lg bg-surface-bg border border-border-subtle/60 flex flex-col justify-between">
@@ -132,8 +162,10 @@ export default function AboutPage() {
             <span className="text-body-sm font-body-sm text-text-muted mt-1">შეთანხმების გაფორმებისას</span>
           </div>
         </div>
+        )}
       </div>
     </section>
+    )}
     {/* ================= MISSION & ROLE SECTION (3 PILLARS) ================= */}
     <section className="py-20 max-w-7xl mx-auto px-4 lg:px-8">
       <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">

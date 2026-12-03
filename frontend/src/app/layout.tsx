@@ -3,6 +3,8 @@ import './globals.css';
 import PortalSwitcher from '@/components/PortalSwitcher';
 import ImpersonationBanner from '@/components/ImpersonationBanner';
 import WorkScheduleGuard from '@/components/WorkScheduleGuard';
+import StaffAccessGuard from '@/components/StaffAccessGuard';
+import HrSidebarShell from '@/components/hr/HrSidebarShell';
 
 export const metadata: Metadata = {
   title: 'Debitinfo.GE — დებიტორთა რეესტრი და საკრედიტო რისკების მართვა',
@@ -30,9 +32,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col bg-surface-bg text-text-primary antialiased" suppressHydrationWarning>
         <WorkScheduleGuard />
+        <StaffAccessGuard />
         <ImpersonationBanner />
         <PortalSwitcher />
-        <div className="flex-1 min-h-0 flex flex-col h-full" suppressHydrationWarning>{children}</div>
+        <div className="flex-1 min-h-0 flex flex-col h-full" suppressHydrationWarning>
+          <HrSidebarShell>{children}</HrSidebarShell>
+        </div>
       </body>
     </html>
   );

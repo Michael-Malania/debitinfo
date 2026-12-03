@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import OpsPage from './ops/page';
-import { authService, AuthUser, blogService, INITIAL_BLOG_POSTS } from '@/services';
+import { authService, AuthUser, blogService, INITIAL_BLOG_POSTS, cmsService, resolveMediaUrl } from '@/services';
 import { BlogPost } from '@/types';
 
 export default function LandingPage() {
@@ -11,6 +11,8 @@ export default function LandingPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [blogPosts, setBlogPosts] = useState<BlogPost[]>(INITIAL_BLOG_POSTS);
   const [blogCategoryFilter, setBlogCategoryFilter] = useState<string>('ALL');
+  const [cmsSections, setCmsSections] = useState<Record<string, { isVisible: boolean; content: Record<string, any> }>>({});
+  const [selectedPost, setSelectedPost] = useState<any | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -40,12 +42,35 @@ export default function LandingPage() {
       });
     }
 
-    blogService.getPosts().then((posts) => {
+    cmsService.getPublicPosts().then((posts) => {
       if (Array.isArray(posts) && posts.length > 0) {
-        setBlogPosts(posts);
+        setBlogPosts(posts as any);
+      }
+    }).catch(() => {
+      blogService.getPosts().then((posts) => {
+        if (Array.isArray(posts) && posts.length > 0) {
+          setBlogPosts(posts);
+        }
+      }).catch(() => {});
+    });
+
+    cmsService.getPublicSections('home').then((res) => {
+      if (res?.sectionsMap) {
+        setCmsSections(res.sectionsMap);
       }
     }).catch(() => {});
   }, []);
+
+  const heroSec = cmsSections['home.hero'];
+  const statsSec = cmsSections['home.stats'];
+  const pricingSec = cmsSections['home.pricing'];
+  const blogHeaderSec = cmsSections['home.blog_header'];
+  const footerSec = cmsSections['home.footer'];
+  const hC = heroSec?.content || {};
+  const sC = statsSec?.content || {};
+  const pC = pricingSec?.content || {};
+  const bC = blogHeaderSec?.content || {};
+  const fC = footerSec?.content || {};
 
   const [currentSlide, setCurrentSlide] = useState(1);
   const [searchMode, setSearchMode] = useState('personal');
@@ -117,6 +142,7 @@ export default function LandingPage() {
   {/* Main Content Flow */}
   <main className="flex-grow">
     {/* 2. Hero Section with Interactive Slider & Verification Search */}
+    {heroSec?.isVisible !== false && (
     <section className="relative pt-8 pb-16 lg:py-20 bg-gradient-to-b from-surface-card to-surface-bg border-b border-border-subtle overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -127,7 +153,7 @@ export default function LandingPage() {
               <span className="w-2.5 h-2.5 rounded-full bg-accent-mint animate-ping" />
               <span className="text-body-sm font-body-sm text-text-muted flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-sm text-primary-container">verified_user</span>
-                ოფიციალური მონაცემთა გადამცემი პლატფორმა
+                {hC.trustBadge || 'ოფიციალური მონაცემთა გადამცემი პლატფორმა'}
               </span>
             </div>
             {/* Interactive Slides Container */}
@@ -135,21 +161,42 @@ export default function LandingPage() {
               {/* Slide 1 */}
               <div className={`transition-opacity duration-300 ${currentSlide === 1 ? '' : 'hidden'}`} id="hero-slide-1">
                 <h1 className="text-headline-xl lg:text-headline-xl font-headline-xl text-text-primary tracking-tight leading-tight mb-4">
-                  მიიღე ინფორმაცია საკუთარ დებიტორულ დავალიანებაზე ან შენს სახელზე არსებულ დავალიანებაზე <span className="text-primary-container">უფასოდ</span> — ხელი რომ არ შეგეშალოს ბიზნეს საქმიანობაში
+                  {hC.slide1Title && hC.slide1Title !== 'მიიღე ინფორმაცია საკუთარ დებიტორულ დავალიანებაზე ან შენს სახელზე არსებულ დავალიანებაზე უფასოდ — ხელი რომ არ შეგეშალოს ბიზნეს საქმიანობაში' ? (
+                    hC.slide1Title
+                  ) : (
+                    <>
+                      მიიღე ინფორმაცია საკუთარ დებიტორულ დავალიანებაზე ან შენს სახელზე არსებულ დავალიანებაზე <span className="text-primary-container">უფასოდ</span> — ხელი რომ არ შეგეშალოს ბიზნეს საქმიანობაში
+                    </>
+                  )}
                 </h1>
                 <p className="text-body-lg font-body-lg text-text-muted max-w-2xl leading-relaxed">
-                  გამჭვირვალე ფინანსური რისკების შემცირება, რეალურ დროში RS.GE ინტეგრაცია და დებიტორთა რეესტრის მონიტორინგი ერთიან ეროვნულ სივრცეში.
+                  {hC.slide1Subtitle || 'გამჭვირვალე ფინანსური რისკების შემცირება, რეალურ დროში RS.GE ინტეგრაცია და დებიტორთა რეესტრის მონიტორინგი ერთიან ეროვნულ სივრცეში.'}
                 </p>
               </div>
               {/* Slide 2 */}
               <div className={`transition-opacity duration-300 ${currentSlide === 2 ? '' : 'hidden'}`} id="hero-slide-2">
                 <h1 className="text-headline-xl lg:text-headline-xl font-headline-xl text-text-primary tracking-tight leading-tight mb-4">
-                  მართე <span className="text-primary-container">ფინანსური რისკები</span> და დაიცავი შენი ბიზნესი რეალურ დროში
+                  {hC.slide2Title && hC.slide2Title !== 'მართე ფინანსური რისკები და დაიცავი შენი ბიზნესი რეალურ დროში' ? (
+                    hC.slide2Title
+                  ) : (
+                    <>
+                      მართე <span className="text-primary-container">ფინანსური რისკები</span> და დაიცავი შენი ბიზნესი რეალურ დროში
+                    </>
+                  )}
                 </h1>
                 <p className="text-body-lg font-body-lg text-text-muted max-w-2xl leading-relaxed">
-                  დებიტორული ანალიტიკა, ავტომატური სამართლებრივი შეტყობინებები და კონტრაგენტის საკრედიტო რეიტინგის მყისიერი შემოწმება.
+                  {hC.slide2Subtitle || 'დებიტორული ანალიტიკა, ავტომატური სამართლებრივი შეტყობინებები და კონტრაგენტის საკრედიტო რეიტინგის მყისიერი შემოწმება.'}
                 </p>
               </div>
+              {hC.heroBannerImageUrl && (
+                <div className="mt-5 rounded-xl overflow-hidden border border-border-subtle shadow-sm max-h-56">
+                  <img
+                    src={resolveMediaUrl(hC.heroBannerImageUrl)}
+                    alt={hC.trustBadge || 'Debitinfo Banner'}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
             </div>
             {/* Slider Controls */}
             <div className="flex items-center gap-4 mt-8 pt-4">
@@ -165,7 +212,7 @@ export default function LandingPage() {
                   <span className="material-symbols-outlined text-sm">arrow_forward</span>
                 </button>
               </div>
-              <span className="text-label-sm font-label-sm text-text-muted uppercase tracking-wider ml-2">სისტემის ვერსია 2.4.0</span>
+              <span className="text-label-sm font-label-sm text-text-muted uppercase tracking-wider ml-2">{hC.versionText || 'სისტემის ვერსია 2.4.0'}</span>
             </div>
             {/* Visual Rating Preview Card (Bento Component) */}
             <div className="mt-8 p-4 rounded-xl bg-surface-card border border-border-subtle shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -205,9 +252,9 @@ export default function LandingPage() {
                 <div>
                   <h2 className="text-headline-sm font-headline-sm text-text-primary flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary-container">search_check</span>
-                    გადამოწმება ბაზაში
+                    {hC.registryBoxTitle || 'გადამოწმება ბაზაში'}
                   </h2>
-                  <p className="text-body-sm font-body-sm text-text-muted mt-0.5">შეამოწმეთ დავალიანების სტატუსი რეესტრში</p>
+                  <p className="text-body-sm font-body-sm text-text-muted mt-0.5">{hC.registryBoxSubtitle || 'შეამოწმეთ დავალიანების სტატუსი რეესტრში'}</p>
                 </div>
                 <span className="px-2 py-0.5 text-label-sm font-label-sm rounded bg-primary-container/10 text-primary-container uppercase font-semibold">Live DB</span>
               </div>
@@ -299,7 +346,9 @@ export default function LandingPage() {
         </div>
       </div>
     </section>
+    )}
     {/* 3. Live Stats & Trust Bar */}
+    {statsSec?.isVisible !== false && (
     <section className="py-10 bg-surface-card border-b border-border-subtle">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
         {/* Grid of 4 Key Metrics */}
@@ -307,50 +356,50 @@ export default function LandingPage() {
           <div className="flex flex-col">
             <span className="text-text-muted text-body-sm font-body-sm mb-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-xs text-primary-container">account_balance_wallet</span>
-              მართული პორტფელი
+              {sC.stat1Label || 'მართული პორტფელი'}
             </span>
             <div className="text-headline-md lg:text-headline-lg font-data-mono-lg text-text-primary tracking-tight">
-              ₾42M+
+              {sC.stat1Value || '₾42M+'}
             </div>
             <span className="text-label-sm font-label-sm text-rating-a font-medium mt-1 flex items-center gap-0.5">
-              <span className="material-symbols-outlined text-xs">trending_up</span> +14.2% წინა კვარტალთან
+              <span className="material-symbols-outlined text-xs">trending_up</span> {sC.stat1Note || '+14.2% წინა კვარტალთან'}
             </span>
           </div>
           <div className="flex flex-col">
             <span className="text-text-muted text-body-sm font-body-sm mb-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-xs text-primary-container">history</span>
-              აქტიური შემოწმება
+              {sC.stat2Label || 'აქტიური შემოწმება'}
             </span>
             <div className="text-headline-md lg:text-headline-lg font-data-mono-lg text-text-primary tracking-tight">
-              18,400+
+              {sC.stat2Value || '18,400+'}
             </div>
-            <span className="text-label-sm font-label-sm text-text-muted mt-1">ბოლო 30 დღე</span>
+            <span className="text-label-sm font-label-sm text-text-muted mt-1">{sC.stat2Note || 'ბოლო 30 დღე'}</span>
           </div>
           <div className="flex flex-col">
             <span className="text-text-muted text-body-sm font-body-sm mb-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-xs text-primary-container">verified</span>
-              მონაცემთა სიზუსტე
+              {sC.stat3Label || 'მონაცემთა სიზუსტე'}
             </span>
             <div className="text-headline-md lg:text-headline-lg font-data-mono-lg text-text-primary tracking-tight">
-              99.4%
+              {sC.stat3Value || '99.4%'}
             </div>
-            <span className="text-label-sm font-label-sm text-primary-container mt-1">RS.GE ოფიციალური წყარო</span>
+            <span className="text-label-sm font-label-sm text-primary-container mt-1">{sC.stat3Note || 'RS.GE ოფიციალური წყარო'}</span>
           </div>
           <div className="flex flex-col">
             <span className="text-text-muted text-body-sm font-body-sm mb-1 flex items-center gap-1">
               <span className="material-symbols-outlined text-xs text-primary-container">business</span>
-              პარტნიორი კომპანია
+              {sC.stat4Label || 'პარტნიორი კომპანია'}
             </span>
             <div className="text-headline-md lg:text-headline-lg font-data-mono-lg text-text-primary tracking-tight">
-              350+
+              {sC.stat4Value || '350+'}
             </div>
-            <span className="text-label-sm font-label-sm text-text-muted mt-1">საქართველოს მასშტაბით</span>
+            <span className="text-label-sm font-label-sm text-text-muted mt-1">{sC.stat4Note || 'საქართველოს მასშტაბით'}</span>
           </div>
         </div>
         {/* Institutional Trust Indicators */}
         <div className="pt-6 flex flex-wrap items-center justify-between gap-6">
           <span className="text-label-md font-label-md text-text-muted uppercase tracking-wider">
-            სისტემური ინტეგრატორები და პარტნიორები:
+            {sC.partnersTitle || 'სისტემური ინტეგრატორები და პარტნიორები:'}
           </span>
           <div className="flex flex-wrap items-center gap-6 lg:gap-10 opacity-75 hover:opacity-100 transition-opacity">
             <div className="flex items-center gap-2 font-headline-sm font-bold text-text-muted">
@@ -369,20 +418,22 @@ export default function LandingPage() {
         </div>
       </div>
     </section>
+    )}
     {/* 4. Pricing & Packages Section */}
+    {pricingSec?.isVisible !== false && (
     <section className="py-16 lg:py-24 bg-surface-bg" id="pricing">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
         {/* Header & Segmented Switch */}
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-card border border-border-subtle text-label-md font-label-md text-primary-container mb-3 shadow-xs">
             <span className="material-symbols-outlined text-sm">payments</span>
-            გამჭვირვალე ფასები
+            {pC.badge || 'გამჭვირვალე ფასები'}
           </div>
           <h2 className="text-headline-xl font-headline-xl text-text-primary tracking-tight mb-4">
-            მოქნილი ტარიფები ყველა ტიპის მომხმარებლისთვის
+            {pC.title || 'მოქნილი ტარიფები ყველა ტიპის მომხმარებლისთვის'}
           </h2>
           <p className="text-body-lg font-body-lg text-text-muted">
-            შეარჩიეთ თქვენს მოთხოვნებზე მორგებული პაკეტი პირადი საკრედიტო ისტორიის მონიტორინგისთვის ან კორპორაციული რისკების სამართავად.
+            {pC.subtitle || 'შეარჩიეთ თქვენს მოთხოვნებზე მორგებული პაკეტი პირადი საკრედიტო ისტორიის მონიტორინგისთვის ან კორპორაციული რისკების სამართავად.'}
           </p>
           {/* Toggle Control */}
           <div className="inline-flex items-center p-1.5 bg-surface-card rounded-xl border border-border-subtle mt-8 shadow-xs">
@@ -530,7 +581,9 @@ export default function LandingPage() {
         </div>
       </div>
     </section>
+    )}
     {/* 5. Blog & News Section */}
+    {blogHeaderSec?.isVisible !== false && (
     <section className="py-16 lg:py-24 bg-surface-card border-t border-b border-border-subtle" id="blog">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
         {/* Header & Category Filters */}
@@ -538,16 +591,18 @@ export default function LandingPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-bg border border-border-subtle text-label-md font-label-md text-primary-container mb-3">
               <span className="material-symbols-outlined text-sm">newspaper</span>
-              ანალიტიკა და ცოდნის ბაზა
+              {bC.badge || 'ანალიტიკა და ცოდნის ბაზა'}
             </div>
             <h2 className="text-headline-xl font-headline-xl text-text-primary tracking-tight">
-              სასარგებლო რესურსები და სიახლეები
+              {bC.title || 'სასარგებლო რესურსები და სიახლეები'}
             </h2>
           </div>
           {/* Filter tags */}
           <div className="flex flex-wrap items-center gap-2">
             {[
               { code: 'ALL', label: 'ყველა' },
+              { code: 'news', label: 'სიახლეები' },
+              { code: 'event', label: 'ივენთები' },
               { code: 'credit_risks', label: 'საკრედიტო რისკები' },
               { code: 'tax_updates', label: 'საგადასახადო სიახლეები' },
               { code: 'legal_mediation', label: 'სამართლებრივი მედიაცია' },
@@ -570,14 +625,17 @@ export default function LandingPage() {
         {/* Dynamic Blog Cards Grid from PostgreSQL */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {blogPosts
-            .filter((p) => blogCategoryFilter === 'ALL' || p.category === blogCategoryFilter)
-            .map((post, idx) => {
+            .filter((p: any) => {
+              if (blogCategoryFilter === 'ALL') return true;
+              return (p.categoryCode || p.category) === blogCategoryFilter;
+            })
+            .map((post: any, idx) => {
               const fallbackImages = [
                 'https://lh3.googleusercontent.com/aida-public/AB6AXuBw042bPozb2YVyuya7uTw8Lmi2bSCThH_jd528e71cjyInSKZ4O1zHPoaSJMVQSd7dsc6ikN_RRbEHzW6KY3jTaGL1rbs-FPCTBGhkLv_AFK4hPYPL6Tyq78hC1eMtKttJmoYatDNFf0iuqf8jCb5Z_bR4DyesXc1HW3NQwIkfKituVQw1RUHewUhlCSlbRCBzOw4TSkvbKZ6SBP0qfFfGkwbSPUPq7z6uCac5ZjBePpjt9ByegpaCYw',
                 'https://lh3.googleusercontent.com/aida-public/AB6AXuBnaGcbiKn09T6ykq6X8vg6fXaOCYJTMlssZSf-8vlI1-jlOtEI3k7XoYlmGA2Q_G9BaH6I2gU4UjwXGqmlp5v70dcLU5fexnGJjyCvm_Eu8BVtz85eM1Hw9iJn6L8byCLiw_WwfbMnWwueMZY5hdQZaJPuY_2ICu69MKsNJYQo0DUDmTv0XQBdoHFMraDt1_jKBQk4x1-fkda0BeMffQmCocd7IFI_3C9xQlcL4A-RAL1v8OFW3e6m3Q',
                 'https://lh3.googleusercontent.com/aida-public/AB6AXuAsfF_HtUJWABH7ijPdNma_cUGWSGd_-eiaWVV_8DG1rYy-DkGhSil9iAiMqD0Nl295kX1HfYXv8T0KTfua0NxMMy7MKltGhC9FI-RvVVsBD30o4RLVPvLoTodpZw3udxCz9uM5frMGq04rArS2Dwyn76sJZRraU95ytIrLYAANZGIirqp48zkxNxGGQCae-4RADyopFMA49lOvj_EvtoeO8MM5wuZ8rlnu54XL55yqMNEOyG1FqJ9J8Q',
               ];
-              const coverImg = post.coverImage || fallbackImages[idx % fallbackImages.length];
+              const coverImg = post.coverImage ? resolveMediaUrl(post.coverImage) : fallbackImages[idx % fallbackImages.length];
               return (
                 <article
                   key={post.id}
@@ -597,7 +655,7 @@ export default function LandingPage() {
                     <div>
                       <div className="flex items-center gap-2 text-text-muted text-body-sm font-body-sm mb-2">
                         <span className="material-symbols-outlined text-xs">calendar_today</span>
-                        <span>{post.publishedAt}</span>
+                        <span>{post.date || post.publishedAt}</span>
                         <span>•</span>
                         <span>{post.authorName}</span>
                       </div>
@@ -608,10 +666,14 @@ export default function LandingPage() {
                         {post.excerpt || post.content}
                       </p>
                     </div>
-                    <a className="inline-flex items-center gap-1.5 text-primary-container font-label-md text-label-md group-hover:gap-2 transition-all" href="#blog">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPost({ ...post, resolvedCover: coverImg })}
+                      className="inline-flex items-center gap-1.5 text-primary-container font-label-md text-label-md group-hover:gap-2 transition-all cursor-pointer w-fit"
+                    >
                       სრულად წაკითხვა
                       <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                    </a>
+                    </button>
                   </div>
                 </article>
               );
@@ -619,15 +681,57 @@ export default function LandingPage() {
         </div>
         {/* View All Action Button */}
         <div className="text-center mt-12">
-          <a className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-border-subtle bg-surface-card text-text-primary hover:text-primary-container font-body-md text-body-md font-semibold transition-all shadow-xs" href="#">
-            <span>ყველა სტატიის ნახვა</span>
+          <button
+            type="button"
+            onClick={() => setBlogCategoryFilter('ALL')}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-border-subtle bg-surface-card text-text-primary hover:text-primary-container font-body-md text-body-md font-semibold transition-all shadow-xs cursor-pointer"
+          >
+            <span>{bC.ctaLabel || 'ყველა სტატიის ნახვა'}</span>
             <span className="material-symbols-outlined text-sm">arrow_forward</span>
-          </a>
+          </button>
         </div>
       </div>
     </section>
+    )}
   </main>
+
+  {/* Article Reader Modal */}
+  {selectedPost && (
+    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-surface-card rounded-2xl border border-border-subtle shadow-2xl max-w-2xl w-full overflow-hidden my-8">
+        <div className="h-52 bg-slate-100 relative overflow-hidden">
+          <img
+            src={selectedPost.resolvedCover}
+            alt={selectedPost.title}
+            className="w-full h-full object-cover"
+          />
+          <button
+            type="button"
+            onClick={() => setSelectedPost(null)}
+            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/95 text-slate-800 flex items-center justify-center shadow cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+        <div className="p-6 space-y-4">
+          <div className="flex items-center gap-2 text-xs text-text-muted">
+            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-primary font-semibold">
+              {selectedPost.categoryKa || 'სიახლეები'}
+            </span>
+            <span>{selectedPost.date || selectedPost.publishedAt}</span>
+            <span>•</span>
+            <span>{selectedPost.authorName}</span>
+          </div>
+          <h3 className="text-headline-md font-bold text-text-primary">{selectedPost.title}</h3>
+          <div className="text-body-md text-text-primary leading-relaxed whitespace-pre-line">
+            {selectedPost.content}
+          </div>
+        </div>
+      </div>
+    </div>
+  )}
   {/* 6. Footer */}
+  {footerSec?.isVisible !== false && (
   <footer className="bg-surface-card border-t border-border-subtle text-text-primary" id="contact">
     <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-12 flex flex-col gap-10">
       {/* 4 Columns Section */}
@@ -643,7 +747,7 @@ export default function LandingPage() {
             </span>
           </div>
           <p className="text-body-sm font-body-sm text-text-muted leading-relaxed">
-            საქართველოს წამყვანი ციფრული პლატფორმა საკრედიტო რისკების მონიტორინგისა და დებიტორული დავალიანებების საჯარო გამჭვირვალობისთვის.
+            {fC.brandDescription || 'საქართველოს წამყვანი ციფრული პლატფორმა საკრედიტო რისკების მონიტორინგისა და დებიტორული დავალიანებების საჯარო გამჭვირვალობისთვის.'}
           </p>
           <div className="flex items-center gap-2 text-label-sm font-label-sm text-text-muted mt-2">
             <span className="w-2 h-2 rounded-full bg-accent-mint" />
@@ -684,27 +788,27 @@ export default function LandingPage() {
           <div className="p-3 bg-surface-bg rounded-lg border border-border-subtle space-y-2 text-label-sm font-label-sm">
             <div>
               <div className="font-semibold text-text-primary">საქართველოს ბანკი:</div>
-              <div className="text-text-muted select-all">GE79BG0000000123456789 (GEL)</div>
-              <div className="text-text-muted">SWIFT: BOGAGE22</div>
+              <div className="text-text-muted select-all">{fC.bogAccount || 'GE79BG0000000123456789 (GEL)'}</div>
+              <div className="text-text-muted">SWIFT: {fC.bogSwift || 'BOGAGE22'}</div>
             </div>
             <div className="pt-1 border-t border-border-subtle">
               <div className="font-semibold text-text-primary">თიბისი ბანკი:</div>
-              <div className="text-text-muted select-all">GE02TB7000000987654321 (GEL)</div>
-              <div className="text-text-muted">SWIFT: TBCBGE22</div>
+              <div className="text-text-muted select-all">{fC.tbcAccount || 'GE02TB7000000987654321 (GEL)'}</div>
+              <div className="text-text-muted">SWIFT: {fC.tbcSwift || 'TBCBGE22'}</div>
             </div>
           </div>
           <div className="text-body-sm font-body-sm text-text-muted space-y-1 mt-1">
             <div className="flex items-center gap-1.5">
               <span className="material-symbols-outlined text-xs text-primary-container">call</span>
-              <span>+995 (32) 2 100 200</span>
+              <span>{fC.phone || '+995 (32) 2 100 200'}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="material-symbols-outlined text-xs text-primary-container">mail</span>
-              <span>info@debitinfo.ge</span>
+              <span>{fC.email || 'info@debitinfo.ge'}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="material-symbols-outlined text-xs text-primary-container">location_on</span>
-              <span>თბილისი, საქართველო</span>
+              <span>{fC.address || 'თბილისი, საქართველო'}</span>
             </div>
           </div>
         </div>
@@ -712,7 +816,7 @@ export default function LandingPage() {
       {/* Bottom Bar: Social & Copyright */}
       <div className="pt-8 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-4">
         <p className="text-body-sm font-body-sm text-text-muted text-center sm:text-left">
-          © 2024 Debitinfo.GE. ყველა უფლება დაცულია. ინტეგრირებულია RS.GE სისტემასთან.
+          {fC.copyright || '© 2024 Debitinfo.GE. ყველა უფლება დაცულია. ინტეგრირებულია RS.GE სისტემასთან.'}
         </p>
         {/* Social Icons */}
         <div className="flex items-center gap-4">
@@ -729,6 +833,7 @@ export default function LandingPage() {
       </div>
     </div>
   </footer>
+  )}
   {/* Interactive Logic Scripts */}
 </div>
 

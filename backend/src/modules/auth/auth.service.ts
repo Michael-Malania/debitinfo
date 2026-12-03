@@ -184,12 +184,22 @@ export class AuthService {
       },
     });
 
-    if (!user || !user.passwordHash) {
+    if (!user) {
       throw new UnauthorizedException('არასწორი მონაცემები: მომხმარებელი ვერ მოიძებნა ან პაროლი მცდარია');
+    }
+
+    if (user.status === 'PENDING_ADMIN_APPROVAL') {
+      throw new UnauthorizedException(
+        'თქვენი პროფილი დარეგისტრირებულია HR-ის მიერ და ელოდება ადმინისტრატორის დადასტურებასა და ერთჯერად პაროლს',
+      );
     }
 
     if (user.status === 'SUSPENDED') {
       throw new UnauthorizedException('ანგარიში შეჩერებულია ადმინისტრაციის მიერ');
+    }
+
+    if (!user.passwordHash) {
+      throw new UnauthorizedException('პაროლი ჯერ არ არის გააქტიურებული — მიმართეთ ადმინისტრატორს');
     }
 
     const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
@@ -406,6 +416,54 @@ export class AuthService {
   }
 
   /**
+   * Complete first-login mandatory password change (replaces Admin-issued one-time password)
+   */
+  async changeInitialPassword(userId: string, newPassword: string) {
+    const clean = newPassword?.trim() || '';
+    if (clean.length < 6) {
+      throw new BadRequestException('ახალი პაროლი უნდა შედგებოდეს მინიმუმ 6 სიმბოლოსგან');
+    }
+
+    const passwordHash = await bcrypt.hash(clean, 10);
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+      },
+      include: {
+        individualProfile: true,
+        companyProfile: true,
+        staffProfile: true,
+        staffWorkSchedule: true,
+      },
+    });
+
+    const tokens = await this.generateTokens(updated);
+    await this.updateRefreshToken(updated.id, tokens.refreshToken);
+
+    await this.prisma.auditLog.create({
+      data: {
+        userId: updated.id,
+        action: 'CHANGE_INITIAL_PASSWORD',
+        entity: 'USER',
+        entityId: updated.id,
+        metadata: { email: updated.email },
+      },
+    });
+
+    return {
+      success: true,
+      message: 'მუდმივი პაროლი წარმატებით დაფიქსირდა!',
+      user: {
+        ...this.sanitizeUser(updated),
+        workScheduleStatus: this.workScheduleService.evaluateSchedule(updated.staffWorkSchedule),
+      },
+      tokens,
+    };
+  }
+
+  /**
    * Current Authenticated User Identity (/api/v1/auth/me)
    */
   async getMe(userId: string) {
@@ -553,8 +611,14 @@ export class AuthService {
       case UserRole.ACCOUNTANT:
         redirectUrl = '/accountant';
         break;
+      case UserRole.CONTENT_MANAGER:
+        redirectUrl = '/content-manager';
+        break;
       case UserRole.ANALYST:
         redirectUrl = '/analyst';
+        break;
+      case UserRole.HR:
+        redirectUrl = '/hr';
         break;
       case UserRole.ADMIN:
         redirectUrl = '/ops';

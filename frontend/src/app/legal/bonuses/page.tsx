@@ -26,8 +26,7 @@ export default function LegalBonusesPage() {
           router.push('/ops?redirect=/legal/bonuses');
           return;
         }
-        if (u.role !== 'LEGAL' && u.role !== 'ADMIN') {
-          router.push(authService.getPortalRouteForRole(u.role));
+        if (!authService.canAccessPage(u, '/legal/bonuses')) {
           return;
         }
         setUser(u);

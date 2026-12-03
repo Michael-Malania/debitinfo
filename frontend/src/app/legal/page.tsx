@@ -332,8 +332,7 @@ export default function LegalPortalPage() {
           router.push('/ops?redirect=/legal');
           return;
         }
-        if (u.role !== 'LEGAL' && u.role !== 'ADMIN') {
-          router.push(authService.getPortalRouteForRole(u.role));
+        if (!authService.canAccessPage(u, '/legal')) {
           return;
         }
         setUser(u);

@@ -19,7 +19,11 @@
     "db:sync": "ts-node scripts/sync-db.ts bidir",
     "db:sync:status": "ts-node scripts/sync-db.ts status",
     "db:sync:pull": "ts-node scripts/sync-db.ts pull",
-    "db:sync:push": "ts-node scripts/sync-db.ts push"
+    "db:sync:push": "ts-node scripts/sync-db.ts push",
+    "admin:list": "ts-node scripts/manage-admins.ts list",
+    "admin:create": "ts-node scripts/manage-admins.ts create",
+    "admin:update": "ts-node scripts/manage-admins.ts update",
+    "admin:delete": "ts-node scripts/manage-admins.ts delete"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -43,12 +47,14 @@
     "@prisma/client": "^5.22.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.17.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/passport-jwt": "^4.0.1",
     "bcryptjs": "^2.4.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "fast-xml-parser": "^4.5.1",
     "fastify": "^4.28.1",
+    "nodemailer": "^10.6.3",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "prisma": "^5.22.0",

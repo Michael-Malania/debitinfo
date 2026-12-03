@@ -4,19 +4,26 @@ import {
   Post,
   Param,
   Body,
+  Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
   PaymentsService,
   SubmitDebtorReceiptDto,
+  SubmitStaffPaymentDocumentDto,
   ConfirmByCreditorDto,
   ConfirmByAccountantDto,
+  RejectByAccountantDto,
 } from './payments.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { UserRole } from '@prisma/client';
 
 @Controller('api/v1/payments')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
@@ -29,6 +36,52 @@ export class PaymentsController {
     @CurrentUser() user: any,
   ) {
     return await this.paymentsService.submitDebtorReceipt(dto, user);
+  }
+
+  /**
+   * Multipart upload of a payment receipt / document file
+   */
+  @Post('upload-document')
+  async uploadPaymentDocument(@Req() req: any) {
+    return await this.paymentsService.saveUploadedPaymentDocument(req);
+  }
+
+  /**
+   * Staff (Analyst, Credit Manager, Lawyer, Field Officer) submits a payment document for Accountant verification
+   */
+  @Post('submit-staff-document')
+  @Roles(
+    UserRole.ANALYST,
+    UserRole.OPERATOR,
+    UserRole.LEGAL,
+    UserRole.FIELD_OFFICER,
+    UserRole.ACCOUNTANT,
+    UserRole.ADMIN,
+  )
+  async submitStaffDocument(
+    @Body() dto: SubmitStaffPaymentDocumentDto,
+    @CurrentUser() user: any,
+  ) {
+    return await this.paymentsService.submitStaffPaymentDocument(dto, user);
+  }
+
+  /**
+   * Staff retrieve their submitted payment documents (including Accountant rejections/verifications)
+   */
+  @Get('my-submissions')
+  @Roles(
+    UserRole.ANALYST,
+    UserRole.OPERATOR,
+    UserRole.LEGAL,
+    UserRole.FIELD_OFFICER,
+    UserRole.ACCOUNTANT,
+    UserRole.ADMIN,
+  )
+  async getMySubmissions(
+    @CurrentUser() user: any,
+    @Query('claimId') claimId?: string,
+  ) {
+    return await this.paymentsService.getMySubmissions(user, claimId);
   }
 
   /**
@@ -63,6 +116,7 @@ export class PaymentsController {
    * 5: Accountant retrieves all payments queue
    */
   @Get('accountant')
+  @Roles(UserRole.ACCOUNTANT, UserRole.ADMIN)
   async getAccountantPayments() {
     return await this.paymentsService.getAccountantPayments();
   }
@@ -71,12 +125,26 @@ export class PaymentsController {
    * 6: Accountant confirms payment and generates official order
    */
   @Post(':id/confirm-accountant')
+  @Roles(UserRole.ACCOUNTANT, UserRole.ADMIN)
   async confirmByAccountant(
     @Param('id') id: string,
     @Body() dto: ConfirmByAccountantDto,
     @CurrentUser() user: any,
   ) {
     return await this.paymentsService.confirmByAccountant(id, dto, user);
+  }
+
+  /**
+   * 7: Accountant rejects / returns unverified or fraudulent payment document back to sender
+   */
+  @Post(':id/reject-accountant')
+  @Roles(UserRole.ACCOUNTANT, UserRole.ADMIN)
+  async rejectByAccountant(
+    @Param('id') id: string,
+    @Body() dto: RejectByAccountantDto,
+    @CurrentUser() user: any,
+  ) {
+    return await this.paymentsService.rejectByAccountant(id, dto, user);
   }
 
   /**

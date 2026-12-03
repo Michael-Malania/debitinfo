@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { DetailedLegalCase } from '@/types';
 import { legalService } from '@/services';
+import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 
 const COURT_INSTANCE_OPTIONS = [
   'პირველი ინსტანცია',
@@ -827,6 +828,16 @@ export default function LegalCaseModal({
                   )}
                 </div>
               </div>
+
+              <PaymentDocumentSubmitControl
+                claimId={legalCase.claimId}
+                caseNumber={legalCase.caseNumber}
+                debtorPersonalId={legalCase.debtor.identification}
+                debtorName={legalCase.debtor.name}
+                creditorName={legalCase.creditorName}
+                defaultAmount={legalCase.amounts.totalClaim}
+                title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (იურისტი -> ბუღალტერი)"
+              />
             </div>
           )}
 

@@ -24,8 +24,8 @@ export default function UnifiedDashboardPage() {
           return;
         }
         // If staff member accidentally hits client dashboard, redirect to their specialized console
-        if (['LEGAL', 'ANALYST', 'OPERATOR', 'FIELD_OFFICER', 'ACCOUNTANT'].includes(currentUser.role)) {
-          const dest = authService.getPortalRouteForRole(currentUser.role);
+        if (['LEGAL', 'ANALYST', 'OPERATOR', 'FIELD_OFFICER', 'ACCOUNTANT', 'HR'].includes(currentUser.role)) {
+          const dest = authService.getFirstAllowedRoute(currentUser);
           router.replace(dest);
           return;
         }

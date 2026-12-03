@@ -44,8 +44,7 @@ export default function RoleBonusesPageShell({
           router.push(`/ops?redirect=${encodeURIComponent(bonusesHref)}`);
           return;
         }
-        if (u.role !== role && u.role !== 'ADMIN' && u.role !== 'ANALYST') {
-          router.push(authService.getPortalRouteForRole(u.role));
+        if (!authService.canAccessPage(u, bonusesHref) && u.role !== 'ANALYST') {
           return;
         }
         setUser(u);

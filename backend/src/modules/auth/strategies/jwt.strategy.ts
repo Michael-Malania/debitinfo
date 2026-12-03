@@ -46,8 +46,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user || user.status === 'SUSPENDED') {
-      throw new UnauthorizedException('მომხმარებელი ვერ მოიძებნა ან ანგარიში შეჩერებულია');
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException(
+        user?.status === 'PENDING_ADMIN_APPROVAL'
+          ? 'თქვენი ანგარიში ელოდება ადმინისტრატორის დადასტურებას'
+          : 'მომხმარებელი ვერ მოიძებნა ან ანგარიში შეჩერებულია',
+      );
     }
 
     return {

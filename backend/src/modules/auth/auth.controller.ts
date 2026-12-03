@@ -112,6 +112,20 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @AllowOutsideSchedule()
+  @Post('change-initial-password')
+  @HttpCode(HttpStatus.OK)
+  async changeInitialPassword(
+    @CurrentUser('id') userId: string,
+    @Body() body: { newPassword: string },
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.authService.changeInitialPassword(userId, body?.newPassword);
+    this.setAuthCookies(reply, result.tokens);
+    return result;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @AllowOutsideSchedule()
   @Get('me')
   async getMe(@CurrentUser() user: User) {
     return this.authService.getMe(user.id);

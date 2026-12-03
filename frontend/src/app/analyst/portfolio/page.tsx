@@ -46,9 +46,7 @@ export default function PortfolioDispatchPage() {
       router.push('/ops?redirect=/analyst/portfolio');
       return;
     }
-    if (user.role !== 'ANALYST' && user.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(user.role);
-      router.push(dest);
+    if (!authService.canAccessPage(user, '/analyst/portfolio')) {
       return;
     }
     setCurrentUser(user);

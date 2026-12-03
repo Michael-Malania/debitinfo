@@ -8,7 +8,7 @@ async function main() {
 
   const passwordHash = await bcrypt.hash('Debitinfo2024!', 10);
 
-  // 1. System Administrator / HR
+  // 1. System Administrator
   const admin = await prisma.user.upsert({
     where: { email: 'admin@debitinfo.ge' },
     update: {},
@@ -21,16 +21,77 @@ async function main() {
       phone: '+995 32 2 100 200',
       isRsVerified: true,
       status: 'ACTIVE',
+      allowedPages: ['/ops', '/hr', '/analyst', '/legal', '/crm', '/field-officer', '/accountant', '/content-manager'],
       staffProfile: {
         create: {
           fullName: 'სისტემური ადმინისტრატორი',
-          department: 'IT & Security',
+          department: 'მენეჯმენტი & IT ადმინისტრირება',
           internalExt: '101',
         },
       },
     },
   });
   console.log('✅ Admin provisioned:', admin.email);
+
+  // 1b. Dedicated HR Manager
+  const hrManager = await prisma.user.upsert({
+    where: { email: 'hr@debitinfo.ge' },
+    update: {},
+    create: {
+      email: 'hr@debitinfo.ge',
+      passwordHash,
+      personalId: '01016055443',
+      entityType: EntityType.PHYSICAL,
+      role: UserRole.HR,
+      phone: '+995 32 2 100 201',
+      isRsVerified: true,
+      status: 'ACTIVE',
+      allowedPages: ['/hr'],
+      staffProfile: {
+        create: {
+          fullName: 'ნინო კალანდაძე',
+          firstName: 'ნინო',
+          lastName: 'კალანდაძე',
+          department: 'ადამიანური რესურსების მართვა (HR)',
+          internalExt: '102',
+          approvedAt: new Date(),
+          approvedByAdminId: admin.id,
+          approvedByAdminName: 'სისტემური ადმინისტრატორი',
+        },
+      },
+    },
+  });
+  console.log('✅ HR Manager provisioned:', hrManager.email);
+
+  // 1c. Dedicated Content Manager (CMS & News)
+  const contentManager = await prisma.user.upsert({
+    where: { email: 'content@debitinfo.ge' },
+    update: {},
+    create: {
+      email: 'content@debitinfo.ge',
+      passwordHash,
+      personalId: '01016066554',
+      entityType: EntityType.PHYSICAL,
+      role: UserRole.CONTENT_MANAGER,
+      phone: '+995 32 2 100 202',
+      isRsVerified: true,
+      status: 'ACTIVE',
+      allowedPages: ['/content-manager'],
+      staffProfile: {
+        create: {
+          fullName: 'ლელა ბერიაშვილი',
+          firstName: 'ლელა',
+          lastName: 'ბერიაშვილი',
+          department: 'საიტის კონტენტი & მედია მართვა (CMS)',
+          internalExt: '108',
+          approvedAt: new Date(),
+          approvedByAdminId: admin.id,
+          approvedByAdminName: 'სისტემური ადმინისტრატორი',
+        },
+      },
+    },
+  });
+  console.log('✅ Content Manager provisioned:', contentManager.email);
 
   // 2. Creditor (Lender / Client - Legal Entity: შპს ჯეო ტრეიდინგი)
   const creditor = await prisma.user.upsert({

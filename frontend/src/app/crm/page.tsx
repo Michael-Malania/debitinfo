@@ -313,8 +313,7 @@ export default function CrmPage() {
       router.replace('/ops?redirect=/crm');
       return;
     }
-    if (u.role !== 'OPERATOR' && u.role !== 'ADMIN') {
-      router.replace(authService.getPortalRouteForRole(u.role));
+    if (!authService.canAccessPage(u, '/crm')) {
       return;
     }
     setCurrentUser(u);

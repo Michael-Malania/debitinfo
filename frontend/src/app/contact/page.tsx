@@ -1,11 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { cmsService } from '@/services';
 
 export default function ContactPage() {
 
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+  const [cmsSections, setCmsSections] = useState<Record<string, { isVisible: boolean; content: Record<string, any> }>>({});
+
+  useEffect(() => {
+    cmsService.getPublicSections('contact').then((res) => {
+      if (res?.sectionsMap) setCmsSections(res.sectionsMap);
+    }).catch(() => {});
+  }, []);
+
+  const heroSec = cmsSections['contact.hero'];
+  const officeSec = cmsSections['contact.office'];
+  const chC = heroSec?.content || {};
+  const coC = officeSec?.content || {};
 
   return (
     <div className="bg-surface-bg text-text-primary min-h-screen flex flex-col antialiased selection:bg-secondary-container selection:text-text-primary">
@@ -53,6 +66,7 @@ export default function ContactPage() {
     </div>
   </header>
   {/* ================= CONTACT HERO SECTION ================= */}
+  {heroSec?.isVisible !== false && (
   <section className="relative bg-surface-card border-b border-border-subtle overflow-hidden">
     {/* Subtle technical grid ambient background */}
     <div className="absolute inset-0 opacity-[0.03] pointer-events-none" style={{backgroundImage: 'radial-gradient(#0D45FC 1px, transparent 1px)', backgroundSize: '24px 24px'}} />
@@ -60,15 +74,15 @@ export default function ContactPage() {
       <div className="max-w-3xl">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-bg border border-border-subtle mb-4">
           <span className="inline-block w-2 h-2 rounded-full bg-accent-mint animate-pulse" />
-          <span className="text-label-md font-label-md text-text-muted">ოპერატიული მხარდაჭერა 24/7</span>
+          <span className="text-label-md font-label-md text-text-muted">{chC.badge || 'ოპერატიული მხარდაჭერა 24/7'}</span>
           <span className="text-text-muted">•</span>
           <span className="text-label-md font-label-md text-primary font-semibold">საქართველოს მასშტაბით</span>
         </div>
         <h1 className="text-headline-xl-mobile md:text-headline-xl font-headline-xl text-text-primary tracking-tight mb-4">
-          დაგვიკავშირდით
+          {chC.title || 'დაგვიკავშირდით'}
         </h1>
         <p className="text-body-lg font-body-lg text-text-muted leading-relaxed">
-          ჩვენი გუნდი მზადაა უპასუხოს თქვენს შეკითხვებს და დაგეხმაროთ ფინანსური დავებისა და დავალიანებების მედიაციაში. მიიღეთ კვალიფიციური იურიდიული და ანალიტიკური კონსულტაცია.
+          {chC.subtitle || 'ჩვენი გუნდი მზადაა უპასუხოს თქვენს შეკითხვებს და დაგეხმაროთ ფინანსური დავებისა და დავალიანებების მედიაციაში. მიიღეთ კვალიფიციური იურიდიული და ანალიტიკური კონსულტაცია.'}
         </p>
       </div>
       {/* Quick Telemetry Strip */}
@@ -79,7 +93,7 @@ export default function ContactPage() {
           </div>
           <div>
             <div className="text-label-sm font-label-sm text-text-muted uppercase">რეაგირების დრო</div>
-            <div className="text-data-mono-md font-data-mono-md font-semibold text-text-primary">~15 წუთი</div>
+            <div className="text-data-mono-md font-data-mono-md font-semibold text-text-primary">{chC.responseTime || '~15 წუთი'}</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -99,7 +113,7 @@ export default function ContactPage() {
           </div>
           <div>
             <div className="text-label-sm font-label-sm text-text-muted uppercase">მედიატორები</div>
-            <div className="text-data-mono-md font-data-mono-md font-semibold text-text-primary">18 აკრედიტებული</div>
+            <div className="text-data-mono-md font-data-mono-md font-semibold text-text-primary">{chC.mediatorsCount || '18 აკრედიტებული'}</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -114,30 +128,33 @@ export default function ContactPage() {
       </div>
     </div>
   </section>
+  )}
   {/* ================= MAIN TWO-COLUMN WORKSPACE ================= */}
   <main className="flex-grow max-w-7xl mx-auto w-full px-4 lg:px-8 py-10">
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* LEFT COLUMN: Institutional Contact Channels (5 Cols) */}
       <div className="lg:col-span-5 space-y-6">
         {/* Central Office Card */}
+        {officeSec?.isVisible !== false && (
         <div className="bg-surface-card rounded-xl p-6 border border-border-subtle shadow-sm hover:border-outline-variant transition-colors">
           <div className="flex items-start gap-4">
             <div className="w-11 h-11 rounded-lg bg-surface-container-low text-primary flex items-center justify-center flex-shrink-0">
               <span className="material-symbols-outlined text-2xl" data-icon="corporate_fare">corporate_fare</span>
             </div>
             <div className="space-y-1">
-              <span className="text-label-sm font-label-sm text-primary uppercase font-bold tracking-wide">მთავარი ოფისი</span>
-              <h2 className="text-headline-sm font-headline-sm text-text-primary">ცენტრალური ფილიალი</h2>
+              <span className="text-label-sm font-label-sm text-primary uppercase font-bold tracking-wide">{coC.branchTag || 'მთავარი ოფისი'}</span>
+              <h2 className="text-headline-sm font-headline-sm text-text-primary">{coC.branchTitle || 'ცენტრალური ფილიალი'}</h2>
               <p className="text-body-md font-body-md text-text-muted mt-2">
-                ქ. თბილისი, ი. ჭავჭავაძის გამზ. 34, მე-5 სართული, ბიზნეს ცენტრი "Pixel"
+                {coC.address || 'ქ. თბილისი, ი. ჭავჭავაძის გამზ. 34, მე-5 სართული, ბიზნეს ცენტრი "Pixel"'}
               </p>
               <div className="pt-3 flex items-center gap-2 text-label-md font-label-md text-text-muted">
                 <span className="material-symbols-outlined text-base text-primary" data-icon="schedule">schedule</span>
-                <span>სამუშაო საათები: ორშ - პარ 09:00 - 19:00</span>
+                <span>{coC.workingHours || 'სამუშაო საათები: ორშ - პარ 09:00 - 19:00'}</span>
               </div>
             </div>
           </div>
         </div>
+        )}
         {/* Call Center & Hotlines */}
         <div className="bg-surface-card rounded-xl p-6 border border-border-subtle shadow-sm">
           <div className="flex items-center justify-between mb-4">

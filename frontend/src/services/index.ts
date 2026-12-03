@@ -1,4 +1,4 @@
-import { apiFetch } from './apiClient';
+import { apiFetch, BASE_URL } from './apiClient';
 import { 
   DebtorRecord, 
   DebtorLiabilityItem, 
@@ -521,10 +521,12 @@ export interface AuthUser {
   email: string;
   personalId: string;
   entityType: 'PHYSICAL' | 'LEGAL';
-  role: 'ADMIN' | 'CREDITOR' | 'DEBTOR' | 'ANALYST' | 'LEGAL' | 'OPERATOR' | 'FIELD_OFFICER' | 'ACCOUNTANT' | 'HR' | 'REGULAR';
+  role: 'ADMIN' | 'CREDITOR' | 'DEBTOR' | 'ANALYST' | 'LEGAL' | 'OPERATOR' | 'FIELD_OFFICER' | 'ACCOUNTANT' | 'HR' | 'CONTENT_MANAGER' | 'REGULAR';
   status?: string;
   phone?: string;
   isRsVerified: boolean;
+  allowedPages?: string[];
+  mustChangePassword?: boolean;
   companyProfile?: any;
   individualProfile?: any;
   staffProfile?: any;
@@ -596,7 +598,22 @@ export const authService = {
   },
 
   async getMe(): Promise<AuthUser> {
-    return await apiFetch<AuthUser>('/api/v1/auth/me');
+    const me = await apiFetch<AuthUser>('/api/v1/auth/me');
+    if (me && typeof window !== 'undefined') {
+      this.syncStoredUser(me);
+    }
+    return me;
+  },
+
+  async changeInitialPassword(newPassword: string): Promise<AuthResponse> {
+    const res = await apiFetch<AuthResponse>('/api/v1/auth/change-initial-password', {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    });
+    if (res?.user && res?.tokens) {
+      this.saveSession(res.user, res.tokens);
+    }
+    return res;
   },
 
   async logout(): Promise<void> {
@@ -609,6 +626,14 @@ export const authService = {
     }
   },
 
+  syncStoredUser(user: AuthUser) {
+    if (typeof window !== 'undefined' && user) {
+      localStorage.setItem('debitinfo_user', JSON.stringify(user));
+      document.cookie = `user_role=${user.role}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = `allowed_pages=${encodeURIComponent(JSON.stringify(user.allowedPages || []))}; path=/; max-age=604800; SameSite=Lax`;
+    }
+  },
+
   saveSession(user: AuthUser, tokens: { accessToken: string; refreshToken: string }) {
     if (typeof window !== 'undefined') {
       localStorage.setItem('debitinfo_access_token', tokens.accessToken);
@@ -616,6 +641,7 @@ export const authService = {
       localStorage.setItem('debitinfo_user', JSON.stringify(user));
       document.cookie = `access_token=${tokens.accessToken}; path=/; max-age=604800; SameSite=Lax`;
       document.cookie = `user_role=${user.role}; path=/; max-age=604800; SameSite=Lax`;
+      document.cookie = `allowed_pages=${encodeURIComponent(JSON.stringify(user.allowedPages || []))}; path=/; max-age=604800; SameSite=Lax`;
     }
   },
 
@@ -626,7 +652,27 @@ export const authService = {
       localStorage.removeItem('debitinfo_user');
       document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
       document.cookie = 'user_role=; path=/; max-age=0; SameSite=Lax';
+      document.cookie = 'allowed_pages=; path=/; max-age=0; SameSite=Lax';
     }
+  },
+
+  canAccessPage(user: AuthUser | null, path: string): boolean {
+    if (!user) return false;
+    if (user.role === 'ADMIN') return true;
+    const staffRoles = ['HR', 'ANALYST', 'LEGAL', 'OPERATOR', 'FIELD_OFFICER', 'ACCOUNTANT', 'CONTENT_MANAGER'];
+    if (!staffRoles.includes(user.role)) return false;
+    const pages = Array.isArray(user.allowedPages) ? user.allowedPages : [];
+    const clean = (path || '').split('?')[0];
+    return pages.includes(clean);
+  },
+
+  getFirstAllowedRoute(user: AuthUser | null): string {
+    if (!user) return '/ops';
+    if (user.role === 'ADMIN') return '/ops';
+    if (Array.isArray(user.allowedPages) && user.allowedPages.length > 0) {
+      return user.allowedPages[0];
+    }
+    return this.getPortalRouteForRole(user.role);
   },
 
   getCurrentUser(): AuthUser | null {
@@ -660,6 +706,8 @@ export const authService = {
         return '/accountant';
       case 'HR':
         return '/hr';
+      case 'CONTENT_MANAGER':
+        return '/content-manager';
       case 'CREDITOR':
       case 'DEBTOR':
       case 'REGULAR':
@@ -1346,29 +1394,63 @@ export const debtorScheduleService = {
   },
 };
 
+export interface SystemPageDefItem {
+  path: string;
+  label: string;
+  group: string;
+  roleGroup: string;
+  description: string;
+}
+
 export const opsBackendService = {
+  async getSystemPages(): Promise<SystemPageDefItem[]> {
+    return await apiFetch('/api/v1/ops/system-pages');
+  },
+
   async getStaff(): Promise<any[]> {
     return await apiFetch('/api/v1/ops/staff');
   },
 
-  async createStaff(data: {
+  async createHrManager(data: {
     email: string;
-    fullName?: string;
-    firstName?: string;
-    lastName?: string;
     personalId: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
     legalAddress?: string;
     actualAddress?: string;
-    role: 'ADMIN' | 'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ACCOUNTANT';
     department?: string;
-    phone?: string;
-    password?: string;
-    contactPerson?: ContactPersonInfo;
+    allowedPages?: string[];
+    sendEmail?: boolean;
   }): Promise<any> {
-    return await apiFetch('/api/v1/ops/staff', {
+    return await apiFetch('/api/v1/ops/hr-managers', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async approveAndIssueCredentials(
+    id: string,
+    data: { allowedPages: string[]; role?: string; sendEmail?: boolean },
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/ops/staff/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updatePageAccess(
+    id: string,
+    data: { allowedPages: string[]; userStatus?: 'ACTIVE' | 'SUSPENDED'; note?: string },
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/ops/staff/${id}/access`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getEmailLogs(): Promise<any[]> {
+    return await apiFetch('/api/v1/ops/email-logs');
   },
 
   async updateStaff(
@@ -1398,6 +1480,47 @@ export const opsBackendService = {
   async getStats(): Promise<any> {
     return await apiFetch('/api/v1/ops/stats');
   },
+
+  // HR-Specific Endpoints
+  async getHrEmployees(): Promise<any[]> {
+    return await apiFetch('/api/v1/ops/hr/employees');
+  },
+
+  async createHrEmployee(data: {
+    email: string;
+    fullName?: string;
+    firstName?: string;
+    lastName?: string;
+    personalId: string;
+    legalAddress?: string;
+    actualAddress?: string;
+    role: 'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ACCOUNTANT' | 'CONTENT_MANAGER';
+    department?: string;
+    phone?: string;
+    contactPerson?: ContactPersonInfo;
+  }): Promise<any> {
+    return await apiFetch('/api/v1/ops/hr/employees', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateHrEmployeeDossier(id: string, data: any): Promise<any> {
+    return await apiFetch(`/api/v1/ops/hr/employees/${id}/dossier`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateHrEmploymentStatus(
+    id: string,
+    data: { status: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED'; reason?: string },
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/ops/hr/employees/${id}/employment-status`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
 };
 
 // ==========================================
@@ -1414,8 +1537,12 @@ export interface PaymentReceiptItem {
   currency: string;
   paymentDate: string;
   receiptNumber: string;
-  receiptFileUrl?: string;
-  debtorNotes?: string;
+  documentTitle?: string | null;
+  receiptFileUrl?: string | null;
+  debtorNotes?: string | null;
+  submittedByUserId?: string | null;
+  submittedByRole?: string | null;
+  submittedByName?: string | null;
   status: 'PENDING_CONFIRMATION' | 'CONFIRMED_BY_CREDITOR' | 'CONFIRMED_BY_ACCOUNTANT' | 'REJECTED';
   confirmedByRole?: 'CREDITOR' | 'ACCOUNTANT';
   confirmedByUserId?: string;
@@ -1424,12 +1551,31 @@ export interface PaymentReceiptItem {
   accountantOrderNumber?: string;
   accountantOrderNotes?: string;
   confirmedAt?: string;
+  rejectedByUserId?: string | null;
+  rejectedByName?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  caseNumber?: string | null;
+  debtorIdentification?: string | null;
+  creditorTaxId?: string | null;
   createdAt: string;
   claim?: {
     caseNumber?: string;
     remainingAmount?: number;
     initialAmount?: number;
+    status?: string;
   };
+}
+
+export interface AccountantCompanyGroup {
+  creditorId: string;
+  creditorName: string;
+  creditorTaxId?: string | null;
+  totalDocs: number;
+  pendingDocs: number;
+  verifiedDocs: number;
+  rejectedDocs: number;
+  totalConfirmedGEL: number;
 }
 
 export const paymentsService = {
@@ -1437,6 +1583,7 @@ export const paymentsService = {
     amount: number;
     paymentDate?: string;
     receiptFileUrl?: string;
+    documentTitle?: string;
     debtorNotes?: string;
     claimId?: string;
   }): Promise<PaymentReceiptItem> {
@@ -1444,6 +1591,49 @@ export const paymentsService = {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async uploadPaymentDocument(file: File): Promise<{
+    fileUrl: string;
+    fileName: string;
+    fileSize: string;
+  }> {
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${BASE_URL}/api/v1/payments/upload-document`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message || 'ფაილის ატვირთვა ვერ მოხერხდა');
+    }
+    return json?.data ?? json;
+  },
+
+  async submitStaffDocument(data: {
+    claimId?: string;
+    caseNumber?: string;
+    debtorPersonalId?: string;
+    amount: number;
+    paymentDate?: string;
+    documentTitle?: string;
+    receiptFileUrl?: string;
+    notes?: string;
+  }): Promise<PaymentReceiptItem> {
+    return await apiFetch<PaymentReceiptItem>('/api/v1/payments/submit-staff-document', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getMySubmissions(claimId?: string): Promise<PaymentReceiptItem[]> {
+    const qs = claimId ? `?claimId=${encodeURIComponent(claimId)}` : '';
+    return await apiFetch<PaymentReceiptItem[]>(`/api/v1/payments/my-submissions${qs}`);
   },
 
   async getDebtorPayments(): Promise<PaymentReceiptItem[]> {
@@ -1469,11 +1659,13 @@ export const paymentsService = {
 
   async getAccountantPayments(): Promise<{
     receipts: PaymentReceiptItem[];
+    groupedByCompany: AccountantCompanyGroup[];
     metrics: {
       totalCount: number;
       pendingCount: number;
       confirmedByCreditorCount: number;
       confirmedByAccountantCount: number;
+      rejectedCount: number;
       totalConfirmedGEL: number;
     };
   }> {
@@ -1484,6 +1676,13 @@ export const paymentsService = {
     return await apiFetch<PaymentReceiptItem>(`/api/v1/payments/${receiptId}/confirm-accountant`, {
       method: 'POST',
       body: JSON.stringify({ notes }),
+    });
+  },
+
+  async rejectByAccountant(receiptId: string, reason: string): Promise<PaymentReceiptItem> {
+    return await apiFetch<PaymentReceiptItem>(`/api/v1/payments/${receiptId}/reject-accountant`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     });
   },
 };
@@ -1564,5 +1763,162 @@ export const bonusesService = {
         body: JSON.stringify({ role, bonusPercent }),
       },
     );
+  },
+};
+
+// ==========================================
+// CONTENT MANAGEMENT (CMS) SERVICE
+// ==========================================
+export interface CmsSectionItem {
+  id: string;
+  key: string;
+  pageKey: 'home' | 'about' | 'contact' | string;
+  pageLabel: string;
+  sectionLabel: string;
+  sortOrder: number;
+  isVisible: boolean;
+  content: Record<string, any>;
+  updatedByName?: string | null;
+  updatedAt?: string;
+}
+
+export interface CmsMediaItem {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  mimeType: string;
+  sizeFormatted?: string | null;
+  altText?: string | null;
+  uploadedByName?: string | null;
+  createdAt: string;
+}
+
+export interface CmsPostItem {
+  id: string;
+  title: string;
+  slug: string;
+  category: string;
+  categoryCode: string;
+  categoryKa: string;
+  excerpt: string;
+  content: string;
+  coverImage?: string | null;
+  author: string;
+  authorName: string;
+  authorRole: string;
+  published: boolean;
+  date: string;
+  publishedAt: string;
+  readTime: string;
+  viewsCount: number;
+  tags: string[];
+}
+
+export const resolveMediaUrl = (url?: string | null): string => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  return `${BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
+export const cmsService = {
+  async getPublicSections(pageKey?: 'home' | 'about' | 'contact'): Promise<{
+    sections: CmsSectionItem[];
+    sectionsMap: Record<string, { isVisible: boolean; content: Record<string, any> }>;
+  }> {
+    const qs = pageKey ? `?pageKey=${encodeURIComponent(pageKey)}` : '';
+    return await apiFetch(`/api/v1/cms/public/sections${qs}`);
+  },
+
+  async getPublicPosts(): Promise<CmsPostItem[]> {
+    return await apiFetch<CmsPostItem[]>('/api/v1/cms/public/posts');
+  },
+
+  async getAdminOverview(): Promise<{
+    sections: CmsSectionItem[];
+    posts: CmsPostItem[];
+    media: CmsMediaItem[];
+  }> {
+    return await apiFetch('/api/v1/cms/admin/overview');
+  },
+
+  async updateSection(
+    key: string,
+    payload: { isVisible?: boolean; sectionLabel?: string; content?: Record<string, any> },
+  ): Promise<CmsSectionItem> {
+    return await apiFetch<CmsSectionItem>(`/api/v1/cms/sections/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async resetSection(key: string): Promise<CmsSectionItem> {
+    return await apiFetch<CmsSectionItem>(`/api/v1/cms/sections/${encodeURIComponent(key)}/reset`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  async createPost(data: {
+    title: string;
+    categoryCode?: string;
+    categoryKa?: string;
+    excerpt?: string;
+    content: string;
+    coverImage?: string;
+    authorName?: string;
+    authorRole?: string;
+    published?: boolean;
+    tags?: string[];
+  }): Promise<CmsPostItem> {
+    return await apiFetch<CmsPostItem>('/api/v1/cms/posts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updatePost(id: string, data: Partial<CmsPostItem> & { categoryCode?: string }): Promise<CmsPostItem> {
+    return await apiFetch<CmsPostItem>(`/api/v1/cms/posts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deletePost(id: string): Promise<{ success: boolean; id: string }> {
+    return await apiFetch(`/api/v1/cms/posts/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getMedia(): Promise<CmsMediaItem[]> {
+    return await apiFetch<CmsMediaItem[]>('/api/v1/cms/media');
+  },
+
+  async uploadMedia(file: File, altText?: string): Promise<CmsMediaItem> {
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
+    const formData = new FormData();
+    if (altText?.trim()) {
+      formData.append('altText', altText.trim());
+    }
+    formData.append('file', file);
+    const res = await fetch(`${BASE_URL}/api/v1/cms/media/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message || 'მედია ფაილის ატვირთვა ვერ მოხერხდა');
+    }
+    return json?.data ?? json;
+  },
+
+  async deleteMedia(id: string): Promise<{ success: boolean; id: string }> {
+    return await apiFetch(`/api/v1/cms/media/${id}`, {
+      method: 'DELETE',
+    });
   },
 };

@@ -110,9 +110,7 @@ export default function StaffRegistryPage() {
       router.push('/ops?redirect=/analyst/staff');
       return;
     }
-    if (user.role !== 'ANALYST' && user.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(user.role);
-      router.push(dest);
+    if (!authService.canAccessPage(user, '/analyst/staff')) {
       return;
     }
     setCurrentUser(user);

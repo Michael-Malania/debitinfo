@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { crmBackendService } from '@/services';
 import { downloadDebtorAccountTurnoverXLSX } from '@/utils/excel';
+import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 
 export type CrmModalTab = 'call' | 'documents' | 'schedule' | 'history';
 
@@ -885,6 +886,22 @@ export default function CrmCaseModal({
                   ))}
                 </div>
               )}
+
+              <div className="pt-4 border-t border-border-subtle">
+                <PaymentDocumentSubmitControl
+                  claimId={activeClaim.id}
+                  caseNumber={activeClaim.caseNumber}
+                  debtorPersonalId={activeClaim.personalId}
+                  debtorName={activeClaim.debtorName}
+                  creditorName={activeClaim.creditorName}
+                  defaultAmount={Number(activeClaim.remainingAmount || 0)}
+                  title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (კრედიტ მენეჯერი -> ბუღალტერი)"
+                  onSubmitted={() => {
+                    fetchDetail(claimSummary.id);
+                    onUpdated();
+                  }}
+                />
+              </div>
             </div>
           )}
 
@@ -1302,6 +1319,22 @@ export default function CrmCaseModal({
                   </p>
                 </div>
               )}
+
+              <div className="pt-4 border-t border-border-subtle">
+                <PaymentDocumentSubmitControl
+                  claimId={activeClaim.id}
+                  caseNumber={activeClaim.caseNumber}
+                  debtorPersonalId={activeClaim.personalId}
+                  debtorName={activeClaim.debtorName}
+                  creditorName={activeClaim.creditorName}
+                  defaultAmount={Number(activeClaim.remainingAmount || 0)}
+                  title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (კრედიტ მენეჯერი -> ბუღალტერი)"
+                  onSubmitted={() => {
+                    fetchDetail(claimSummary.id);
+                    onUpdated();
+                  }}
+                />
+              </div>
             </div>
           )}
 

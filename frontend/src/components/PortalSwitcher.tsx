@@ -18,7 +18,8 @@ import {
   Users, 
   X,
   Layers,
-  ReceiptText
+  ReceiptText,
+  FileEdit
 } from 'lucide-react';
 
 interface PortalLink {
@@ -39,9 +40,11 @@ const PORTALS: PortalLink[] = [
   { href: '/profile', nameKa: 'სუფთა საკრედიტო პროფილი (A)', badge: 'Prime', icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
   { href: '/field-officer', nameKa: 'ვიზიტორის სამუშაო პანელი', badge: 'Field Ops', icon: <MapPin className="w-4 h-4" /> },
   { href: '/accountant', nameKa: 'ბუღალტრის სამუშაო კაბინეტი (გადახდები & დასტური)', badge: 'Finance', icon: <ReceiptText className="w-4 h-4 text-amber-400" /> },
+  { href: '/content-manager', nameKa: 'კონტენტ მენეჯერი (CMS & სიახლეები)', badge: 'CMS', icon: <FileEdit className="w-4 h-4 text-sky-400" /> },
   { href: '/about', nameKa: 'ჩვენს შესახებ & მედიაცია', badge: 'About', icon: <Info className="w-4 h-4" /> },
   { href: '/contact', nameKa: 'კონტაქტი & ცხელი ხაზი', badge: 'Contact', icon: <PhoneCall className="w-4 h-4" /> },
-  { href: '/hr', nameKa: 'HR & სისტემური ადმინისტრატორი', badge: 'Admin', icon: <Users className="w-4 h-4" /> },
+  { href: '/hr', nameKa: 'HR — კადრების მართვა და დოსიე', badge: 'HR', icon: <Users className="w-4 h-4" /> },
+  { href: '/ops', nameKa: 'სისტემური ადმინისტრატორი (Ops & წვდომები)', badge: 'Admin', icon: <ShieldCheck className="w-4 h-4 text-rose-400" /> },
 ];
 
 export default function PortalSwitcher() {

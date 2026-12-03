@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, visitsBackendService, bonusesService } from '@/services';
+import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 
 export default function FieldOfficerPage() {
   const router = useRouter();
@@ -73,9 +74,7 @@ export default function FieldOfficerPage() {
       router.replace('/ops?redirect=/field-officer');
       return;
     }
-    if (u.role !== 'FIELD_OFFICER' && u.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(u.role);
-      router.replace(dest);
+    if (!authService.canAccessPage(u, '/field-officer')) {
       return;
     }
     setCurrentUser(u);
@@ -887,6 +886,16 @@ export default function FieldOfficerPage() {
                       </div>
                     </form>
                   </div>
+
+                  {/* PAYMENT DOCUMENT SUBMISSION TO ACCOUNTANT */}
+                  <PaymentDocumentSubmitControl
+                    claimId={selectedTask.claimId}
+                    caseNumber={selectedTask.caseNumber}
+                    debtorPersonalId={selectedTask.debtorPersonalId}
+                    debtorName={selectedTask.debtorName}
+                    defaultAmount={selectedTask.remainingAmount}
+                    title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (ვიზიტორი -> ბუღალტერი)"
+                  />
                 </>
               ) : (
                 <div className="bg-surface-card rounded-xl border border-border-subtle p-12 text-center text-text-muted">

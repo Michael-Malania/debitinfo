@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AddDebtorModal, { DebtorFormData } from '@/components/analyst/AddDebtorModal';
 import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSidebar';
+import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import StaffWorkScheduleManager, {
   ScheduleStaffItem,
   getScheduleStatusBadge,
@@ -2301,9 +2302,7 @@ export default function AnalystPage() {
       router.replace('/ops?expired=true&redirect=/analyst');
       return;
     }
-    if (u.role !== 'ANALYST' && u.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(u.role);
-      router.replace(dest);
+    if (!authService.canAccessPage(u, '/analyst')) {
       return;
     }
     setCurrentUser(u);
@@ -8086,7 +8085,7 @@ export default function AnalystPage() {
               { id: 'summary', label: '📋 ზოგადი & ბალანსი', icon: 'account_balance_wallet' },
               { id: 'schedule', label: '📅 დაფარვის ოფიციალური გრაფიკი', icon: 'calendar_month' },
               { id: 'documents', label: '📑 წარმოშობის საფუძველი & RS.GE', icon: 'verified' },
-              { id: 'receipts', label: '🧾 გადახდის ქვითრები', icon: 'receipt_long' },
+              { id: 'receipts', label: '🧾 გადახდის დოკუმენტები', icon: 'receipt_long' },
               { id: 'chronology', label: '📈 გადახდების ქრონოლოგია', icon: 'insights' },
             ].map((tab) => (
               <button
@@ -8595,69 +8594,19 @@ export default function AnalystPage() {
               </div>
             )}
 
-            {/* TAB 4: 🧾 გადახდის ქვითრები */}
+            {/* TAB 4: 🧾 გადახდის დოკუმენტები (ბუღალტერიაში გაგზავნა & სტატუსი) */}
             {debtorCaseFileTab === 'receipts' && (
-              <div className="space-y-3">
-                <div className="space-y-2.5">
-                  {[
-                    {
-                      name: 'order_receipt_2408.pdf',
-                      amount: '300.00 ₾',
-                      date: '25 აგვ, 2024',
-                      status: 'VERIFIED',
-                      note: 'დამოწმებულია ბუღალტრის მიერ (ორდერი #OR-99120)',
-                    },
-                      {
-                        name: 'payment_slip_2409.pdf',
-                        amount: '300.00 ₾',
-                        date: '25 სექ, 2024',
-                        status: 'VERIFIED',
-                        note: 'დამოწმებულია ბუღალტრის მიერ (ორდერი #OR-99451)',
-                      },
-                      {
-                        name: 'receipt_october_new.pdf',
-                        amount: '300.00 ₾',
-                        date: '24 ოქტ, 2024',
-                        status: 'PENDING',
-                        note: 'შემოწმების პროცესშია (ბუღალტრის ვერიფიკაციის მოლოდინში)',
-                      },
-                    ].map((rc, idx) => (
-                      <div
-                        key={idx}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="material-symbols-outlined text-rose-600 text-2xl">picture_as_pdf</span>
-                          <div>
-                            <div className="font-bold text-slate-900 font-mono">{rc.name}</div>
-                            <div className="text-slate-500 text-[11px]">{rc.date} • თანხა: <strong className="text-slate-800 font-mono">{rc.amount}</strong></div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 self-end sm:self-auto">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1 ${
-                            rc.status === 'VERIFIED'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}>
-                            <span className="material-symbols-outlined text-[13px]">
-                              {rc.status === 'VERIFIED' ? 'check_circle' : 'schedule'}
-                            </span>
-                            <span>{rc.note}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => alert(`ქვითარი ${rc.name} იტვირთება...`)}
-                            className="p-1 text-slate-500 hover:text-blue-600 transition cursor-pointer"
-                            title="ჩამოტვირთვა"
-                          >
-                            <span className="material-symbols-outlined text-lg">download</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div className="space-y-4">
+                <PaymentDocumentSubmitControl
+                  claimId={d.claimId || (typeof d.id === 'string' && d.id.length > 20 ? d.id : undefined)}
+                  caseNumber={caseNumber}
+                  debtorPersonalId={pin}
+                  debtorName={debtorName}
+                  creditorName={creditor}
+                  defaultAmount={currentAmt}
+                  title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (ანალიტიკოსი -> ბუღალტერი)"
+                />
+              </div>
             )}
 
             {/* TAB 5: 📈 გადახდების ქრონოლოგია & დინამიკა */}

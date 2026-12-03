@@ -13,6 +13,7 @@ generator client {
 
 enum UserRole {
   ADMIN
+  HR
   CREDITOR
   DEBTOR
   ANALYST
@@ -20,6 +21,7 @@ enum UserRole {
   OPERATOR
   FIELD_OFFICER
   ACCOUNTANT
+  CONTENT_MANAGER
   REGULAR
 }
 
@@ -107,9 +109,11 @@ model User {
   role             UserRole    @default(REGULAR)
   phone            String?
   isRsVerified     Boolean     @default(false)
-  rsAuthKey        String?
-  status           String      @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION
-  refreshTokenHash String?
+  rsAuthKey          String?
+  status             String      @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION, PENDING_ADMIN_APPROVAL
+  refreshTokenHash   String?
+  allowedPages       String[]    @default([])
+  mustChangePassword Boolean     @default(false)
 
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -210,9 +214,22 @@ model StaffProfile {
   salaryCardNo   String?   // Encrypted
   idCardCopyUrl  String?   // Secure document path
   contractUrl    String?   // Secure employment agreement
-  internalExt    String?
-  status         String    @default("ACTIVE") // ACTIVE, ON_LEAVE, TERMINATED
-  joinedDate     DateTime  @default(now())
+  internalExt         String?
+  status              String    @default("ACTIVE") // PENDING_APPROVAL, ACTIVE, ON_LEAVE, TERMINATED
+  joinedDate          DateTime  @default(now())
+
+  registeredByHrId    String?
+  registeredByHrName  String?
+  approvedByAdminId   String?
+  approvedByAdminName String?
+  approvedAt          DateTime?
+  credentialsSentAt   DateTime?
+  terminatedByHrId    String?
+  terminatedByHrName  String?
+  terminatedAt        DateTime?
+  terminationReason   String?
+  accessRevokedAt     DateTime?
+  accessRevokedByName String?
 
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -396,10 +413,16 @@ model PaymentReceipt {
   currency                String                @default("GEL")
   paymentDate             DateTime              @default(now())
   receiptNumber           String                @unique // e.g. "REC-2026-001"
-  receiptFileUrl          String?               // Debtor uploaded receipt image/pdf
+  receiptFileUrl          String?               // Debtor or Staff uploaded payment document image/pdf
+  documentTitle           String?               // e.g. "საბანკო გადარიცხვის ქვითარი"
   debtorNotes             String?
   status                  PaymentReceiptStatus  @default(PENDING_CONFIRMATION)
-  
+
+  // Sender / Staff Submission tracking (Analyst, Credit Manager, Lawyer, Field Officer, or Debtor)
+  submittedByUserId       String?
+  submittedByRole         UserRole?
+  submittedByName         String?
+
   // Confirmation details
   confirmedByRole         UserRole?             // CREDITOR or ACCOUNTANT
   confirmedByUserId       String?
@@ -409,12 +432,19 @@ model PaymentReceipt {
   accountantOrderNotes    String?               // Accountant confirmation notes
   confirmedAt             DateTime?
 
+  // Verification rejection / return-to-sender tracking
+  rejectedByUserId        String?
+  rejectedByName          String?
+  rejectionReason         String?
+  rejectedAt              DateTime?
+
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @updatedAt
 
   @@index([claimId])
   @@index([debtorId])
   @@index([creditorId])
+  @@index([submittedByUserId])
   @@index([status])
 }
 
@@ -762,5 +792,53 @@ model StaffWorkSchedule {
 
   @@index([enforceSchedule])
   @@index([isAccessLocked])
+}
+
+model EmailOutbox {
+  id             String   @id @default(uuid())
+  toEmail        String
+  recipientName  String?
+  subject        String
+  bodyText       String   @db.Text
+  deliveryStatus String   @default("SANDBOX_LOGGED") // SENT_SMTP, SANDBOX_LOGGED, FAILED
+  errorMessage   String?
+  sentByUserId   String?
+  sentByName     String?
+  createdAt      DateTime @default(now())
+
+  @@index([toEmail])
+  @@index([createdAt])
+}
+
+model CmsSection {
+  key           String   @id
+  pageKey       String   // home, about, contact
+  pageLabel     String
+  sectionLabel  String
+  sortOrder     Int      @default(0)
+  isVisible     Boolean  @default(true)
+  content       Json     @default("{}")
+  updatedById   String?
+  updatedByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([pageKey])
+  @@index([sortOrder])
+}
+
+model CmsMedia {
+  id             String   @id @default(uuid())
+  fileName       String
+  fileUrl        String
+  mimeType       String
+  sizeFormatted  String
+  altText        String?
+  uploadedById   String?
+  uploadedByName String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([createdAt])
 }
 

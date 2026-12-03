@@ -3,7 +3,7 @@
  * Connects Next.js Frontend with NestJS + Fastify Backend
  */
 
-const BASE_URL =
+export const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
     ? 'https://debitinfo-backend.onrender.com'
@@ -18,6 +18,7 @@ export const PROTECTED_ROUTES = [
   '/field-officer',
   '/accountant',
   '/hr',
+  '/content-manager',
   '/profile',
 ];
 
@@ -29,6 +30,7 @@ export const OPS_ROUTES = [
   '/field-officer',
   '/accountant',
   '/hr',
+  '/content-manager',
 ];
 
 export const OPS_ROLES = [
@@ -39,6 +41,7 @@ export const OPS_ROLES = [
   'LEGAL',
   'ACCOUNTANT',
   'HR',
+  'CONTENT_MANAGER',
 ];
 
 export function isProtectedRoute(pathname: string): boolean {

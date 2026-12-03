@@ -184,9 +184,7 @@ export default function WrittenOffDebtsPage() {
       router.push('/ops?redirect=/analyst/written-off');
       return;
     }
-    if (user.role !== 'ANALYST' && user.role !== 'ADMIN') {
-      const dest = authService.getPortalRouteForRole(user.role);
-      router.push(dest);
+    if (!authService.canAccessPage(user, '/analyst/written-off')) {
       return;
     }
     setCurrentUser(user);

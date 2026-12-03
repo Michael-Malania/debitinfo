@@ -76,8 +76,7 @@ export default function AnalystBonusesManagementPage() {
       router.replace('/ops?redirect=/analyst/bonuses');
       return;
     }
-    if (user.role !== 'ANALYST' && user.role !== 'ADMIN') {
-      router.replace(authService.getPortalRouteForRole(user.role));
+    if (!authService.canAccessPage(user, '/analyst/bonuses')) {
       return;
     }
     setCurrentUser(user);
