@@ -1067,7 +1067,7 @@ export class AnalystService implements OnModuleInit {
     }
 
     const authorName =
-      user?.staffProfile?.fullName || user?.name || user?.email || 'ფინანსური ანალიტიკოსი';
+      user?.staffProfile?.fullName || user?.name || user?.email || 'ანალიტიკოსი';
     const targetName = targetUser.staffProfile?.fullName || targetUser.email;
     const memoText =
       dto.instructions?.trim() ||
@@ -1163,7 +1163,7 @@ export class AnalystService implements OnModuleInit {
           claimId: claim.id,
           authorId: user.id,
           department: 'ANALYST',
-          authorRoleTitle: `ფინანსური ანალიტიკოსი - ${authorName}`,
+          authorRoleTitle: `ანალიტიკოსი - ${authorName}`,
           actionType: 'HANDOFF_ANALYST',
           description: `პორტფელი დელეგირებულია: ${targetName} (${targetUser.role}). პრიორიტეტი: ${dto.priority || 'ჩვეულებრივი'}. ინსტრუქცია: ${memoText}`,
         },
@@ -3505,7 +3505,7 @@ export class AnalystService implements OnModuleInit {
         proofDocumentType: dto.proofDocumentType || null,
         status: 'APPROVED',
         writtenOffByUserId: userId || null,
-        writtenOffByName: dto.writtenOffByName || 'უფროსი ფინანსური ანალიტიკოსი',
+        writtenOffByName: dto.writtenOffByName || 'უფროსი ანალიტიკოსი',
         writtenOffDate: dto.writtenOffDate ? new Date(dto.writtenOffDate) : new Date(),
       },
       include: {
@@ -3557,7 +3557,7 @@ export class AnalystService implements OnModuleInit {
               claimId: claim.id,
               authorId: userId,
               department: 'ANALYST',
-              authorRoleTitle: dto.writtenOffByName || 'უფროსი ფინანსური ანალიტიკოსი',
+              authorRoleTitle: dto.writtenOffByName || 'უფროსი ანალიტიკოსი',
               actionType: 'STATUS_CHANGE',
               description: `გაფორმდა ვალის ჩამოწერის აქტი № ${actNumber} (${Number(dto.writtenOffAmount).toLocaleString('ka-GE')} ₾). მიზეზი: ${dto.reasonCategory}`,
             },
@@ -3775,14 +3775,14 @@ export class AnalystService implements OnModuleInit {
     if (restoredClaim) {
       const authorId = analystUser?.id || creditorUser?.id || debtorUser.id;
       const authorName =
-        analystUser?.name || analystUser?.email || 'უფროსი ფინანსური ანალიტიკოსი';
+        analystUser?.name || analystUser?.email || 'უფროსი ანალიტიკოსი';
 
       await this.prisma.caseTimelineEvent.create({
         data: {
           claimId: restoredClaim.id,
           authorId,
           department: 'ANALYST',
-          authorRoleTitle: `ფინანსური ანალიტიკოსი - ${authorName}`,
+          authorRoleTitle: `ანალიტიკოსი - ${authorName}`,
           actionType: 'STATUS_CHANGE',
           description: `ჩამოწერის აქტი № ${record.actNumber} ანულირებულია (${annulReason}). დავალიანება (${restoredAmount.toLocaleString('ka-GE')} ₾) სრულად აღდგენილია.`,
         },

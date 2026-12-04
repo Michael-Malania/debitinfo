@@ -283,7 +283,7 @@ export class BonusesService {
             resolvedAt: t.completedAt || t.updatedAt,
             employeeId: t.officerId,
             employeeName:
-              t.officer?.staffProfile?.fullName || t.officer?.email || 'საველე ვიზიტორი',
+              t.officer?.staffProfile?.fullName || t.officer?.email || 'ვიზიტორი',
             employeeEmail: t.officer?.email || null,
             categoryLabel: 'დადასტურებული ვიზიტი',
           };

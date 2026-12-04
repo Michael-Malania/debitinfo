@@ -59,7 +59,7 @@ export default function ImpersonationBanner() {
       const analystName =
         impersonation.originalUser?.name ||
         impersonation.originalUser?.email ||
-        'ფინანსური ანალიტიკოსი';
+        'ანალიტიკოსი';
       const analystEmail = impersonation.originalUser?.email || 'analyst@debitinfo.ge';
 
       // Initial heartbeat
@@ -114,11 +114,11 @@ export default function ImpersonationBanner() {
       case 'LEGAL':
         return 'იურისტი / სააღსრულებო';
       case 'FIELD_OFFICER':
-        return 'საველე ვიზიტორი';
+        return 'ვიზიტორი';
       case 'ACCOUNTANT':
         return 'ბუღალტერი';
       case 'ANALYST':
-        return 'ფინანსური ანალიტიკოსი';
+        return 'ანალიტიკოსი';
       case 'ADMIN':
         return 'ადმინისტრატორი';
       default:
@@ -129,7 +129,7 @@ export default function ImpersonationBanner() {
   // Case 1: The employee is logged into their own session and is being observed live by an Analyst
   if (!impersonation.isImpersonating && beingObserved.isBeingObserved) {
     const analystName =
-      beingObserved.observer?.analystName || 'უფროსი ფინანსური ანალიტიკოსი';
+      beingObserved.observer?.analystName || 'უფროსი ანალიტიკოსი';
     return (
       <aside
         aria-label="ანალიტიკოსის დაკვირვების შეტყობინება"
@@ -149,7 +149,7 @@ export default function ImpersonationBanner() {
                 LIVE მონიტორინგი
               </span>
               <span>
-                ყურადღება: ამჟამად თქვენს სამუშაო გარემოს ათვალიერებს ფინანსური ანალიტიკოსი{' '}
+                ყურადღება: ამჟამად თქვენს სამუშაო გარემოს ათვალიერებს ანალიტიკოსი{' '}
                 <strong className="underline underline-offset-2 decoration-white/60 font-bold">
                   {analystName}
                 </strong>
@@ -176,7 +176,7 @@ export default function ImpersonationBanner() {
   const analystName =
     impersonation.originalUser?.name ||
     impersonation.originalUser?.email ||
-    'ფინანსური ანალიტიკოსი';
+    'ანალიტიკოსი';
 
   return (
     <aside
@@ -228,7 +228,7 @@ export default function ImpersonationBanner() {
             <span>
               თანამშრომელ <strong>{targetName}</strong>-ს საიტზე ყოფნისას ეკრანზე უჩანს:{' '}
               <em className="text-white font-semibold not-italic">
-                „ყურადღება: ამჟამად თქვენს სამუშაო გარემოს ათვალიერებს ფინანსური ანალიტიკოსი ({analystName})“
+                „ყურადღება: ამჟამად თქვენს სამუშაო გარემოს ათვალიერებს ანალიტიკოსი ({analystName})“
               </em>
             </span>
           </div>

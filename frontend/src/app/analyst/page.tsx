@@ -1895,7 +1895,7 @@ export default function AnalystPage() {
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
       const actNumber = `ACT-WO-${currentYear}-${randomSuffix}`;
       const user = authService.getCurrentUser();
-      const analystName = (user as any)?.name || user?.email || 'უფროსი ფინანსური ანალიტიკოსი';
+      const analystName = (user as any)?.name || user?.email || 'უფროსი ანალიტიკოსი';
 
       const writeOffData = {
         caseNumber: item.caseNumber,
@@ -1969,7 +1969,7 @@ export default function AnalystPage() {
 
     const currentYear = new Date().getFullYear();
     const user = authService.getCurrentUser();
-    const analystName = (user as any)?.name || user?.email || 'უფროსი ფინანსური ანალიტიკოსი';
+    const analystName = (user as any)?.name || user?.email || 'უფროსი ანალიტიკოსი';
 
     const newLocalRecords: any[] = [];
     const newWrittenOffIds: string[] = [];
@@ -2047,7 +2047,7 @@ export default function AnalystPage() {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const actNumber = `ACT-WO-${currentYear}-${randomSuffix}`;
     const user = authService.getCurrentUser();
-    const analystName = (user as any)?.name || user?.email || 'უფროსი ფინანსური ანალიტიკოსი';
+    const analystName = (user as any)?.name || user?.email || 'უფროსი ანალიტიკოსი';
 
     const writeOffData = {
       caseNumber: debtor.caseNumber || `DI-WO-${debtor.personalId?.slice(-4) || '0000'}`,
@@ -2516,7 +2516,7 @@ export default function AnalystPage() {
     ? 'სისტემური ადმინისტრატორი'
     : currentUser?.role === 'ANALYST'
     ? 'მთავარი ანალიტიკოსი'
-    : currentUser?.role || 'ფინანსური ანალიტიკოსი';
+    : currentUser?.role || 'ანალიტიკოსი';
   const userInitials = currentUser?.name
     ? currentUser.name.substring(0, 2)
     : currentUser?.email

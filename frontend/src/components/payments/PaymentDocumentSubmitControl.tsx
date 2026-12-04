@@ -19,7 +19,7 @@ const ROLE_LABELS_KA: Record<string, string> = {
   ANALYST: 'ანალიტიკოსი',
   OPERATOR: 'კრედიტ მენეჯერი',
   LEGAL: 'იურისტი',
-  FIELD_OFFICER: 'საველე ვიზიტორი',
+  FIELD_OFFICER: 'ვიზიტორი',
   ACCOUNTANT: 'ბუღალტერი',
   DEBTOR: 'დებიტორი',
   ADMIN: 'ადმინისტრატორი',

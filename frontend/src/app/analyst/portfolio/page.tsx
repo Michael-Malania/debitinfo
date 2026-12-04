@@ -346,7 +346,7 @@ export default function PortfolioDispatchPage() {
                       <option value="ALL">ყველა როლი</option>
                       <option value="OPERATOR">კრედიტ მენეჯერები (ქოლ-ცენტრი)</option>
                       <option value="LEGAL">იურისტები</option>
-                      <option value="FIELD_OFFICER">ვიზიტორები (საველე)</option>
+                      <option value="FIELD_OFFICER">ვიზიტორები</option>
                     </select>
                   </div>
                 </div>

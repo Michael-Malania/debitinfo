@@ -45,7 +45,7 @@ const SENDER_ROLE_LABELS: Record<string, { label: string; cls: string }> = {
   ANALYST: { label: 'ანალიტიკოსი', cls: 'bg-sky-50 text-sky-800 border-sky-200' },
   OPERATOR: { label: 'კრედიტ მენეჯერი', cls: 'bg-purple-50 text-purple-800 border-purple-200' },
   LEGAL: { label: 'იურისტი', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
-  FIELD_OFFICER: { label: 'საველე ვიზიტორი', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  FIELD_OFFICER: { label: 'ვიზიტორი', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   ACCOUNTANT: { label: 'ბუღალტერი', cls: 'bg-teal-50 text-teal-800 border-teal-200' },
   DEBTOR: { label: 'დებიტორი', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
@@ -946,7 +946,7 @@ export default function AccountantDashboardPage() {
                     <option value="ANALYST">ანალიტიკოსი</option>
                     <option value="OPERATOR">კრედიტ მენეჯერი</option>
                     <option value="LEGAL">იურისტი</option>
-                    <option value="FIELD_OFFICER">საველე ვიზიტორი</option>
+                    <option value="FIELD_OFFICER">ვიზიტორი</option>
                     <option value="DEBTOR">დებიტორი</option>
                   </select>
                 </div>

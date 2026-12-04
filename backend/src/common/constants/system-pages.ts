@@ -97,7 +97,7 @@ export const SYSTEM_PAGES: SystemPageDef[] = [
   // Field Officer Portal
   {
     path: '/field-officer',
-    label: 'საველე ვიზიტორის მარშრუტი',
+    label: 'ვიზიტორის მარშრუტი',
     group: 'საველე ინსპექცია',
     roleGroup: UserRole.FIELD_OFFICER,
     description: 'ადგილზე ვიზიტები, GPS ნავიგაცია და ოქმები',
@@ -107,7 +107,7 @@ export const SYSTEM_PAGES: SystemPageDef[] = [
     label: 'ვიზიტორის ბონუსები & სტატისტიკა',
     group: 'საველე ინსპექცია',
     roleGroup: UserRole.FIELD_OFFICER,
-    description: 'საველე ვიზიტორის ბონუსების და სტატისტიკის გვერდი',
+    description: 'ვიზიტორის ბონუსების და სტატისტიკის გვერდი',
   },
 
   // Accountant Portal

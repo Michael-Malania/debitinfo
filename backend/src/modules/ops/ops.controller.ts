@@ -116,6 +116,12 @@ export class OpsController {
     return await this.opsService.saveUploadedHrDocument(req);
   }
 
+  @Post('hr/photo/upload')
+  @Roles(UserRole.HR, UserRole.ADMIN)
+  async uploadEmployeePhoto(@Req() req: any) {
+    return await this.opsService.saveUploadedHrPhoto(req);
+  }
+
   @Post('hr/employees')
   @Roles(UserRole.HR, UserRole.ADMIN)
   async createEmployeeByHr(

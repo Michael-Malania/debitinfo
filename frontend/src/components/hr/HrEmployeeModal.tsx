@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { opsBackendService } from '@/services';
 import HrDocumentsChecklistUpload from './HrDocumentsChecklistUpload';
+import { HrStaffAvatar, HrPhotoUploadControl } from './HrStaffAvatar';
 import {
   HR_EMPLOYMENT_STATUS_OPTIONS,
   HrEmploymentStatusCode,
@@ -66,6 +67,7 @@ export default function HrEmployeeModal({
   if (!staff) return null;
 
   const fullName = staff.staffProfile?.fullName || staff.fullName || staff.email;
+  const currentPhotoUrl = staff.photoUrl || staff.staffProfile?.photoUrl || null;
   const statusMeta = resolveHrStatusMeta(staff);
   const quotas = getStaffQuotas(staff.recommendations || []);
   const currentGender: HrGenderCode =
@@ -105,6 +107,18 @@ export default function HrEmployeeModal({
     }
   };
 
+  const handleChangePhoto = async (nextPhotoUrl: string | null) => {
+    setIsSavingDocs(true);
+    try {
+      await opsBackendService.updateHrEmployeeDossier(staff.id, {
+        photoUrl: nextPhotoUrl,
+      });
+      if (onDossierUpdated) await onDossierUpdated();
+    } finally {
+      setIsSavingDocs(false);
+    }
+  };
+
   const handleSubmitStatusChange = async () => {
     await onChangeStatus(staff.id, selectedNextStatus, reasonInput.trim() || undefined);
     setReasonInput('');
@@ -123,9 +137,7 @@ export default function HrEmployeeModal({
         {/* Top Employee Card Header (CRM Modal Format) */}
         <div className="px-6 py-4 bg-white border-b border-border-subtle flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-primary-container text-white flex items-center justify-center font-bold text-base shadow-sm shrink-0">
-              {fullName.substring(0, 2)}
-            </div>
+            <HrStaffAvatar photoUrl={currentPhotoUrl} name={fullName} size="lg" rounded="2xl" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-50 text-primary border border-blue-200 font-mono text-xs font-bold">
@@ -411,6 +423,15 @@ export default function HrEmployeeModal({
               </div>
 
               {/* Staff Details & Access Overview */}
+              <HrPhotoUploadControl
+                photoUrl={currentPhotoUrl}
+                fullName={fullName}
+                onChange={handleChangePhoto}
+                disabled={isSavingDocs}
+                label="პროფილის ფოტო (დოსიე)"
+                hint="შეგიძლიათ ატვირთოთ, შეცვალოთ ან წაშალოთ თანამშრომლის ფოტო"
+              />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="bg-white rounded-xl border border-border-subtle p-4 space-y-2.5 text-xs shadow-2xs">
                   <div className="font-bold text-text-primary flex items-center gap-1.5 pb-2 border-b border-border-subtle">

@@ -18,6 +18,10 @@ async function bootstrap() {
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
   }
+  const avatarsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'avatars');
+  if (!fs.existsSync(avatarsDir)) {
+    fs.mkdirSync(avatarsDir, { recursive: true });
+  }
 
   const fastifyAdapter = new FastifyAdapter({
     logger: false,
@@ -56,9 +60,10 @@ async function bootstrap() {
     'debitinfo-fastify-cookie-secure-secret-32-bytes',
   );
 
-  // Register Security Headers
+  // Register Security Headers (allow cross-origin media rendering for /uploads/*)
   await app.register(fastifyHelmet as any, {
     contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   });
 
   // Register Cookie Parser

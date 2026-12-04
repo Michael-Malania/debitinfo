@@ -4,17 +4,18 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService, SystemPageDefItem } from '@/services';
+import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
 
 const STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER',
     department: 'საველე მონიტორინგი & ინსპექცია',
-    label: '📍 საველე ვიზიტორი — საველე მონიტორინგი & ინსპექცია (Field Visits & Inspection)',
+    label: '📍 ვიზიტორი — მონიტორინგი & ინსპექცია (Visits & Inspection)',
   },
   {
     role: 'ANALYST',
     department: 'რისკების ანალიტიკა & რეესტრი',
-    label: '📊 ფინანსური ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
+    label: '📊 ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
   },
   {
     role: 'OPERATOR',
@@ -56,9 +57,9 @@ const ROLE_DEFAULT_PAGES: Record<string, string[]> = {
 const ROLE_LABELS_KA: Record<string, string> = {
   ADMIN: 'სისტემური ადმინისტრატორი',
   HR: 'HR მენეჯერი',
-  ANALYST: 'ფინანსური ანალიტიკოსი',
+  ANALYST: 'ანალიტიკოსი',
   OPERATOR: 'კრედიტ მენეჯერი',
-  FIELD_OFFICER: 'საველე ვიზიტორი',
+  FIELD_OFFICER: 'ვიზიტორი',
   LEGAL: 'იურისტი',
   ACCOUNTANT: 'მთავარი ბუღალტერი',
   CONTENT_MANAGER: 'კონტენტ მენეჯერი',
@@ -721,7 +722,7 @@ export default function OpsPage() {
                   type="button"
                   onClick={() => handleQuickFill('analyst')}
                   className="px-2 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-primary font-semibold hover:bg-blue-100 transition shadow-2xs text-[11px] text-center"
-                  title="ფინანსური ანალიტიკოსი (Excel & რეესტრები)"
+                  title="ანალიტიკოსი (Excel & რეესტრები)"
                 >
                   📊 ანალიტიკოსი
                 </button>
@@ -1339,7 +1340,7 @@ export default function OpsPage() {
                     { key: 'HR', label: `HR მენეჯერები (${staffCounts.hr})` },
                     { key: 'ANALYST', label: `ანალიტიკოსები (${staffCounts.analysts})` },
                     { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffCounts.operators})` },
-                    { key: 'FIELD_OFFICER', label: `საველე (${staffCounts.fieldOfficers})` },
+                    { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffCounts.fieldOfficers})` },
                     { key: 'LEGAL', label: `იურისტები (${staffCounts.legals})` },
                     { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffCounts.accountants})` },
                     { key: 'CONTENT_MANAGER', label: `CMS (${staffCounts.contentManagers})` },
@@ -1430,7 +1431,7 @@ export default function OpsPage() {
                           roleBadge = (
                             <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold inline-flex items-center gap-1">
                               <span className="material-symbols-outlined text-[13px]">pin_drop</span>
-                              საველე ვიზიტორი
+                              ვიზიტორი
                             </span>
                           );
                         } else if (staff.role === 'LEGAL') {
@@ -1469,9 +1470,12 @@ export default function OpsPage() {
                           >
                             <td className="py-3.5 px-4">
                               <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                                  {staff.fullName ? staff.fullName.substring(0, 2) : 'EM'}
-                                </div>
+                                <HrStaffAvatar
+                                  photoUrl={staff.photoUrl || staff.staffProfile?.photoUrl}
+                                  name={staff.fullName || staff.email}
+                                  size="sm"
+                                  rounded="full"
+                                />
                                 <div>
                                   <div className="font-semibold text-text-primary text-body-sm flex items-center gap-1.5 flex-wrap">
                                     <span>{staff.fullName}</span>

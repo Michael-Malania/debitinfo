@@ -610,7 +610,7 @@ export default function StaffRegistryPage() {
                     }`}
                   >
                     <span className="material-symbols-outlined text-base">directions_walk</span>
-                    <span>🚶 საველე ვიზიტორები</span>
+                    <span>🚶 ვიზიტორები</span>
                   </button>
 
                   <button

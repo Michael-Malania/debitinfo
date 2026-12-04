@@ -8,6 +8,7 @@ import { authService, opsBackendService } from '@/services';
 import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
 import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
 import HrDocumentsChecklistUpload from '@/components/hr/HrDocumentsChecklistUpload';
+import { HrStaffAvatar, HrPhotoUploadControl } from '@/components/hr/HrStaffAvatar';
 import {
   HrEmploymentStatusCode,
   HrGenderCode,
@@ -25,12 +26,12 @@ const HR_STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER' as const,
     department: 'საველე მონიტორინგი & ინსპექცია',
-    label: '📍 საველე ვიზიტორი — საველე მონიტორინგი & ინსპექცია (Field Visits & Inspection)',
+    label: '📍 ვიზიტორი — მონიტორინგი & ინსპექცია (Visits & Inspection)',
   },
   {
     role: 'ANALYST' as const,
     department: 'რისკების ანალიტიკა & რეესტრი',
-    label: '📊 ფინანსური ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
+    label: '📊 ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
   },
   {
     role: 'OPERATOR' as const,
@@ -154,6 +155,7 @@ export default function HrPage() {
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
   const [newGender, setNewGender] = useState<HrGenderCode>('MALE');
+  const [newPhotoUrl, setNewPhotoUrl] = useState('');
   const [newPersonalId, setNewPersonalId] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('+995 599 ');
@@ -277,6 +279,7 @@ export default function HrPage() {
         lastName: newLastName.trim(),
         fullName: `${newFirstName.trim()} ${newLastName.trim()}`,
         gender: newGender,
+        photoUrl: newPhotoUrl || undefined,
         personalId: newPersonalId.trim(),
         email: newEmail.trim().toLowerCase(),
         phone: newPhone.trim(),
@@ -299,6 +302,7 @@ export default function HrPage() {
       setNewFirstName('');
       setNewLastName('');
       setNewGender('MALE');
+      setNewPhotoUrl('');
       setNewPersonalId('');
       setNewEmail('');
       setNewPhone('+995 599 ');
@@ -843,10 +847,10 @@ export default function HrPage() {
                       className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
                     >
                       <option value="ALL">ყველა პოზიცია</option>
-                      <option value="ANALYST">ფინანსური ანალიტიკოსი</option>
+                      <option value="ANALYST">ანალიტიკოსი</option>
                       <option value="LEGAL">იურისტი</option>
                       <option value="OPERATOR">კრედიტ მენეჯერი (CRM)</option>
-                      <option value="FIELD_OFFICER">საველე ვიზიტორი</option>
+                      <option value="FIELD_OFFICER">ვიზიტორი</option>
                       <option value="ACCOUNTANT">მთავარი ბუღალტერი</option>
                       <option value="CONTENT_MANAGER">კონტენტ მენეჯერი (CMS)</option>
                     </select>
@@ -1003,20 +1007,20 @@ export default function HrPage() {
             <section className="bg-surface-card border border-border-subtle rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
               {/* Department & Status Filter Tabs */}
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-                <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   {[
                     { key: 'ALL', label: `ყველა (${staffList.length})` },
-                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
-                    { key: 'ON_LEAVE', label: `🏖️ შვებულება (${staffList.filter((s) => s.employmentStatus === 'ON_LEAVE').length})` },
-                    { key: 'MATERNITY_LEAVE', label: `🤱 დეკრეტი (${staffList.filter((s) => s.employmentStatus === 'MATERNITY_LEAVE').length})` },
-                    { key: 'SICK_LEAVE', label: `🩺 ბიულეტინი (${staffList.filter((s) => s.employmentStatus === 'SICK_LEAVE').length})` },
-                    { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
                     { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
                     { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
                     { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
                     { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
                     { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
                     { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
+                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
+                    { key: 'ON_LEAVE', label: `🏖️ შვებულება (${staffList.filter((s) => s.employmentStatus === 'ON_LEAVE').length})` },
+                    { key: 'MATERNITY_LEAVE', label: `🤱 დეკრეტი (${staffList.filter((s) => s.employmentStatus === 'MATERNITY_LEAVE').length})` },
+                    { key: 'SICK_LEAVE', label: `🩺 ბიულეტინი (${staffList.filter((s) => s.employmentStatus === 'SICK_LEAVE').length})` },
+                    { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
                   ].map((tab) => (
                     <button
                       key={tab.key}
@@ -1216,9 +1220,12 @@ export default function HrPage() {
 
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                                  {name.substring(0, 2)}
-                                </div>
+                                <HrStaffAvatar
+                                  photoUrl={staff.photoUrl || staff.staffProfile?.photoUrl}
+                                  name={name}
+                                  size="sm"
+                                  rounded="full"
+                                />
                                 <div className="flex flex-col">
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-semibold text-text-primary">{name}</span>
@@ -1411,14 +1418,21 @@ export default function HrPage() {
               </div>
 
               <form onSubmit={handleRegisterEmployee} className="space-y-4">
-                {/* Step 1: Personal Data */}
+                {/* Step 1: Personal Data & Profile Photo */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 pb-1 border-b border-border-subtle">
                     <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
                       1
                     </span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted">იდენტიფიკაცია</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-muted">იდენტიფიკაცია &amp; ფოტო</span>
                   </div>
+
+                  <HrPhotoUploadControl
+                    photoUrl={newPhotoUrl}
+                    fullName={`${newFirstName} ${newLastName}`.trim()}
+                    onChange={(nextUrl) => setNewPhotoUrl(nextUrl || '')}
+                    disabled={isSubmitting}
+                  />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

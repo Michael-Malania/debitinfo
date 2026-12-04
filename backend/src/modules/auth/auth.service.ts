@@ -568,7 +568,7 @@ export class AuthService {
       analystUser?.staffProfile?.fullName ||
       analystUser?.name ||
       analystUser?.email ||
-      'ფინანსური ანალიტიკოსი';
+      'ანალიტიკოსი';
 
     if (analystUser?.id && !analystUser?.staffProfile) {
       const fullAnalyst = await this.prisma.user.findUnique({
@@ -660,7 +660,7 @@ export class AuthService {
     } else {
       this.activeObservations.set(targetUserId, {
         analystId: 'analyst',
-        analystName: analystName || 'ფინანსური ანალიტიკოსი',
+        analystName: analystName || 'ანალიტიკოსი',
         analystEmail: analystEmail || 'analyst@debitinfo.ge',
         startedAt: new Date().toISOString(),
         lastHeartbeat: Date.now(),

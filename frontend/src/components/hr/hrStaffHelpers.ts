@@ -193,10 +193,10 @@ export const HR_EMPLOYMENT_STATUS_OPTIONS: HrEmploymentStatusOption[] = [
 export const ROLE_TITLES_KA: Record<string, string> = {
   ADMIN: 'სისტემური ადმინისტრატორი',
   HR: 'HR მენეჯერი',
-  ANALYST: 'ფინანსური ანალიტიკოსი',
+  ANALYST: 'ანალიტიკოსი',
   LEGAL: 'იურისტი',
   OPERATOR: 'კრედიტ მენეჯერი',
-  FIELD_OFFICER: 'საველე ვიზიტორი',
+  FIELD_OFFICER: 'ვიზიტორი',
   ACCOUNTANT: 'მთავარი ბუღალტერი',
   CONTENT_MANAGER: 'კონტენტ მენეჯერი',
 };

@@ -379,7 +379,7 @@ export default function WrittenOffDebtsPage() {
         actNumber: formActNumber.trim(),
         proofDocumentName: formProofDocName || (formProofFile ? formProofFile.name : 'proof_document.pdf'),
         proofDocumentType: formProofFile?.type || 'application/pdf',
-        writtenOffByName: (currentUser as any)?.name || currentUser?.email || 'უფროსი ფინანსური ანალიტიკოსი',
+        writtenOffByName: (currentUser as any)?.name || currentUser?.email || 'უფროსი ანალიტიკოსი',
       });
 
       setWriteOffSuccessMessage(res.message || 'ვალი წარმატებით ჩამოიწერა!');
@@ -1576,7 +1576,7 @@ export default function WrittenOffDebtsPage() {
                 <div className="space-y-4">
                   <div className="font-semibold text-slate-700">აქტი შეადგინა / დაამტკიცა:</div>
                   <div className="border-b border-slate-400 pb-1 font-bold text-slate-900">
-                    {previewActItem.writtenOffByName || 'უფროსი ფინანსური ანალიტიკოსი'}
+                    {previewActItem.writtenOffByName || 'უფროსი ანალიტიკოსი'}
                   </div>
                   <div className="text-[10px] text-slate-400">ხელმოწერა / თარიღი</div>
                 </div>

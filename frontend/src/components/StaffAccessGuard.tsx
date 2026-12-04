@@ -9,10 +9,10 @@ import { isOpsRoute, isOpsRole } from '@/services/apiClient';
 const ROLE_LABELS_KA: Record<string, string> = {
   ADMIN: 'სისტემური ადმინისტრატორი',
   HR: 'HR მენეჯერი',
-  ANALYST: 'ფინანსური ანალიტიკოსი',
+  ANALYST: 'ანალიტიკოსი',
   LEGAL: 'იურისტი',
   OPERATOR: 'კრედიტ მენეჯერი',
-  FIELD_OFFICER: 'საველე ვიზიტორი',
+  FIELD_OFFICER: 'ვიზიტორი',
   ACCOUNTANT: 'ბუღალტერი',
   CONTENT_MANAGER: 'კონტენტ მენეჯერი',
 };

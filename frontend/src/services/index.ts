@@ -1492,6 +1492,7 @@ export const opsBackendService = {
     firstName?: string;
     lastName?: string;
     gender?: 'MALE' | 'FEMALE';
+    photoUrl?: string;
     personalId: string;
     legalAddress?: string;
     actualAddress?: string;
@@ -1516,7 +1517,11 @@ export const opsBackendService = {
     });
   },
 
-  async uploadHrDocument(file: File): Promise<{
+  async uploadHrFile(
+    endpoint: '/api/v1/ops/hr/documents/upload' | '/api/v1/ops/hr/photo/upload',
+    file: File,
+    fallbackError: string,
+  ): Promise<{
     fileUrl: string;
     fileName: string;
     mimeType: string;
@@ -1526,7 +1531,7 @@ export const opsBackendService = {
       typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(`${BASE_URL}/api/v1/ops/hr/documents/upload`, {
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
       method: 'POST',
       credentials: 'include',
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -1534,9 +1539,25 @@ export const opsBackendService = {
     });
     const json = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(json?.message || 'დოკუმენტის ფაილის ატვირთვა ვერ მოხერხდა');
+      throw new Error(json?.message || fallbackError);
     }
     return json?.data ?? json;
+  },
+
+  async uploadHrDocument(file: File) {
+    return await this.uploadHrFile(
+      '/api/v1/ops/hr/documents/upload',
+      file,
+      'დოკუმენტის ფაილის ატვირთვა ვერ მოხერხდა',
+    );
+  },
+
+  async uploadHrPhoto(file: File) {
+    return await this.uploadHrFile(
+      '/api/v1/ops/hr/photo/upload',
+      file,
+      'პროფილის ფოტოს ატვირთვა ვერ მოხერხდა',
+    );
   },
 
   async updateHrEmployeeDossier(id: string, data: any): Promise<any> {

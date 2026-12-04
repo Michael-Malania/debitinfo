@@ -77,6 +77,7 @@ export interface CreateHrEmployeeDto {
   firstName?: string;
   lastName?: string;
   gender?: 'MALE' | 'FEMALE' | string;
+  photoUrl?: string;
   legalAddress?: string;
   actualAddress?: string;
   role: EmployeeAssignableRole;
@@ -105,6 +106,7 @@ export interface UpdateHrEmployeeDossierDto {
   firstName?: string;
   lastName?: string;
   gender?: 'MALE' | 'FEMALE' | string;
+  photoUrl?: string | null;
   phone?: string;
   legalAddress?: string;
   actualAddress?: string;
@@ -164,18 +166,43 @@ export class OpsService {
     return cleaned;
   }
 
-  async saveUploadedHrDocument(req: any) {
+  private sanitizePhotoUrl(raw?: string | null): string | null | undefined {
+    if (raw === undefined) return undefined;
+    if (raw === null) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    if (
+      trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('http://')
+    ) {
+      return trimmed;
+    }
+    throw new BadRequestException('არავალიდური პროფილის ფოტოს მისამართი');
+  }
+
+  private async saveUploadedMultipartFile(
+    req: any,
+    opts: {
+      subdir: 'documents' | 'avatars';
+      prefix: string;
+      defaultName: string;
+      missingFileMessage: string;
+      imageOnly?: boolean;
+      maxBytes?: number;
+    },
+  ) {
     if (typeof req.isMultipart !== 'function' || !req.isMultipart()) {
       throw new BadRequestException('მოთხოვნა უნდა იყოს multipart/form-data ფორმატში');
     }
 
-    let originalName = 'hr_document.pdf';
+    let originalName = opts.defaultName;
     let mimeType = 'application/octet-stream';
     let buffer: Buffer | null = null;
 
     for await (const part of req.parts()) {
       if (part.type === 'file') {
-        originalName = part.filename || 'hr_document.pdf';
+        originalName = part.filename || opts.defaultName;
         mimeType = part.mimetype || 'application/octet-stream';
         buffer = await part.toBuffer();
         break;
@@ -183,19 +210,32 @@ export class OpsService {
     }
 
     if (!buffer || buffer.length === 0) {
-      throw new BadRequestException('დოკუმენტის ფაილი არ არის არჩეული');
+      throw new BadRequestException(opts.missingFileMessage);
     }
 
-    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'documents');
+    const ext = path.extname(originalName) || (opts.imageOnly ? '.jpg' : '.pdf');
+    if (opts.imageOnly) {
+      const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+      const isImageMime = mimeType.toLowerCase().startsWith('image/');
+      const isImageExt = allowedExts.includes(ext.toLowerCase());
+      if (!isImageMime && !isImageExt) {
+        throw new BadRequestException('დაშვებულია მხოლოდ სურათის ფაილები (JPG, PNG, WEBP, GIF)');
+      }
+    }
+
+    if (opts.maxBytes && buffer.length > opts.maxBytes) {
+      throw new BadRequestException('ფაილის ზომა აღემატება დაშვებულ ლიმიტს');
+    }
+
+    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', opts.subdir);
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
 
-    const ext = path.extname(originalName) || '.pdf';
     const safeBase = path
       .basename(originalName, ext)
       .replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
-    const uniqueFileName = `hrdoc_${Date.now()}_${safeBase}${ext}`;
+    const uniqueFileName = `${opts.prefix}_${Date.now()}_${safeBase}${ext}`;
     const filePath = path.join(uploadsDir, uniqueFileName);
 
     await fs.promises.writeFile(filePath, buffer);
@@ -209,11 +249,31 @@ export class OpsService {
         : `${sizeBytes} B`;
 
     return {
-      fileUrl: `/uploads/documents/${uniqueFileName}`,
+      fileUrl: `/uploads/${opts.subdir}/${uniqueFileName}`,
       fileName: originalName,
       mimeType,
       fileSize,
     };
+  }
+
+  async saveUploadedHrDocument(req: any) {
+    return this.saveUploadedMultipartFile(req, {
+      subdir: 'documents',
+      prefix: 'hrdoc',
+      defaultName: 'hr_document.pdf',
+      missingFileMessage: 'დოკუმენტის ფაილი არ არის არჩეული',
+    });
+  }
+
+  async saveUploadedHrPhoto(req: any) {
+    return this.saveUploadedMultipartFile(req, {
+      subdir: 'avatars',
+      prefix: 'hrphoto',
+      defaultName: 'profile_photo.jpg',
+      missingFileMessage: 'პროფილის ფოტოს ფაილი არ არის არჩეული',
+      imageOnly: true,
+      maxBytes: 10 * 1024 * 1024,
+    });
   }
 
   private generateOneTimePassword(): string {
@@ -336,6 +396,7 @@ export class OpsService {
       firstName: fn,
       lastName: ln,
       gender: u.staffProfile?.gender || null,
+      photoUrl: u.staffProfile?.photoUrl || null,
       legalAddress: u.staffProfile?.legalAddress || u.individualProfile?.legalAddress || '',
       actualAddress: u.staffProfile?.actualAddress || u.individualProfile?.actualAddress || '',
       department: u.staffProfile?.department || this.getDefaultDepartment(u.role),
@@ -557,6 +618,7 @@ export class OpsService {
     const hrName = this.resolveActorName(hrUser, 'HR მენეჯერი');
     const cleanGender =
       dto.gender === 'MALE' || dto.gender === 'FEMALE' ? dto.gender : null;
+    const cleanPhotoUrl = this.sanitizePhotoUrl(dto.photoUrl) ?? null;
     const cleanDocs = this.sanitizeDocuments(dto.documents, hrName);
     const idCardDoc = cleanDocs.find((d) => d.docType === 'ID_CARD');
 
@@ -586,6 +648,7 @@ export class OpsService {
             firstName,
             lastName,
             gender: cleanGender,
+            photoUrl: cleanPhotoUrl,
             legalAddress: legalAddr,
             actualAddress: actualAddr,
             department: dto.department?.trim() || this.getDefaultDepartment(targetRole),
@@ -946,6 +1009,7 @@ export class OpsService {
       dto.gender === 'MALE' || dto.gender === 'FEMALE'
         ? dto.gender
         : undefined;
+    const nextPhotoUrl = this.sanitizePhotoUrl(dto.photoUrl);
     const hasDocsUpdate = Array.isArray(dto.documents);
     const cleanDocs = hasDocsUpdate ? this.sanitizeDocuments(dto.documents, hrName) : undefined;
     const idCardDoc = cleanDocs?.find((d) => d.docType === 'ID_CARD');
@@ -962,6 +1026,7 @@ export class OpsService {
               firstName: firstName || null,
               lastName: lastName || null,
               gender: nextGender || null,
+              photoUrl: nextPhotoUrl ?? null,
               legalAddress: dto.legalAddress?.trim() || null,
               actualAddress: dto.actualAddress?.trim() || null,
               department: dto.department?.trim() || this.getDefaultDepartment(user.role),
@@ -973,6 +1038,7 @@ export class OpsService {
               firstName: firstName !== undefined ? firstName : undefined,
               lastName: lastName !== undefined ? lastName : undefined,
               gender: nextGender,
+              photoUrl: nextPhotoUrl !== undefined ? nextPhotoUrl : undefined,
               legalAddress: dto.legalAddress !== undefined ? dto.legalAddress.trim() : undefined,
               actualAddress: dto.actualAddress !== undefined ? dto.actualAddress.trim() : undefined,
               department: dto.department !== undefined ? dto.department.trim() : undefined,
@@ -1152,13 +1218,13 @@ export class OpsService {
         return 'HR მენეჯერი';
       case UserRole.ANALYST:
       case 'ANALYST':
-        return 'ფინანსური ანალიტიკოსი';
+        return 'ანალიტიკოსი';
       case UserRole.OPERATOR:
       case 'OPERATOR':
         return 'კრედიტ მენეჯერი';
       case UserRole.FIELD_OFFICER:
       case 'FIELD_OFFICER':
-        return 'საველე ვიზიტორი';
+        return 'ვიზიტორი';
       case UserRole.LEGAL:
       case 'LEGAL':
         return 'იურისტი';
