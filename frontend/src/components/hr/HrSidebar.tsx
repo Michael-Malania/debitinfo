@@ -177,7 +177,7 @@ export default function HrSidebar({
             onClick={() => handleStaffManagementClick('ALL')}
             title="თანამშრომელთა მართვა"
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              pathname === '/hr' && activeFilter !== 'PENDING' && activeFilter !== 'TERMINATED'
+              pathname === '/hr'
                 ? 'bg-primary-container text-white shadow-sm'
                 : 'text-slate-700 hover:text-primary hover:bg-slate-100'
             }`}
@@ -186,44 +186,6 @@ export default function HrSidebar({
             {typeof totalCount === 'number' && (
               <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-primary text-white text-[10px] font-mono font-bold flex items-center justify-center border border-white">
                 {totalCount}
-              </span>
-            )}
-          </button>
-
-          {/* Pending Admin Approval */}
-          <button
-            type="button"
-            onClick={() => handleStaffManagementClick('PENDING')}
-            title={`დადასტურების მოლოდინში (${pendingCount})`}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              pathname === '/hr' && activeFilter === 'PENDING'
-                ? 'bg-amber-600 text-white shadow-sm'
-                : 'text-amber-700 hover:bg-amber-50'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[20px]">hourglass_top</span>
-            {pendingCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-4.5 px-1 rounded-full bg-amber-600 text-white text-[10px] font-mono font-bold flex items-center justify-center border border-white">
-                {pendingCount}
-              </span>
-            )}
-          </button>
-
-          {/* Terminated Staff */}
-          <button
-            type="button"
-            onClick={() => handleStaffManagementClick('TERMINATED')}
-            title={`გაშვებული შტატი (${terminatedCount})`}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              pathname === '/hr' && activeFilter === 'TERMINATED'
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'text-rose-700 hover:bg-rose-50'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[20px]">person_off</span>
-            {terminatedCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-4.5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold flex items-center justify-center border border-white">
-                {terminatedCount}
               </span>
             )}
           </button>
@@ -289,7 +251,7 @@ export default function HrSidebar({
               type="button"
               onClick={() => handleStaffManagementClick('ALL')}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-body-md font-semibold text-left transition cursor-pointer ${
-                pathname === '/hr' && activeFilter !== 'PENDING' && activeFilter !== 'TERMINATED'
+                pathname === '/hr'
                   ? 'bg-primary-container text-white shadow-sm'
                   : 'text-slate-700 hover:text-primary hover:bg-slate-50'
               }`}
@@ -301,7 +263,7 @@ export default function HrSidebar({
               {typeof totalCount === 'number' && (
                 <span
                   className={`px-1.5 py-0.2 rounded text-[11px] font-mono font-bold ${
-                    pathname === '/hr' && activeFilter !== 'PENDING' && activeFilter !== 'TERMINATED'
+                    pathname === '/hr'
                       ? 'bg-white/20 text-white'
                       : 'bg-slate-100 text-slate-700'
                   }`}
@@ -309,68 +271,6 @@ export default function HrSidebar({
                   {totalCount}
                 </span>
               )}
-            </button>
-
-            {/* 2. Pending Admin Approval Filter */}
-            <button
-              type="button"
-              onClick={() => handleStaffManagementClick('PENDING')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-left transition cursor-pointer ${
-                pathname === '/hr' && activeFilter === 'PENDING'
-                  ? 'bg-amber-600 text-white shadow-sm font-semibold'
-                  : 'text-slate-700 hover:text-amber-800 hover:bg-amber-50/70'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={`material-symbols-outlined text-[19px] ${
-                    pathname === '/hr' && activeFilter === 'PENDING' ? 'text-white' : 'text-amber-600'
-                  }`}
-                >
-                  hourglass_top
-                </span>
-                <span>დადასტურების მოლოდინში</span>
-              </div>
-              <span
-                className={`px-1.5 py-0.2 rounded text-[11px] font-mono font-bold ${
-                  pathname === '/hr' && activeFilter === 'PENDING'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {pendingCount}
-              </span>
-            </button>
-
-            {/* 3. Terminated Staff Filter */}
-            <button
-              type="button"
-              onClick={() => handleStaffManagementClick('TERMINATED')}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium text-left transition cursor-pointer ${
-                pathname === '/hr' && activeFilter === 'TERMINATED'
-                  ? 'bg-rose-600 text-white shadow-sm font-semibold'
-                  : 'text-slate-700 hover:text-rose-700 hover:bg-rose-50/70'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={`material-symbols-outlined text-[19px] ${
-                    pathname === '/hr' && activeFilter === 'TERMINATED' ? 'text-white' : 'text-rose-600'
-                  }`}
-                >
-                  person_off
-                </span>
-                <span>გაშვებული შტატი</span>
-              </div>
-              <span
-                className={`px-1.5 py-0.2 rounded text-[11px] font-mono font-bold ${
-                  pathname === '/hr' && activeFilter === 'TERMINATED'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-rose-100 text-rose-800'
-                }`}
-              >
-                {terminatedCount}
-              </span>
             </button>
 
             {/* Primary CTA moved from top-right header into left Operational Modules list */}
