@@ -204,48 +204,56 @@ export const ROLE_TITLES_KA: Record<string, string> = {
 };
 
 export const DEPARTMENT_DEFAULT_BY_ROLE_KA: Record<string, string> = {
-  ADMIN: 'მენეჯმენტი და ადმინისტრირება',
-  HR: 'ადამიანური რესურსები',
-  ANALYST: 'ანალიტიკა და რეესტრი',
-  LEGAL: 'იურიდიული და სააღსრულებო',
-  OPERATOR: 'ქოლ-ცენტრი და მოლაპარაკებები',
-  FIELD_OFFICER: 'მონიტორინგი და ინსპექცია',
-  ACCOUNTANT: 'ფინანსები და ბუღალტერია',
-  CONTENT_MANAGER: 'კონტენტი და მედია',
+  ADMIN: 'სისტემური ადმინისტრატორი',
+  HR: 'HR მენეჯერი',
+  ANALYST: 'ანალიტიკოსი',
+  LEGAL: 'იურისტი',
+  OPERATOR: 'კრედიტ მენეჯერი',
+  FIELD_OFFICER: 'ვიზიტორი',
+  ACCOUNTANT: 'მთავარი ბუღალტერი',
+  CONTENT_MANAGER: 'კონტენტ მენეჯერი',
 };
 
 const DEPARTMENT_NORMALIZATION_MAP: Record<string, string> = {
-  'it & security': 'მენეჯმენტი და ადმინისტრირება',
-  'მენეჯმენტი & it ადმინისტრირება': 'მენეჯმენტი და ადმინისტრირება',
-  'admin': 'მენეჯმენტი და ადმინისტრირება',
-  'ადამიანური რესურსები (hr)': 'ადამიანური რესურსები',
-  'ადამიანური რესურსების მართვა (hr)': 'ადამიანური რესურსები',
-  'human resources': 'ადამიანური რესურსები',
-  'hr': 'ადამიანური რესურსები',
-  'risk analysis & underwriting': 'ანალიტიკა და რეესტრი',
-  'რისკების ანალიტიკა & რეესტრი': 'ანალიტიკა და რეესტრი',
-  'analyst': 'ანალიტიკა და რეესტრი',
-  'call center': 'ქოლ-ცენტრი და მოლაპარაკებები',
-  'call center & crm': 'ქოლ-ცენტრი და მოლაპარაკებები',
-  'call center supervisor': 'ქოლ-ცენტრი და მოლაპარაკებები',
-  'ქოლ-ცენტრი & მოლაპარაკებები (crm)': 'ქოლ-ცენტრი და მოლაპარაკებები',
-  'call_center': 'ქოლ-ცენტრი და მოლაპარაკებები',
-  'legal & court enforcement': 'იურიდიული და სააღსრულებო',
-  'litigation & court representation': 'იურიდიული და სააღსრულებო',
-  'იურიდიული დეპარტამენტი & სააღსრულებო': 'იურიდიული და სააღსრულებო',
-  'legal': 'იურიდიული და სააღსრულებო',
-  'field visits & inspection': 'მონიტორინგი და ინსპექცია',
-  'საველე მონიტორინგი & ინსპექცია': 'მონიტორინგი და ინსპექცია',
-  'field_visit': 'მონიტორინგი და ინსპექცია',
-  'financial & accounting': 'ფინანსები და ბუღალტერია',
-  'ფინანსური აღრიცხვა & ბუღალტერია': 'ფინანსები და ბუღალტერია',
-  'accounting': 'ფინანსები და ბუღალტერია',
-  'საიტის კონტენტი & მედია მართვა (cms)': 'კონტენტი და მედია',
-  'content management': 'კონტენტი და მედია',
-  'cms': 'კონტენტი და მედია',
+  'it & security': 'სისტემური ადმინისტრატორი',
+  'მენეჯმენტი & it ადმინისტრირება': 'სისტემური ადმინისტრატორი',
+  'მენეჯმენტი და ადმინისტრირება': 'სისტემური ადმინისტრატორი',
+  'admin': 'სისტემური ადმინისტრატორი',
+  'ადამიანური რესურსები (hr)': 'HR მენეჯერი',
+  'ადამიანური რესურსების მართვა (hr)': 'HR მენეჯერი',
+  'ადამიანური რესურსები': 'HR მენეჯერი',
+  'human resources': 'HR მენეჯერი',
+  'hr': 'HR მენეჯერი',
+  'risk analysis & underwriting': 'ანალიტიკოსი',
+  'რისკების ანალიტიკა & რეესტრი': 'ანალიტიკოსი',
+  'ანალიტიკა და რეესტრი': 'ანალიტიკოსი',
+  'analyst': 'ანალიტიკოსი',
+  'call center': 'კრედიტ მენეჯერი',
+  'call center & crm': 'კრედიტ მენეჯერი',
+  'call center supervisor': 'კრედიტ მენეჯერი',
+  'ქოლ-ცენტრი & მოლაპარაკებები (crm)': 'კრედიტ მენეჯერი',
+  'ქოლ-ცენტრი და მოლაპარაკებები': 'კრედიტ მენეჯერი',
+  'call_center': 'კრედიტ მენეჯერი',
+  'legal & court enforcement': 'იურისტი',
+  'litigation & court representation': 'იურისტი',
+  'იურიდიული დეპარტამენტი & სააღსრულებო': 'იურისტი',
+  'იურიდიული და სააღსრულებო': 'იურისტი',
+  'legal': 'იურისტი',
+  'field visits & inspection': 'ვიზიტორი',
+  'საველე მონიტორინგი & ინსპექცია': 'ვიზიტორი',
+  'მონიტორინგი და ინსპექცია': 'ვიზიტორი',
+  'field_visit': 'ვიზიტორი',
+  'financial & accounting': 'მთავარი ბუღალტერი',
+  'ფინანსური აღრიცხვა & ბუღალტერია': 'მთავარი ბუღალტერი',
+  'ფინანსები და ბუღალტერია': 'მთავარი ბუღალტერი',
+  'accounting': 'მთავარი ბუღალტერი',
+  'საიტის კონტენტი & მედია მართვა (cms)': 'კონტენტ მენეჯერი',
+  'კონტენტი და მედია': 'კონტენტ მენეჯერი',
+  'content management': 'კონტენტ მენეჯერი',
+  'cms': 'კონტენტ მენეჯერი',
 };
 
-/** Maps seeded/legacy English or abbreviated department names to clean Georgian labels. */
+/** Maps seeded/legacy English or compound department names directly to matching position titles. */
 export function resolveDepartmentLabel(rawDept?: string | null, role?: string): string {
   const cleaned = (rawDept || '').trim();
   if (cleaned) {
@@ -256,7 +264,7 @@ export function resolveDepartmentLabel(rawDept?: string | null, role?: string): 
   if (role && DEPARTMENT_DEFAULT_BY_ROLE_KA[role]) {
     return DEPARTMENT_DEFAULT_BY_ROLE_KA[role];
   }
-  return 'საოპერაციო დეპარტამენტი';
+  return 'თანამშრომელი';
 }
 
 export function resolveHrStatusMeta(staff: any): {

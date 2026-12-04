@@ -25,32 +25,32 @@ import {
 const HR_STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER' as const,
-    department: 'მონიტორინგი და ინსპექცია',
+    department: 'ვიზიტორი',
     label: 'ვიზიტორი',
   },
   {
     role: 'ANALYST' as const,
-    department: 'ანალიტიკა და რეესტრი',
+    department: 'ანალიტიკოსი',
     label: 'ანალიტიკოსი',
   },
   {
     role: 'OPERATOR' as const,
-    department: 'ქოლ-ცენტრი და მოლაპარაკებები',
+    department: 'კრედიტ მენეჯერი',
     label: 'კრედიტ მენეჯერი',
   },
   {
     role: 'LEGAL' as const,
-    department: 'იურიდიული და სააღსრულებო',
+    department: 'იურისტი',
     label: 'იურისტი',
   },
   {
     role: 'ACCOUNTANT' as const,
-    department: 'ფინანსები და ბუღალტერია',
+    department: 'მთავარი ბუღალტერი',
     label: 'მთავარი ბუღალტერი',
   },
   {
     role: 'CONTENT_MANAGER' as const,
-    department: 'კონტენტი და მედია',
+    department: 'კონტენტ მენეჯერი',
     label: 'კონტენტ მენეჯერი',
   },
 ];
@@ -160,7 +160,7 @@ export default function HrPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('+995 599 ');
   const [newRole, setNewRole] = useState<'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ACCOUNTANT' | 'CONTENT_MANAGER'>('FIELD_OFFICER');
-  const [newDepartment, setNewDepartment] = useState('მონიტორინგი და ინსპექცია');
+  const [newDepartment, setNewDepartment] = useState('ვიზიტორი');
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
   const [isSameAddress, setIsSameAddress] = useState(true);
@@ -312,7 +312,7 @@ export default function HrPage() {
       setNewDocuments([]);
       setIsDocumentsSectionOpen(false);
       setNewRole('FIELD_OFFICER');
-      setNewDepartment('მონიტორინგი და ინსპექცია');
+      setNewDepartment('ვიზიტორი');
       setContactFirstName('');
       setContactLastName('');
       setContactPhone('+995 ');

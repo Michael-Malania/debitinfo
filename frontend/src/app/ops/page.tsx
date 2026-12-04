@@ -10,37 +10,37 @@ import { exportStaffToExcel, formatHrDate, resolveDepartmentLabel } from '@/comp
 const STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER',
-    department: 'მონიტორინგი და ინსპექცია',
+    department: 'ვიზიტორი',
     label: 'ვიზიტორი',
   },
   {
     role: 'ANALYST',
-    department: 'ანალიტიკა და რეესტრი',
+    department: 'ანალიტიკოსი',
     label: 'ანალიტიკოსი',
   },
   {
     role: 'OPERATOR',
-    department: 'ქოლ-ცენტრი და მოლაპარაკებები',
+    department: 'კრედიტ მენეჯერი',
     label: 'კრედიტ მენეჯერი',
   },
   {
     role: 'LEGAL',
-    department: 'იურიდიული და სააღსრულებო',
+    department: 'იურისტი',
     label: 'იურისტი',
   },
   {
     role: 'ACCOUNTANT',
-    department: 'ფინანსები და ბუღალტერია',
+    department: 'მთავარი ბუღალტერი',
     label: 'მთავარი ბუღალტერი',
   },
   {
     role: 'HR',
-    department: 'ადამიანური რესურსები',
+    department: 'HR მენეჯერი',
     label: 'HR მენეჯერი',
   },
   {
     role: 'CONTENT_MANAGER',
-    department: 'კონტენტი და მედია',
+    department: 'კონტენტ მენეჯერი',
     label: 'კონტენტ მენეჯერი',
   },
 ];
@@ -198,7 +198,7 @@ export default function OpsPage() {
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
   const [isSameAddress, setIsSameAddress] = useState(true);
-  const [newDepartment, setNewDepartment] = useState('ადამიანური რესურსები');
+  const [newDepartment, setNewDepartment] = useState('HR მენეჯერი');
   const [newHrAllowedPages, setNewHrAllowedPages] = useState<string[]>(['/hr']);
   const [newHrSendEmail, setNewHrSendEmail] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -451,7 +451,7 @@ export default function OpsPage() {
         phone: newPhone.trim() || undefined,
         legalAddress: newLegalAddress.trim() || undefined,
         actualAddress: effectiveActualAddress || undefined,
-        department: newDepartment.trim() || 'ადამიანური რესურსები',
+        department: newDepartment.trim() || 'HR მენეჯერი',
         allowedPages: newHrAllowedPages.length > 0 ? newHrAllowedPages : ['/hr'],
         sendEmail: newHrSendEmail,
       });
@@ -477,7 +477,7 @@ export default function OpsPage() {
       setNewLegalAddress('');
       setNewActualAddress('');
       setIsSameAddress(true);
-      setNewDepartment('ადამიანური რესურსები');
+      setNewDepartment('HR მენეჯერი');
       setNewHrAllowedPages(['/hr']);
       setNewHrSendEmail(true);
       setIsAddModalOpen(false);
