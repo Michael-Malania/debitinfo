@@ -1678,45 +1678,6 @@ export default function OpsPage() {
                     <span>
                       მონიშნულია <strong className="font-mono">{selectedList.length}</strong> ჩანაწერი — სულ {filteredStaff.length}-დან
                     </span>
-
-                    {selectedIds.length === 1 && selectedList.length === 1 && (() => {
-                      const sel = selectedList[0];
-                      const selEmpMeta = EMPLOYMENT_STATUS_LABELS[sel.employmentStatus] || {
-                        label: sel.employmentStatus || 'ACTIVE',
-                        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-                      };
-                      const selAccessClass =
-                        sel.status === 'PENDING_ADMIN_APPROVAL'
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : sel.status === 'ACTIVE'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-red-50 text-red-800 border-red-200';
-                      const selAccessLabel =
-                        sel.status === 'PENDING_ADMIN_APPROVAL'
-                          ? 'წვდომის მოლოდინში'
-                          : sel.status === 'ACTIVE'
-                          ? 'წვდომა აქტიურია'
-                          : 'წვდომა შეჩერებულია';
-
-                      return (
-                        <div className="flex flex-wrap items-center gap-1.5 pl-2.5 border-l border-blue-200/90">
-                          <span
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white border border-blue-200 font-mono font-bold text-primary text-[11px]"
-                            title="პირადი ნომერი"
-                          >
-                            {sel.personalId}
-                          </span>
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selAccessClass}`}>
-                            {selAccessLabel}
-                          </span>
-                          {sel.role !== 'ADMIN' && (
-                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selEmpMeta.badgeClass}`}>
-                              {selEmpMeta.label}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
