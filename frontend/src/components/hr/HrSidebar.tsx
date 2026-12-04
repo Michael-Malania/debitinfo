@@ -216,7 +216,7 @@ export default function HrSidebar({
             type="button"
             onClick={handleRegisterClick}
             title="+ ახალი თანამშრომლის რეგისტრაცია"
-            className="w-10 h-10 rounded-xl bg-primary-container hover:bg-[#0A37CA] text-white flex items-center justify-center shadow-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
+            className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
           >
             <span className="material-symbols-outlined text-[20px]">person_add</span>
           </button>
@@ -278,7 +278,7 @@ export default function HrSidebar({
               <button
                 type="button"
                 onClick={handleRegisterClick}
-                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-primary-container hover:bg-[#0A37CA] text-white font-semibold text-xs shadow-sm shadow-primary/20 transition-all cursor-pointer active:scale-95"
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm shadow-emerald-600/20 transition-all cursor-pointer active:scale-95"
               >
                 <span className="material-symbols-outlined text-[18px]">person_add</span>
                 <span>+ ახალი თანამშრომლის რეგისტრაცია</span>
@@ -339,9 +339,9 @@ export default function HrSidebar({
         </div>
       </div>
 
-      {/* Bottom Info / Unpin Control when opened outside /hr */}
-      <div className="space-y-2">
-        {isExternalShell && onUnpinShell && (
+      {/* Bottom Unpin Control when opened outside /hr */}
+      {isExternalShell && onUnpinShell && (
+        <div className="space-y-2">
           <button
             type="button"
             onClick={onUnpinShell}
@@ -350,15 +350,8 @@ export default function HrSidebar({
             <span className="material-symbols-outlined text-[15px]">close</span>
             <span>HR პანელის ჩამოხსნა</span>
           </button>
-        )}
-        <div className="p-3 bg-slate-50 rounded-xl border border-border-subtle text-[11px] text-text-muted leading-relaxed">
-          <div className="font-semibold text-text-primary flex items-center gap-1.5 mb-1">
-            <span className="material-symbols-outlined text-indigo-600 text-[16px]">diversity_3</span>
-            HR სამუშაო იერარქია
-          </div>
-          HR არეგისტრირებს თანამშრომელს და მართავს სტატუსებს; წვდომებსა და პაროლებს ადასტურებს <strong>ადმინისტრატორი</strong>.
         </div>
-      </div>
+      )}
     </aside>
   );
 }
