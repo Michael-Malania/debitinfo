@@ -203,6 +203,62 @@ export const ROLE_TITLES_KA: Record<string, string> = {
   CONTENT_MANAGER: 'კონტენტ მენეჯერი',
 };
 
+export const DEPARTMENT_DEFAULT_BY_ROLE_KA: Record<string, string> = {
+  ADMIN: 'მენეჯმენტი და ადმინისტრირება',
+  HR: 'ადამიანური რესურსები',
+  ANALYST: 'ანალიტიკა და რეესტრი',
+  LEGAL: 'იურიდიული და სააღსრულებო',
+  OPERATOR: 'ქოლ-ცენტრი და მოლაპარაკებები',
+  FIELD_OFFICER: 'მონიტორინგი და ინსპექცია',
+  ACCOUNTANT: 'ფინანსები და ბუღალტერია',
+  CONTENT_MANAGER: 'კონტენტი და მედია',
+};
+
+const DEPARTMENT_NORMALIZATION_MAP: Record<string, string> = {
+  'it & security': 'მენეჯმენტი და ადმინისტრირება',
+  'მენეჯმენტი & it ადმინისტრირება': 'მენეჯმენტი და ადმინისტრირება',
+  'admin': 'მენეჯმენტი და ადმინისტრირება',
+  'ადამიანური რესურსები (hr)': 'ადამიანური რესურსები',
+  'ადამიანური რესურსების მართვა (hr)': 'ადამიანური რესურსები',
+  'human resources': 'ადამიანური რესურსები',
+  'hr': 'ადამიანური რესურსები',
+  'risk analysis & underwriting': 'ანალიტიკა და რეესტრი',
+  'რისკების ანალიტიკა & რეესტრი': 'ანალიტიკა და რეესტრი',
+  'analyst': 'ანალიტიკა და რეესტრი',
+  'call center': 'ქოლ-ცენტრი და მოლაპარაკებები',
+  'call center & crm': 'ქოლ-ცენტრი და მოლაპარაკებები',
+  'call center supervisor': 'ქოლ-ცენტრი და მოლაპარაკებები',
+  'ქოლ-ცენტრი & მოლაპარაკებები (crm)': 'ქოლ-ცენტრი და მოლაპარაკებები',
+  'call_center': 'ქოლ-ცენტრი და მოლაპარაკებები',
+  'legal & court enforcement': 'იურიდიული და სააღსრულებო',
+  'litigation & court representation': 'იურიდიული და სააღსრულებო',
+  'იურიდიული დეპარტამენტი & სააღსრულებო': 'იურიდიული და სააღსრულებო',
+  'legal': 'იურიდიული და სააღსრულებო',
+  'field visits & inspection': 'მონიტორინგი და ინსპექცია',
+  'საველე მონიტორინგი & ინსპექცია': 'მონიტორინგი და ინსპექცია',
+  'field_visit': 'მონიტორინგი და ინსპექცია',
+  'financial & accounting': 'ფინანსები და ბუღალტერია',
+  'ფინანსური აღრიცხვა & ბუღალტერია': 'ფინანსები და ბუღალტერია',
+  'accounting': 'ფინანსები და ბუღალტერია',
+  'საიტის კონტენტი & მედია მართვა (cms)': 'კონტენტი და მედია',
+  'content management': 'კონტენტი და მედია',
+  'cms': 'კონტენტი და მედია',
+};
+
+/** Maps seeded/legacy English or abbreviated department names to clean Georgian labels. */
+export function resolveDepartmentLabel(rawDept?: string | null, role?: string): string {
+  const cleaned = (rawDept || '').trim();
+  if (cleaned) {
+    const mapped = DEPARTMENT_NORMALIZATION_MAP[cleaned.toLowerCase()];
+    if (mapped) return mapped;
+    return cleaned;
+  }
+  if (role && DEPARTMENT_DEFAULT_BY_ROLE_KA[role]) {
+    return DEPARTMENT_DEFAULT_BY_ROLE_KA[role];
+  }
+  return 'საოპერაციო დეპარტამენტი';
+}
+
 export function resolveHrStatusMeta(staff: any): {
   code: string;
   label: string;
@@ -417,7 +473,7 @@ export function buildHrExcelRows(staffList: any[]) {
       'თანამშრომელი': s.staffProfile?.fullName || s.fullName || s.email,
       'სქესი': resolveGenderLabel(s.gender || s.staffProfile?.gender),
       'პოზიცია / როლი': ROLE_TITLES_KA[s.role] || s.role,
-      'დეპარტამენტი': s.staffProfile?.department || s.department || '—',
+      'დეპარტამენტი': resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role),
       'ტელეფონი': s.phone || '—',
       'ელ-ფოსტა': s.email || '—',
       'დასაქმების სტატუსი': statusMeta.label,
@@ -451,7 +507,7 @@ export function buildAdminStaffExcelRows(staffList: any[]) {
       'პირადი №': s.personalId || '—',
       'თანამშრომელი': s.staffProfile?.fullName || s.fullName || s.email,
       'პოზიცია / როლი': ROLE_TITLES_KA[s.role] || s.role,
-      'დეპარტამენტი': s.staffProfile?.department || s.department || '—',
+      'დეპარტამენტი': resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role),
       'შიდა ნომერი (Ext)': s.internalExt || '—',
       'ტელეფონი': s.phone || '—',
       'ელ-ფოსტა': s.email || '—',

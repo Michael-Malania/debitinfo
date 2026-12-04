@@ -5,42 +5,42 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService, SystemPageDefItem } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
-import { exportStaffToExcel, formatHrDate } from '@/components/hr/hrStaffHelpers';
+import { exportStaffToExcel, formatHrDate, resolveDepartmentLabel } from '@/components/hr/hrStaffHelpers';
 
 const STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER',
-    department: 'საველე მონიტორინგი & ინსპექცია',
+    department: 'მონიტორინგი და ინსპექცია',
     label: 'ვიზიტორი',
   },
   {
     role: 'ANALYST',
-    department: 'რისკების ანალიტიკა & რეესტრი',
+    department: 'ანალიტიკა და რეესტრი',
     label: 'ანალიტიკოსი',
   },
   {
     role: 'OPERATOR',
-    department: 'ქოლ-ცენტრი & მოლაპარაკებები (CRM)',
+    department: 'ქოლ-ცენტრი და მოლაპარაკებები',
     label: 'კრედიტ მენეჯერი',
   },
   {
     role: 'LEGAL',
-    department: 'იურიდიული დეპარტამენტი & სააღსრულებო',
+    department: 'იურიდიული და სააღსრულებო',
     label: 'იურისტი',
   },
   {
     role: 'ACCOUNTANT',
-    department: 'ფინანსური აღრიცხვა & ბუღალტერია',
+    department: 'ფინანსები და ბუღალტერია',
     label: 'მთავარი ბუღალტერი',
   },
   {
     role: 'HR',
-    department: 'ადამიანური რესურსები (HR)',
+    department: 'ადამიანური რესურსები',
     label: 'HR მენეჯერი',
   },
   {
     role: 'CONTENT_MANAGER',
-    department: 'საიტის კონტენტი & მედია მართვა (CMS)',
+    department: 'კონტენტი და მედია',
     label: 'კონტენტ მენეჯერი',
   },
 ];
@@ -182,7 +182,7 @@ export default function OpsPage() {
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
     staffList.forEach((s) => {
-      const dept = (s.staffProfile?.department || s.department || '').trim();
+      const dept = resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role);
       if (dept) set.add(dept);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ka'));
@@ -198,7 +198,7 @@ export default function OpsPage() {
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
   const [isSameAddress, setIsSameAddress] = useState(true);
-  const [newDepartment, setNewDepartment] = useState('ადამიანური რესურსები (HR)');
+  const [newDepartment, setNewDepartment] = useState('ადამიანური რესურსები');
   const [newHrAllowedPages, setNewHrAllowedPages] = useState<string[]>(['/hr']);
   const [newHrSendEmail, setNewHrSendEmail] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -451,7 +451,7 @@ export default function OpsPage() {
         phone: newPhone.trim() || undefined,
         legalAddress: newLegalAddress.trim() || undefined,
         actualAddress: effectiveActualAddress || undefined,
-        department: newDepartment.trim() || 'ადამიანური რესურსები (HR)',
+        department: newDepartment.trim() || 'ადამიანური რესურსები',
         allowedPages: newHrAllowedPages.length > 0 ? newHrAllowedPages : ['/hr'],
         sendEmail: newHrSendEmail,
       });
@@ -477,7 +477,7 @@ export default function OpsPage() {
       setNewLegalAddress('');
       setNewActualAddress('');
       setIsSameAddress(true);
-      setNewDepartment('ადამიანური რესურსები (HR)');
+      setNewDepartment('ადამიანური რესურსები');
       setNewHrAllowedPages(['/hr']);
       setNewHrSendEmail(true);
       setIsAddModalOpen(false);
@@ -689,7 +689,7 @@ export default function OpsPage() {
 
       if (afRole !== 'ALL' && s.role !== afRole) return false;
 
-      const deptVal = (s.staffProfile?.department || s.department || '').trim();
+      const deptVal = resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role);
       if (afDepartment !== 'ALL' && deptVal !== afDepartment) return false;
 
       if (afAccessStatus !== 'ALL' && s.status !== afAccessStatus) return false;
@@ -1992,7 +1992,7 @@ export default function OpsPage() {
                                   {ROLE_LABELS_KA[staff.role] || staff.role}
                                 </span>
                                 <span className="text-text-muted text-[11px]">
-                                  {staff.department} • Ext: #{staff.internalExt}
+                                  {resolveDepartmentLabel(staff.staffProfile?.department || staff.department, staff.role)} • Ext: #{staff.internalExt}
                                 </span>
                               </div>
                             </td>

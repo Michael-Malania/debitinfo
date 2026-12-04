@@ -15,6 +15,7 @@ import {
   GENDER_LABELS_KA,
   resolveGenderLabel,
   ROLE_TITLES_KA,
+  resolveDepartmentLabel,
   resolveHrStatusMeta,
   getStaffQuotas,
   exportStaffToExcel,
@@ -24,32 +25,32 @@ import {
 const HR_STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER' as const,
-    department: 'საველე მონიტორინგი & ინსპექცია',
+    department: 'მონიტორინგი და ინსპექცია',
     label: 'ვიზიტორი',
   },
   {
     role: 'ANALYST' as const,
-    department: 'რისკების ანალიტიკა & რეესტრი',
+    department: 'ანალიტიკა და რეესტრი',
     label: 'ანალიტიკოსი',
   },
   {
     role: 'OPERATOR' as const,
-    department: 'ქოლ-ცენტრი & მოლაპარაკებები (CRM)',
+    department: 'ქოლ-ცენტრი და მოლაპარაკებები',
     label: 'კრედიტ მენეჯერი',
   },
   {
     role: 'LEGAL' as const,
-    department: 'იურიდიული დეპარტამენტი & სააღსრულებო',
+    department: 'იურიდიული და სააღსრულებო',
     label: 'იურისტი',
   },
   {
     role: 'ACCOUNTANT' as const,
-    department: 'ფინანსური აღრიცხვა & ბუღალტერია',
+    department: 'ფინანსები და ბუღალტერია',
     label: 'მთავარი ბუღალტერი',
   },
   {
     role: 'CONTENT_MANAGER' as const,
-    department: 'საიტის კონტენტი & მედია მართვა (CMS)',
+    department: 'კონტენტი და მედია',
     label: 'კონტენტ მენეჯერი',
   },
 ];
@@ -139,7 +140,7 @@ export default function HrPage() {
   const availableDepartments = useMemo(() => {
     const set = new Set<string>();
     staffList.forEach((s) => {
-      const dept = (s.staffProfile?.department || s.department || '').trim();
+      const dept = resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role);
       if (dept) set.add(dept);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'ka'));
@@ -159,7 +160,7 @@ export default function HrPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('+995 599 ');
   const [newRole, setNewRole] = useState<'ANALYST' | 'OPERATOR' | 'FIELD_OFFICER' | 'LEGAL' | 'ACCOUNTANT' | 'CONTENT_MANAGER'>('FIELD_OFFICER');
-  const [newDepartment, setNewDepartment] = useState('საველე მონიტორინგი & ინსპექცია');
+  const [newDepartment, setNewDepartment] = useState('მონიტორინგი და ინსპექცია');
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
   const [isSameAddress, setIsSameAddress] = useState(true);
@@ -311,7 +312,7 @@ export default function HrPage() {
       setNewDocuments([]);
       setIsDocumentsSectionOpen(false);
       setNewRole('FIELD_OFFICER');
-      setNewDepartment('საველე მონიტორინგი & ინსპექცია');
+      setNewDepartment('მონიტორინგი და ინსპექცია');
       setContactFirstName('');
       setContactLastName('');
       setContactPhone('+995 ');
@@ -373,7 +374,7 @@ export default function HrPage() {
 
       if (hfRole !== 'ALL' && s.role !== hfRole) return false;
 
-      const deptVal = (s.staffProfile?.department || s.department || '').trim();
+      const deptVal = resolveDepartmentLabel(s.staffProfile?.department || s.department, s.role);
       if (hfDepartment !== 'ALL' && deptVal !== hfDepartment) return false;
 
       const genderVal = s.gender || s.staffProfile?.gender || '';
@@ -1263,7 +1264,7 @@ export default function HrPage() {
                                   {ROLE_TITLES_KA[staff.role] || staff.role}
                                 </span>
                                 <span className="text-text-muted text-[11px]">
-                                  {staff.staffProfile?.department || staff.department || 'დეპარტამენტი'}
+                                  {resolveDepartmentLabel(staff.staffProfile?.department || staff.department, staff.role)}
                                 </span>
                               </div>
                             </td>

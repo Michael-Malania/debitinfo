@@ -12,6 +12,7 @@ import {
   GENDER_LABELS_KA,
   resolveGenderLabel,
   ROLE_TITLES_KA,
+  resolveDepartmentLabel,
   resolveHrStatusMeta,
   getStaffQuotas,
   getRecommendationBadge,
@@ -174,7 +175,7 @@ export default function HrEmployeeModal({
                 <span>
                   დეპარტამენტი:{' '}
                   <strong className="text-text-primary">
-                    {staff.staffProfile?.department || staff.department || '—'}
+                    {resolveDepartmentLabel(staff.staffProfile?.department || staff.department, staff.role)}
                   </strong>
                 </span>
                 <span>•</span>

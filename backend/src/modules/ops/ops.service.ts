@@ -399,7 +399,7 @@ export class OpsService {
       photoUrl: u.staffProfile?.photoUrl || null,
       legalAddress: u.staffProfile?.legalAddress || u.individualProfile?.legalAddress || '',
       actualAddress: u.staffProfile?.actualAddress || u.individualProfile?.actualAddress || '',
-      department: u.staffProfile?.department || this.getDefaultDepartment(u.role),
+      department: this.normalizeDepartmentLabel(u.staffProfile?.department, u.role),
       internalExt: u.staffProfile?.internalExt || '—',
       documents: Array.isArray(u.staffProfile?.documents) ? u.staffProfile.documents : [],
       joinedDate: u.staffProfile?.joinedDate || u.createdAt,
@@ -1239,32 +1239,58 @@ export class OpsService {
     }
   }
 
+  private normalizeDepartmentLabel(rawDept: string | null | undefined, role: UserRole | string): string {
+    const cleaned = (rawDept || '').trim();
+    if (!cleaned) return this.getDefaultDepartment(role);
+    const map: Record<string, string> = {
+      'it & security': 'მენეჯმენტი და ადმინისტრირება',
+      'მენეჯმენტი & it ადმინისტრირება': 'მენეჯმენტი და ადმინისტრირება',
+      'ადამიანური რესურსები (hr)': 'ადამიანური რესურსები',
+      'ადამიანური რესურსების მართვა (hr)': 'ადამიანური რესურსები',
+      'risk analysis & underwriting': 'ანალიტიკა და რეესტრი',
+      'რისკების ანალიტიკა & რეესტრი': 'ანალიტიკა და რეესტრი',
+      'call center': 'ქოლ-ცენტრი და მოლაპარაკებები',
+      'call center & crm': 'ქოლ-ცენტრი და მოლაპარაკებები',
+      'call center supervisor': 'ქოლ-ცენტრი და მოლაპარაკებები',
+      'ქოლ-ცენტრი & მოლაპარაკებები (crm)': 'ქოლ-ცენტრი და მოლაპარაკებები',
+      'legal & court enforcement': 'იურიდიული და სააღსრულებო',
+      'litigation & court representation': 'იურიდიული და სააღსრულებო',
+      'იურიდიული დეპარტამენტი & სააღსრულებო': 'იურიდიული და სააღსრულებო',
+      'field visits & inspection': 'მონიტორინგი და ინსპექცია',
+      'საველე მონიტორინგი & ინსპექცია': 'მონიტორინგი და ინსპექცია',
+      'financial & accounting': 'ფინანსები და ბუღალტერია',
+      'ფინანსური აღრიცხვა & ბუღალტერია': 'ფინანსები და ბუღალტერია',
+      'საიტის კონტენტი & მედია მართვა (cms)': 'კონტენტი და მედია',
+    };
+    return map[cleaned.toLowerCase()] || cleaned;
+  }
+
   private getDefaultDepartment(role: UserRole | string): string {
     switch (role) {
       case UserRole.ADMIN:
       case 'ADMIN':
-        return 'მენეჯმენტი & IT ადმინისტრირება';
+        return 'მენეჯმენტი და ადმინისტრირება';
       case UserRole.HR:
       case 'HR':
-        return 'ადამიანური რესურსების მართვა (HR)';
+        return 'ადამიანური რესურსები';
       case UserRole.ANALYST:
       case 'ANALYST':
-        return 'რისკების ანალიტიკა & რეესტრი';
+        return 'ანალიტიკა და რეესტრი';
       case UserRole.OPERATOR:
       case 'OPERATOR':
-        return 'ქოლ-ცენტრი & მოლაპარაკებები (CRM)';
+        return 'ქოლ-ცენტრი და მოლაპარაკებები';
       case UserRole.FIELD_OFFICER:
       case 'FIELD_OFFICER':
-        return 'საველე მონიტორინგი & ინსპექცია';
+        return 'მონიტორინგი და ინსპექცია';
       case UserRole.LEGAL:
       case 'LEGAL':
-        return 'იურიდიული დეპარტამენტი & სააღსრულებო';
+        return 'იურიდიული და სააღსრულებო';
       case UserRole.ACCOUNTANT:
       case 'ACCOUNTANT':
-        return 'ფინანსური აღრიცხვა & ბუღალტერია';
+        return 'ფინანსები და ბუღალტერია';
       case UserRole.CONTENT_MANAGER:
       case 'CONTENT_MANAGER':
-        return 'საიტის კონტენტი & მედია მართვა (CMS)';
+        return 'კონტენტი და მედია';
       default:
         return 'საოპერაციო დეპარტამენტი';
     }
