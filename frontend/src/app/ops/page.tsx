@@ -1100,10 +1100,10 @@ export default function OpsPage() {
   // VIEW 2: AUTHENTICATED OPS WORKSPACE (Staff & Employee Control Console)
   // =========================================================================
   return (
-    <div className="min-h-screen flex flex-col font-body-md text-text-primary bg-surface-bg antialiased selection:bg-primary selection:text-white" suppressHydrationWarning>
+    <div className="min-h-screen w-full flex flex-col font-body-md text-text-primary bg-surface-bg antialiased selection:bg-primary selection:text-white" suppressHydrationWarning>
       {/* Top Header */}
-      <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-sm">
-        <div className="w-full px-4 lg:px-8 max-w-[1720px] mx-auto flex items-center justify-between h-16">
+      <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-sm w-full">
+        <div className="w-full px-4 lg:px-6 flex items-center justify-between h-16">
           <div className="flex items-center gap-4">
             <Link className="flex items-center gap-2 group" href="/ops">
               <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm ring-2 ring-primary/20">
@@ -1166,8 +1166,8 @@ export default function OpsPage() {
         </div>
       </header>
 
-      {/* Main Workspace Canvas */}
-      <div className="flex-1 flex w-full max-w-[1720px] mx-auto overflow-hidden">
+      {/* Main Workspace Canvas (Full Viewport Width, Edge-to-Edge) */}
+      <div className="flex-1 flex w-full overflow-hidden relative">
         {/* Left Navigation Sidebar (Collapsible like AnalystSidebar / HrSidebar) */}
         <aside
           className={`bg-surface-card border-r border-border-subtle flex-shrink-0 flex flex-col justify-between transition-all duration-200 select-none z-30 ${
@@ -1309,10 +1309,10 @@ export default function OpsPage() {
         </aside>
 
         {/* Main Work Area */}
-        <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 space-y-6 bg-surface-bg">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 lg:p-6 space-y-6 bg-surface-bg">
           {/* Header Row */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border-subtle">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-label-sm font-label-sm text-text-muted mb-1">
                 <span>Admin Console</span>
                 <span>/</span>
@@ -1321,12 +1321,9 @@ export default function OpsPage() {
               <h1 className="text-headline-lg font-headline-lg text-text-primary tracking-tight font-bold">
                 ადმინისტრატორის კონსოლი — HR &amp; გვერდებზე წვდომა
               </h1>
-              <p className="text-body-md text-text-muted mt-0.5">
-                ადმინი არეგისტრირებს HR მენეჯერს, უდასტურებს HR-ის მიერ შეყვანილ კადრებს კონკრეტულ გვერდებს, უგზავნის ერთჯერად პაროლს და წყვეტს წვდომას გაშვებისას.
-              </p>
             </div>
 
-            <div className="flex items-center flex-wrap gap-2">
+            <div className="flex items-center flex-wrap gap-2 shrink-0">
               {opsTab === 'staff' && (
                 <>
                   <button
@@ -1638,81 +1635,6 @@ export default function OpsPage() {
               </button>
             </div>
           )}
-
-          {/* KPI Metrics Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 bg-surface-card rounded-xl border border-border-subtle shadow-sm flex items-center justify-between">
-              <div>
-                <span className="text-body-sm text-text-muted">სულ ანგარიში</span>
-                <div className="text-headline-md font-bold text-text-primary mt-1 font-mono">
-                  {staffCounts.total}
-                </div>
-                <span className="text-xs text-slate-600 font-medium">
-                  {staffCounts.admins} ადმინი (CLI) • {staffCounts.hr} HR მენეჯერი
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-2xl">groups</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOpsTab('staff');
-                setRoleFilter('PENDING');
-              }}
-              className="p-4 bg-surface-card rounded-xl border border-border-subtle shadow-sm flex items-center justify-between text-left hover:border-amber-300 transition cursor-pointer"
-            >
-              <div>
-                <span className="text-body-sm text-text-muted">დადასტურების მოლოდინში</span>
-                <div className="text-headline-md font-bold text-amber-700 mt-1 font-mono">
-                  {staffCounts.pending}
-                </div>
-                <span className="text-xs text-text-muted">HR-ის შეყვანილი კადრები</span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
-                <span className="material-symbols-outlined text-2xl">hourglass_top</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOpsTab('staff');
-                setRoleFilter('TERMINATED_ALERT');
-              }}
-              className="p-4 bg-surface-card rounded-xl border border-border-subtle shadow-sm flex items-center justify-between text-left hover:border-rose-300 transition cursor-pointer"
-            >
-              <div>
-                <span className="text-body-sm text-text-muted">გასაუქმებელი წვდომები</span>
-                <div className="text-headline-md font-bold text-rose-700 mt-1 font-mono">
-                  {staffCounts.terminatedAlert}
-                </div>
-                <span className="text-xs text-text-muted">HR-ის გაშვებული შტატი</span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700">
-                <span className="material-symbols-outlined text-2xl">block</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOpsTab('emails')}
-              className="p-4 bg-surface-card rounded-xl border border-border-subtle shadow-sm flex items-center justify-between text-left hover:border-emerald-300 transition cursor-pointer"
-            >
-              <div>
-                <span className="text-body-sm text-text-muted">გაგზავნილი წერილები</span>
-                <div className="text-headline-md font-bold text-emerald-700 mt-1 font-mono">
-                  {emailLogs.length}
-                </div>
-                <span className="text-xs text-text-muted">ერთჯერადი პაროლები &amp; Outbox</span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-                <span className="material-symbols-outlined text-2xl">mark_email_read</span>
-              </div>
-            </button>
-          </div>
 
           {opsTab === 'staff' ? (
             <section className="bg-surface-card rounded-2xl border border-border-subtle p-4 sm:p-5 shadow-sm space-y-4">
