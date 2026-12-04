@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService, SystemPageDefItem } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
+import { exportStaffToExcel, formatHrDate } from '@/components/hr/hrStaffHelpers';
 
 const STAFF_ROLE_OPTIONS = [
   {
@@ -116,6 +117,76 @@ export default function OpsPage() {
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+
+  // Standardized Selection, Pagination & Detailed Admin Filter Panel
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
+  const [afFullName, setAfFullName] = useState('');
+  const [afPersonalId, setAfPersonalId] = useState('');
+  const [afEmail, setAfEmail] = useState('');
+  const [afPhone, setAfPhone] = useState('');
+  const [afRole, setAfRole] = useState('ALL');
+  const [afDepartment, setAfDepartment] = useState('ALL');
+  const [afAccessStatus, setAfAccessStatus] = useState('ALL');
+  const [afEmploymentStatus, setAfEmploymentStatus] = useState('ALL');
+  const [afPageAccess, setAfPageAccess] = useState('ALL');
+  const [afJoinedFrom, setAfJoinedFrom] = useState('');
+  const [afJoinedTo, setAfJoinedTo] = useState('');
+
+  const resetOpsFilters = () => {
+    setSearchQuery('');
+    setRoleFilter('ALL');
+    setAfFullName('');
+    setAfPersonalId('');
+    setAfEmail('');
+    setAfPhone('');
+    setAfRole('ALL');
+    setAfDepartment('ALL');
+    setAfAccessStatus('ALL');
+    setAfEmploymentStatus('ALL');
+    setAfPageAccess('ALL');
+    setAfJoinedFrom('');
+    setAfJoinedTo('');
+  };
+
+  const activeOpsFiltersCount = useMemo(() => {
+    let count = 0;
+    if (afFullName.trim()) count++;
+    if (afPersonalId.trim()) count++;
+    if (afEmail.trim()) count++;
+    if (afPhone.trim()) count++;
+    if (afRole !== 'ALL') count++;
+    if (afDepartment !== 'ALL') count++;
+    if (afAccessStatus !== 'ALL') count++;
+    if (afEmploymentStatus !== 'ALL') count++;
+    if (afPageAccess !== 'ALL') count++;
+    if (afJoinedFrom) count++;
+    if (afJoinedTo) count++;
+    return count;
+  }, [
+    afFullName,
+    afPersonalId,
+    afEmail,
+    afPhone,
+    afRole,
+    afDepartment,
+    afAccessStatus,
+    afEmploymentStatus,
+    afPageAccess,
+    afJoinedFrom,
+    afJoinedTo,
+  ]);
+
+  const availableDepartments = useMemo(() => {
+    const set = new Set<string>();
+    staffList.forEach((s) => {
+      const dept = (s.staffProfile?.department || s.department || '').trim();
+      if (dept) set.add(dept);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ka'));
+  }, [staffList]);
 
   // Add HR Manager Modal State (Admin registers HR -> HR registers Employees)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -234,7 +305,10 @@ export default function OpsPage() {
         opsBackendService.getSystemPages().catch(() => []),
         opsBackendService.getEmailLogs().catch(() => []),
       ]);
-      setStaffList(staffData || []);
+      const list = staffData || [];
+      setStaffList(list);
+      const validSet = new Set(list.map((s: any) => s.id));
+      setSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
       setSystemPages(pagesData || []);
       setEmailLogs(logsData || []);
     } catch (err: any) {
@@ -576,25 +650,190 @@ export default function OpsPage() {
     }
   };
 
-  // Filtered staff list
-  const filteredStaff = staffList.filter((s) => {
-    let matchesRole = true;
-    if (roleFilter === 'PENDING') {
-      matchesRole = s.status === 'PENDING_ADMIN_APPROVAL';
-    } else if (roleFilter === 'TERMINATED_ALERT') {
-      matchesRole = Boolean(s.needsAccessRevocation);
-    } else if (roleFilter !== 'ALL') {
-      matchesRole = s.role === roleFilter;
+  const openEditStaffModal = (staff: any) => {
+    setEditingStaff(staff);
+    setEditRole(staff.role);
+    setEditDepartment(staff.department);
+    setEditLegalAddress(staff.legalAddress || '');
+    setEditActualAddress(staff.actualAddress || '');
+    setEditStatus(staff.status);
+    if (staff.contactPerson) {
+      setEditContactFirstName(staff.contactPerson.firstName || '');
+      setEditContactLastName(staff.contactPerson.lastName || '');
+      setEditContactPhone(staff.contactPerson.phone || '+995 ');
+      setEditContactEmail(staff.contactPerson.email || '');
+      setEditContactAddress(staff.contactPerson.address || '');
+      setEditContactRelationType(staff.contactPerson.relationType || 'EMERGENCY');
+      setIsEditContactSectionOpen(true);
+    } else {
+      setEditContactFirstName('');
+      setEditContactLastName('');
+      setEditContactPhone('+995 ');
+      setEditContactEmail('');
+      setEditContactAddress('');
+      setEditContactRelationType('EMERGENCY');
+      setIsEditContactSectionOpen(false);
     }
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      s.fullName?.toLowerCase().includes(q) ||
-      s.email?.toLowerCase().includes(q) ||
-      s.personalId?.includes(q) ||
-      s.department?.toLowerCase().includes(q);
-    return matchesRole && matchesSearch;
-  });
+  };
+
+  // Filtered staff list (tabs + Admin detail filter panel + quick search)
+  const filteredStaff = useMemo(() => {
+    return staffList.filter((s) => {
+      if (roleFilter === 'PENDING') {
+        if (s.status !== 'PENDING_ADMIN_APPROVAL') return false;
+      } else if (roleFilter === 'TERMINATED_ALERT') {
+        if (!s.needsAccessRevocation) return false;
+      } else if (roleFilter !== 'ALL' && s.role !== roleFilter) {
+        return false;
+      }
+
+      if (afRole !== 'ALL' && s.role !== afRole) return false;
+
+      const deptVal = (s.staffProfile?.department || s.department || '').trim();
+      if (afDepartment !== 'ALL' && deptVal !== afDepartment) return false;
+
+      if (afAccessStatus !== 'ALL' && s.status !== afAccessStatus) return false;
+
+      if (afEmploymentStatus !== 'ALL') {
+        const emp = s.employmentStatus || 'ACTIVE';
+        if (afEmploymentStatus === 'PENDING_APPROVAL') {
+          if (s.status !== 'PENDING_ADMIN_APPROVAL' && emp !== 'PENDING_APPROVAL') return false;
+        } else if (emp !== afEmploymentStatus) {
+          return false;
+        }
+      }
+
+      const pages: string[] = Array.isArray(s.allowedPages) ? s.allowedPages : [];
+      if (afPageAccess !== 'ALL') {
+        if (afPageAccess === 'HAS_ANY' && pages.length === 0) return false;
+        if (afPageAccess === 'NONE' && pages.length > 0) return false;
+        if (afPageAccess === 'NEEDS_REVOCATION' && !s.needsAccessRevocation) return false;
+        if (afPageAccess === 'TEMP_PASSWORD' && !s.mustChangePassword) return false;
+        if (afPageAccess.startsWith('PAGE:')) {
+          const targetPath = afPageAccess.slice(5);
+          if (!pages.includes(targetPath)) return false;
+        }
+      }
+
+      const fullNameVal = (s.fullName || s.staffProfile?.fullName || '').toLowerCase();
+      if (afFullName.trim() && !fullNameVal.includes(afFullName.trim().toLowerCase())) {
+        return false;
+      }
+
+      const pinVal = (s.personalId || '').toLowerCase();
+      if (afPersonalId.trim() && !pinVal.includes(afPersonalId.trim().toLowerCase())) {
+        return false;
+      }
+
+      const emailVal = (s.email || '').toLowerCase();
+      if (afEmail.trim() && !emailVal.includes(afEmail.trim().toLowerCase())) {
+        return false;
+      }
+
+      const phoneVal = (s.phone || '').toLowerCase();
+      if (afPhone.trim() && !phoneVal.includes(afPhone.trim().toLowerCase())) {
+        return false;
+      }
+
+      if (afJoinedFrom || afJoinedTo) {
+        const rawDate = s.joinedDate || s.staffProfile?.joinedDate || s.createdAt;
+        if (!rawDate) return false;
+        const d = new Date(rawDate);
+        if (Number.isNaN(d.getTime())) return false;
+        if (afJoinedFrom && d < new Date(`${afJoinedFrom}T00:00:00`)) return false;
+        if (afJoinedTo && d > new Date(`${afJoinedTo}T23:59:59`)) return false;
+      }
+
+      const q = searchQuery.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        fullNameVal.includes(q) ||
+        emailVal.includes(q) ||
+        pinVal.includes(q) ||
+        phoneVal.includes(q) ||
+        deptVal.toLowerCase().includes(q)
+      );
+    });
+  }, [
+    staffList,
+    roleFilter,
+    searchQuery,
+    afFullName,
+    afPersonalId,
+    afEmail,
+    afPhone,
+    afRole,
+    afDepartment,
+    afAccessStatus,
+    afEmploymentStatus,
+    afPageAccess,
+    afJoinedFrom,
+    afJoinedTo,
+  ]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    roleFilter,
+    searchQuery,
+    afFullName,
+    afPersonalId,
+    afEmail,
+    afPhone,
+    afRole,
+    afDepartment,
+    afAccessStatus,
+    afEmploymentStatus,
+    afPageAccess,
+    afJoinedFrom,
+    afJoinedTo,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / pageSize));
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const paginatedStaff = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredStaff.slice(start, start + pageSize);
+  }, [filteredStaff, currentPage, pageSize]);
+
+  const selectedList = useMemo(() => {
+    if (selectedIds.length === 0) return [];
+    const set = new Set(selectedIds);
+    return filteredStaff.filter((s) => set.has(s.id));
+  }, [filteredStaff, selectedIds]);
+
+  const allFilteredSelected =
+    filteredStaff.length > 0 && filteredStaff.every((s) => selectedIds.includes(s.id));
+
+  const toggleSelectAllFiltered = () => {
+    const ids = filteredStaff.map((s) => s.id);
+    setSelectedIds((prev) => {
+      const allIn = ids.length > 0 && ids.every((id) => prev.includes(id));
+      if (allIn) {
+        const drop = new Set(ids);
+        return prev.filter((id) => !drop.has(id));
+      }
+      return Array.from(new Set([...prev, ...ids]));
+    });
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const clearSelection = () => setSelectedIds([]);
+
+  const exportAdminToExcel = (targetList: any[], customFileName?: string) => {
+    exportStaffToExcel(targetList, {
+      mode: 'admin',
+      customFileName,
+    });
+  };
 
   const staffCounts = {
     total: staffList.length,
@@ -970,28 +1209,18 @@ export default function OpsPage() {
               >
                 <span className="material-symbols-outlined text-[20px]">mail</span>
               </button>
+
               <div className="w-8 h-px bg-border-subtle my-1" />
-              <Link href="/hr" title="კადრების დოსიე (HR)" className="w-10 h-10 rounded-xl flex items-center justify-center text-indigo-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">folder_shared</span>
-              </Link>
-              <Link href="/accountant" title="ბუღალტერია" className="w-10 h-10 rounded-xl flex items-center justify-center text-emerald-700 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
-              </Link>
-              <Link href="/analyst" title="ანალიტიკა & Excel" className="w-10 h-10 rounded-xl flex items-center justify-center text-sky-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">query_stats</span>
-              </Link>
-              <Link href="/crm" title="ქოლ-ცენტრი & CRM" className="w-10 h-10 rounded-xl flex items-center justify-center text-purple-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">headset_mic</span>
-              </Link>
-              <Link href="/field-officer" title="საველე ვიზიტები" className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">pin_drop</span>
-              </Link>
-              <Link href="/legal" title="იურიდიული საქმეები" className="w-10 h-10 rounded-xl flex items-center justify-center text-rose-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">gavel</span>
-              </Link>
-              <Link href="/content-manager" title="კონტენტ მენეჯერი (CMS)" className="w-10 h-10 rounded-xl flex items-center justify-center text-violet-600 hover:bg-slate-100">
-                <span className="material-symbols-outlined text-[20px]">edit_document</span>
-              </Link>
+
+              {/* + HR Manager Registration CTA */}
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(true)}
+                title="+ HR მენეჯერის რეგისტრაცია"
+                className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
+              >
+                <span className="material-symbols-outlined text-[20px]">person_add</span>
+              </button>
             </div>
           ) : (
             <>
@@ -1047,86 +1276,17 @@ export default function OpsPage() {
                       </span>
                     </button>
 
-                    <div className="pt-3 pb-1 px-3 text-[10px] font-semibold text-text-muted uppercase tracking-wider">
-                      პორტალები
+                    {/* Primary CTA moved from top-right header into left Operational Modules list */}
+                    <div className="pt-2.5 pb-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsAddModalOpen(true)}
+                        className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm shadow-emerald-600/20 transition-all cursor-pointer active:scale-95"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">person_add</span>
+                        <span>+ HR მენეჯერის რეგისტრაცია</span>
+                      </button>
                     </div>
-
-                    <Link
-                      href="/hr"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-indigo-600">folder_shared</span>
-                        <span>კადრების დოსიე (HR)</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/accountant"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-emerald-700">account_balance_wallet</span>
-                        <span>ბუღალტერია</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/analyst"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-sky-600">query_stats</span>
-                        <span>ანალიტიკა &amp; Excel</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/crm"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-purple-600">headset_mic</span>
-                        <span>ქოლ-ცენტრი &amp; CRM</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/field-officer"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-amber-600">pin_drop</span>
-                        <span>საველე ვიზიტები</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/legal"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-rose-600">gavel</span>
-                        <span>იურიდიული საქმეები</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
-
-                    <Link
-                      href="/content-manager"
-                      className="flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:text-primary hover:bg-slate-50 transition text-sm font-medium"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[19px] text-violet-600">edit_document</span>
-                        <span>კონტენტ მენეჯერი (CMS)</span>
-                      </div>
-                      <span className="material-symbols-outlined text-text-muted text-[16px]">open_in_new</span>
-                    </Link>
                   </nav>
                 </div>
               </div>
@@ -1166,27 +1326,252 @@ export default function OpsPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center flex-wrap gap-2">
+              {opsTab === 'staff' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shadow-2xs ${
+                      isFilterPanelOpen || activeOpsFiltersCount > 0
+                        ? 'bg-blue-50 border-primary text-primary'
+                        : 'bg-surface-card border-border-subtle text-text-primary hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">tune</span>
+                    <span>ფილტრები</span>
+                    {activeOpsFiltersCount > 0 && (
+                      <span className="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                        {activeOpsFiltersCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {activeOpsFiltersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetOpsFilters}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold transition cursor-pointer"
+                      title="ყველა ფილტრის გასუფთავება"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">filter_alt_off</span>
+                      <span>გასუფთავება</span>
+                    </button>
+                  )}
+                </>
+              )}
+
               <button
+                type="button"
                 onClick={loadStaffData}
                 disabled={loadingStaff}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-surface-card border border-border-subtle text-text-primary hover:bg-slate-50 transition text-body-sm font-medium shadow-sm cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-card border border-border-subtle text-text-primary hover:bg-slate-50 transition text-xs font-semibold shadow-2xs cursor-pointer disabled:opacity-50"
               >
-                <span className={`material-symbols-outlined text-[18px] ${loadingStaff ? 'animate-spin' : ''}`}>
+                <span className={`material-symbols-outlined text-[16px] ${loadingStaff ? 'animate-spin' : ''}`}>
                   autorenew
                 </span>
                 <span>განახლება</span>
               </button>
 
-              <button
-                onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-md shadow-indigo-500/20 active:scale-95 text-body-sm font-semibold cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[19px]">person_add</span>
-                <span>+ HR მენეჯერის რეგისტრაცია</span>
-              </button>
+              {opsTab === 'staff' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportAdminToExcel(selectedList.length > 0 ? selectedList : filteredStaff)
+                  }
+                  disabled={filteredStaff.length === 0}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95 disabled:opacity-50"
+                  title={
+                    selectedList.length > 0
+                      ? `მონიშნული ${selectedList.length} ანგარიშის ექსპორტი Excel (.xlsx) ფორმატში`
+                      : 'გაფილტრული რეესტრის ექსპორტი Excel (.xlsx) ფორმატში'
+                  }
+                >
+                  <span className="material-symbols-outlined text-[16px]">file_download</span>
+                  <span>
+                    {selectedList.length > 0
+                      ? `Excel ექსპორტი (მონიშნული: ${selectedList.length})`
+                      : 'Excel ექსპორტი (.xlsx)'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
+
+          {/* EXPANDABLE DETAILED ADMIN FILTER PANEL */}
+          {opsTab === 'staff' && isFilterPanelOpen && (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4 animate-fadeIn">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary text-[18px]">filter_list</span>
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    დეტალური ფილტრაცია (ადმინისტრატორის კონსოლის ველები)
+                  </span>
+                </div>
+                {(activeOpsFiltersCount > 0 || roleFilter !== 'ALL' || searchQuery.trim()) && (
+                  <button
+                    type="button"
+                    onClick={resetOpsFilters}
+                    className="text-xs text-rose-600 hover:text-rose-800 font-semibold cursor-pointer flex items-center gap-1"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">refresh</span>
+                    ყველას გასუფთავება
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">თანამშრომლის სახელი / გვარი:</label>
+                  <input
+                    type="text"
+                    value={afFullName}
+                    onChange={(e) => setAfFullName(e.target.value)}
+                    placeholder="მაგ: ნინო კალანდაძე"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">პირადი ნომერი (11-ნიშნა):</label>
+                  <input
+                    type="text"
+                    value={afPersonalId}
+                    onChange={(e) => setAfPersonalId(e.target.value)}
+                    placeholder="მაგ: 01016055443"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">ტელეფონის ნომერი:</label>
+                  <input
+                    type="text"
+                    value={afPhone}
+                    onChange={(e) => setAfPhone(e.target.value)}
+                    placeholder="მაგ: +995 599..."
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">სამსახურებრივი ელ-ფოსტა:</label>
+                  <input
+                    type="text"
+                    value={afEmail}
+                    onChange={(e) => setAfEmail(e.target.value)}
+                    placeholder="მაგ: name@debitinfo.ge"
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">როლი / პოზიცია:</label>
+                  <select
+                    value={afRole}
+                    onChange={(e) => setAfRole(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">ყველა როლი</option>
+                    <option value="ADMIN">სისტემური ადმინისტრატორი</option>
+                    <option value="HR">HR მენეჯერი</option>
+                    <option value="ANALYST">ანალიტიკოსი</option>
+                    <option value="LEGAL">იურისტი</option>
+                    <option value="OPERATOR">კრედიტ მენეჯერი</option>
+                    <option value="FIELD_OFFICER">ვიზიტორი</option>
+                    <option value="ACCOUNTANT">მთავარი ბუღალტერი</option>
+                    <option value="CONTENT_MANAGER">კონტენტ მენეჯერი</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">დეპარტამენტი:</label>
+                  <select
+                    value={afDepartment}
+                    onChange={(e) => setAfDepartment(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">ყველა დეპარტამენტი</option>
+                    {availableDepartments.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">სისტემური წვდომის სტატუსი:</label>
+                  <select
+                    value={afAccessStatus}
+                    onChange={(e) => setAfAccessStatus(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">ყველა სტატუსი</option>
+                    <option value="ACTIVE">წვდომა აქტიურია (ACTIVE)</option>
+                    <option value="PENDING_ADMIN_APPROVAL">წვდომის მოლოდინში</option>
+                    <option value="SUSPENDED">წვდომა შეჩერებულია (SUSPENDED)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">HR დასაქმების სტატუსი:</label>
+                  <select
+                    value={afEmploymentStatus}
+                    onChange={(e) => setAfEmploymentStatus(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">ყველა სტატუსი</option>
+                    <option value="ACTIVE">მომუშავე (ACTIVE)</option>
+                    <option value="PENDING_APPROVAL">დადასტურების მოლოდინში</option>
+                    <option value="ON_LEAVE">შვებულებაში</option>
+                    <option value="MATERNITY_LEAVE">დეკრეტი</option>
+                    <option value="SICK_LEAVE">ბიულეტინი</option>
+                    <option value="TERMINATED">გაშვებული (TERMINATED)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">მინიჭებული გვერდები &amp; პაროლი:</label>
+                  <select
+                    value={afPageAccess}
+                    onChange={(e) => setAfPageAccess(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                  >
+                    <option value="ALL">ყველა</option>
+                    <option value="HAS_ANY">აქვს მინიჭებული გვერდები</option>
+                    <option value="NONE">გვერდები მინიჭებული არაა</option>
+                    <option value="NEEDS_REVOCATION">გაშვებულია — გასაუქმებელი წვდომა</option>
+                    <option value="TEMP_PASSWORD">აქტიური 1-ჯერადი პაროლი</option>
+                    {systemPages.map((pg) => (
+                      <option key={pg.path} value={`PAGE:${pg.path}`}>
+                        გვერდი: {pg.path} ({pg.label})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">დამატების თარიღი (დან - მდე):</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={afJoinedFrom}
+                      onChange={(e) => setAfJoinedFrom(e.target.value)}
+                      className="w-1/2 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                    />
+                    <span className="text-slate-400">-</span>
+                    <input
+                      type="date"
+                      value={afJoinedTo}
+                      onChange={(e) => setAfJoinedTo(e.target.value)}
+                      className="w-1/2 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Success Notification Alert */}
           {actionSuccessMessage && (
@@ -1330,356 +1715,504 @@ export default function OpsPage() {
           </div>
 
           {opsTab === 'staff' ? (
-            <div className="bg-surface-card rounded-xl border border-border-subtle p-5 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+            <section className="bg-surface-card rounded-2xl border border-border-subtle p-4 sm:p-5 shadow-sm space-y-4">
+              {/* Role & Status Tabs */}
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-border-subtle">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {[
                     { key: 'ALL', label: `ყველა (${staffCounts.total})` },
-                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffCounts.pending})` },
-                    { key: 'TERMINATED_ALERT', label: `🚫 გასაუქმებელი (${staffCounts.terminatedAlert})` },
                     { key: 'HR', label: `HR მენეჯერები (${staffCounts.hr})` },
                     { key: 'ANALYST', label: `ანალიტიკოსები (${staffCounts.analysts})` },
+                    { key: 'LEGAL', label: `იურისტები (${staffCounts.legals})` },
                     { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffCounts.operators})` },
                     { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffCounts.fieldOfficers})` },
-                    { key: 'LEGAL', label: `იურისტები (${staffCounts.legals})` },
                     { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffCounts.accountants})` },
-                    { key: 'CONTENT_MANAGER', label: `CMS (${staffCounts.contentManagers})` },
+                    { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffCounts.contentManagers})` },
                     { key: 'ADMIN', label: `ადმინები (${staffCounts.admins})` },
+                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffCounts.pending})` },
+                    { key: 'TERMINATED_ALERT', label: `🚫 გასაუქმებელი (${staffCounts.terminatedAlert})` },
                   ].map((tab) => (
                     <button
                       key={tab.key}
+                      type="button"
                       onClick={() => setRoleFilter(tab.key)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                         roleFilter === tab.key
-                          ? 'bg-primary text-white shadow-xs'
-                          : 'bg-slate-100 text-text-muted hover:text-text-primary'
+                          ? 'bg-primary text-on-primary shadow-2xs'
+                          : 'text-text-muted hover:bg-slate-100 hover:text-text-primary'
                       }`}
                     >
                       {tab.label}
                     </button>
                   ))}
                 </div>
+              </div>
 
-                <span className="text-xs text-text-muted font-mono shrink-0">
-                  ნაჩვენებია: {filteredStaff.length} ანგარიში
+              {/* Active Selection Action Banner (HR/CRM Standardized Format) */}
+              {selectedIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-medium animate-fadeIn">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="material-symbols-outlined text-[18px] text-primary">check_circle</span>
+                    <span>
+                      მონიშნულია <strong className="font-mono">{selectedList.length}</strong> ჩანაწერი — სულ {filteredStaff.length}-დან
+                    </span>
+
+                    {selectedIds.length === 1 && selectedList.length === 1 && (() => {
+                      const sel = selectedList[0];
+                      const selEmpMeta = EMPLOYMENT_STATUS_LABELS[sel.employmentStatus] || {
+                        label: sel.employmentStatus || 'ACTIVE',
+                        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+                      };
+                      const selAccessClass =
+                        sel.status === 'PENDING_ADMIN_APPROVAL'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : sel.status === 'ACTIVE'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-red-50 text-red-800 border-red-200';
+                      const selAccessLabel =
+                        sel.status === 'PENDING_ADMIN_APPROVAL'
+                          ? 'წვდომის მოლოდინში'
+                          : sel.status === 'ACTIVE'
+                          ? 'წვდომა აქტიურია'
+                          : 'წვდომა შეჩერებულია';
+
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-2.5 border-l border-blue-200/90">
+                          <span
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white border border-blue-200 font-mono font-bold text-primary text-[11px]"
+                            title="პირადი ნომერი"
+                          >
+                            {sel.personalId}
+                          </span>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selAccessClass}`}>
+                            {selAccessLabel}
+                          </span>
+                          {sel.role !== 'ADMIN' && (
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selEmpMeta.badgeClass}`}>
+                              {selEmpMeta.label}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedIds.length === 1 && selectedList.length === 1 && (() => {
+                      const sel = selectedList[0];
+                      const isSuperadminAdmin = sel.role === 'ADMIN';
+                      const selPages: string[] = Array.isArray(sel.allowedPages) ? sel.allowedPages : [];
+                      if (isSuperadminAdmin) {
+                        return (
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold"
+                            title="ადმინების შექმნა, განახლება და წაშლა ხდება მხოლოდ სუპერადმინის მიერ კოდის/CLI დონეზე"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">lock</span>
+                            <span>სუპერადმინის კოდის დონე</span>
+                          </span>
+                        );
+                      }
+
+                      return (
+                        <>
+                          {sel.status === 'PENDING_ADMIN_APPROVAL' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAccessModal(sel, 'approve')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">key</span>
+                              <span>დადასტურება &amp; პაროლი</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenAccessModal(sel, 'edit')}
+                              className="px-3 py-1.5 rounded-lg bg-primary hover:bg-[#0A37CA] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">tune</span>
+                              <span>გვერდებზე წვდომა ({selPages.length})</span>
+                            </button>
+                          )}
+
+                          {sel.needsAccessRevocation && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickRevokeTerminated(sel)}
+                              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">gpp_bad</span>
+                              <span>წვდომის შეწყვეტა</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => openEditStaffModal(sel)}
+                            className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-blue-200 text-primary font-bold text-[11px] flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">edit</span>
+                            <span>რედაქტირება</span>
+                          </button>
+
+                          {sel.status !== 'PENDING_ADMIN_APPROVAL' && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(sel)}
+                              className={`px-3 py-1.5 rounded-lg border font-bold text-[11px] flex items-center gap-1.5 shadow-2xs transition cursor-pointer ${
+                                sel.status === 'ACTIVE'
+                                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
+                                  : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[15px]">
+                                {sel.status === 'ACTIVE' ? 'block' : 'check_circle'}
+                              </span>
+                              <span>{sel.status === 'ACTIVE' ? 'შეჩერება' : 'გააქტიურება'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStaff(sel)}
+                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-[11px] flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">delete</span>
+                            <span>წაშლა</span>
+                          </button>
+                        </>
+                      );
+                    })()}
+
+                    <button
+                      type="button"
+                      onClick={() => exportAdminToExcel(selectedList)}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">download</span>
+                      <span>მონიშნულის ექსპორტი ({selectedList.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={clearSelection}
+                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold text-[11px] flex items-center gap-1 transition cursor-pointer"
+                      title="მონიშვნის გაუქმება"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">close</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Summary Row (Matching HR & CRM Registry) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted px-1">
+                <div className="flex items-center gap-2">
+                  <span>
+                    ნაჩვენებია <strong className="text-text-primary">{paginatedStaff.length}</strong> ჩანაწერი {filteredStaff.length}-დან
+                  </span>
+                  {activeOpsFiltersCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-primary text-[11px] font-semibold">
+                      ფილტრი აქტიურია ({activeOpsFiltersCount})
+                    </span>
+                  )}
+                  <span className="hidden md:inline text-[11px] text-text-muted/80">
+                    • ჩანაწერის მონიშვნისას გამოჩნდება ადმინის მოქმედებები • ორმაგი კლიკით იხსნება წვდომების კონტროლი
+                  </span>
+                </div>
+                <span className="font-mono text-[11px]">
+                  სულ ანგარიში: <strong className="text-text-primary">{staffList.length}</strong>
                 </span>
               </div>
 
-              {/* Staff Data Table */}
-              <div className="overflow-x-auto rounded-lg border border-border-subtle shadow-2xs">
-                <table className="w-full text-left border-collapse">
+              {/* Standardized Staff Data Table with Left Checkboxes */}
+              <div className="overflow-x-auto rounded-xl border border-border-subtle shadow-2xs">
+                <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider">
-                      <th className="py-3 px-4">თანამშრომელი &amp; ელფოსტა</th>
-                      <th className="py-3 px-4">პირადი №</th>
-                      <th className="py-3 px-4">როლი &amp; დეპარტამენტი</th>
-                      <th className="py-3 px-4">დასაქმება (HR) &amp; გვერდები</th>
-                      <th className="py-3 px-4 text-right">ადმინისტრატორის მოქმედება</th>
+                    <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
+                      <th className="py-3 px-3 text-center w-10">
+                        <input
+                          type="checkbox"
+                          checked={allFilteredSelected}
+                          onChange={toggleSelectAllFiltered}
+                          title="ყველას მონიშვნა"
+                          className="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                      </th>
+                      <th className="py-3 px-4">პირადი ნომერი (პ/ნ)</th>
+                      <th className="py-3 px-4">თანამშრომელი</th>
+                      <th className="py-3 px-4">პოზიცია &amp; დეპარტამენტი</th>
+                      <th className="py-3 px-4">ტელეფონი</th>
+                      <th className="py-3 px-4">ელ-ფოსტა</th>
+                      <th className="py-3 px-4">სისტემური წვდომა &amp; HR სტატუსი</th>
+                      <th className="py-3 px-4">დამატების თარიღი</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-subtle text-body-md font-body-md bg-white">
-                    {filteredStaff.length === 0 ? (
+                  <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
+                    {loadingStaff && (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-text-muted text-body-sm">
+                        <td colSpan={8} className="py-12 text-center text-text-muted">
+                          <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
+                            sync
+                          </span>
+                          ანგარიშების რეესტრი იტვირთება...
+                        </td>
+                      </tr>
+                    )}
+
+                    {!loadingStaff && paginatedStaff.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-text-muted">
+                          <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
+                            person_off
+                          </span>
                           თანამშრომელი ვერ მოიძებნა მითითებული ფილტრით
                         </td>
                       </tr>
-                    ) : (
-                      filteredStaff.map((staff) => {
+                    )}
+
+                    {!loadingStaff &&
+                      paginatedStaff.map((staff) => {
+                        const isSelected = selectedIds.includes(staff.id);
                         const isSuperadminManagedAdmin = staff.role === 'ADMIN';
                         const empStatusMeta = EMPLOYMENT_STATUS_LABELS[staff.employmentStatus] || {
                           label: staff.employmentStatus || 'ACTIVE',
                           badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
                         };
                         const allowedPagesList: string[] = Array.isArray(staff.allowedPages) ? staff.allowedPages : [];
-
-                        let roleBadge = (
-                          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold">
-                            {ROLE_LABELS_KA[staff.role] || staff.role}
-                          </span>
-                        );
-
-                        if (staff.role === 'ADMIN') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">admin_panel_settings</span>
-                              ადმინისტრატორი
-                            </span>
-                          );
-                        } else if (staff.role === 'HR') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">diversity_3</span>
-                              HR მენეჯერი
-                            </span>
-                          );
-                        } else if (staff.role === 'ANALYST') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-primary border border-blue-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">query_stats</span>
-                              ანალიტიკოსი
-                            </span>
-                          );
-                        } else if (staff.role === 'OPERATOR') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">headset_mic</span>
-                              კრედიტ მენეჯერი
-                            </span>
-                          );
-                        } else if (staff.role === 'FIELD_OFFICER') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">pin_drop</span>
-                              ვიზიტორი
-                            </span>
-                          );
-                        } else if (staff.role === 'LEGAL') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">gavel</span>
-                              იურისტი
-                            </span>
-                          );
-                        } else if (staff.role === 'ACCOUNTANT') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">account_balance_wallet</span>
-                              ბუღალტერი
-                            </span>
-                          );
-                        } else if (staff.role === 'CONTENT_MANAGER') {
-                          roleBadge = (
-                            <span className="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-800 border border-violet-200 text-xs font-semibold inline-flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[13px]">edit_document</span>
-                              კონტენტ მენეჯერი
-                            </span>
-                          );
-                        }
+                        const roleBadgeStyle: Record<string, { cls: string; icon: string }> = {
+                          ADMIN: { cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', icon: 'admin_panel_settings' },
+                          HR: { cls: 'bg-indigo-50 text-indigo-800 border-indigo-200', icon: 'diversity_3' },
+                          ANALYST: { cls: 'bg-blue-50 text-primary border-blue-200', icon: 'query_stats' },
+                          OPERATOR: { cls: 'bg-purple-50 text-purple-800 border-purple-200', icon: 'headset_mic' },
+                          FIELD_OFFICER: { cls: 'bg-amber-50 text-amber-800 border-amber-200', icon: 'pin_drop' },
+                          LEGAL: { cls: 'bg-rose-50 text-rose-800 border-rose-200', icon: 'gavel' },
+                          ACCOUNTANT: { cls: 'bg-teal-50 text-teal-800 border-teal-200', icon: 'account_balance_wallet' },
+                          CONTENT_MANAGER: { cls: 'bg-violet-50 text-violet-800 border-violet-200', icon: 'edit_document' },
+                        };
+                        const rb = roleBadgeStyle[staff.role];
 
                         return (
                           <tr
                             key={staff.id}
-                            className={`transition-colors ${
-                              staff.needsAccessRevocation
+                            onClick={() => toggleSelect(staff.id)}
+                            onDoubleClick={() => {
+                              if (!isSuperadminManagedAdmin) {
+                                handleOpenAccessModal(
+                                  staff,
+                                  staff.status === 'PENDING_ADMIN_APPROVAL' ? 'approve' : 'edit',
+                                );
+                              }
+                            }}
+                            className={`cursor-pointer transition-colors whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
+                                : staff.needsAccessRevocation
                                 ? 'bg-rose-50/40 hover:bg-rose-50/70'
                                 : staff.status === 'PENDING_ADMIN_APPROVAL'
                                 ? 'bg-amber-50/35 hover:bg-amber-50/70'
                                 : 'hover:bg-slate-50/70'
                             }`}
                           >
-                            <td className="py-3.5 px-4">
-                              <div className="flex items-center gap-3">
+                            <td
+                              className="py-3 px-3 text-center"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelect(staff.id)}
+                                className="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                              />
+                            </td>
+
+                            <td className="py-3 px-4 font-mono font-bold text-text-primary text-[13px]">
+                              {staff.personalId}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2.5">
                                 <HrStaffAvatar
                                   photoUrl={staff.photoUrl || staff.staffProfile?.photoUrl}
                                   name={staff.fullName || staff.email}
                                   size="sm"
                                   rounded="full"
                                 />
-                                <div>
-                                  <div className="font-semibold text-text-primary text-body-sm flex items-center gap-1.5 flex-wrap">
-                                    <span>{staff.fullName}</span>
+                                <div className="flex flex-col">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-text-primary">{staff.fullName}</span>
                                     {staff.mustChangePassword && (
                                       <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold">
                                         1-ჯერადი პაროლი
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[12px] text-text-muted font-mono">{staff.email}</div>
                                   {staff.registeredByHrName && (
-                                    <div className="text-[11px] text-indigo-700 mt-0.5">
-                                      დაარეგისტრირა HR-მა: {staff.registeredByHrName}
-                                    </div>
+                                    <span className="text-[10px] text-indigo-700">
+                                      HR: {staff.registeredByHrName}
+                                    </span>
                                   )}
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 font-mono text-[13px] font-bold text-text-primary">
-                              {staff.personalId}
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <div className="space-y-1">
-                                {roleBadge}
-                                <div className="text-xs text-text-primary font-medium">{staff.department}</div>
-                                <div className="text-[11px] text-text-muted font-mono">Ext: #{staff.internalExt}</div>
-                              </div>
-                            </td>
-                            <td className="py-3.5 px-4 space-y-1.5">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {staff.status === 'PENDING_ADMIN_APPROVAL' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                    წვდომის მოლოდინში
-                                  </span>
-                                ) : staff.status === 'ACTIVE' ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                    წვდომა აქტიურია
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-800 border border-red-200 text-[11px] font-semibold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                                    წვდომა შეჩერებულია
-                                  </span>
-                                )}
 
-                                {!isSuperadminManagedAdmin && (
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${empStatusMeta.badgeClass}`}
-                                    title={staff.terminationReason || undefined}
-                                  >
-                                    {empStatusMeta.label}
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Allowed pages chips */}
-                              <div className="flex items-center gap-1 flex-wrap">
-                                {allowedPagesList.length === 0 ? (
-                                  <span className="text-[11px] text-text-muted italic">გვერდები მინიჭებული არაა</span>
-                                ) : (
-                                  <>
-                                    {allowedPagesList.slice(0, 3).map((pg) => (
-                                      <span
-                                        key={pg}
-                                        className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-mono"
-                                      >
-                                        {pg}
-                                      </span>
-                                    ))}
-                                    {allowedPagesList.length > 3 && (
-                                      <span className="text-[10px] text-primary font-semibold">
-                                        +{allowedPagesList.length - 3}
-                                      </span>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-
-                              {staff.needsAccessRevocation && (
-                                <div className="text-[11px] font-bold text-rose-700 flex items-center gap-1">
-                                  <span className="material-symbols-outlined text-[13px]">warning</span>
-                                  გაშვებულია HR-ის მიერ — შეწყვიტეთ გვერდებზე წვდომა
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3.5 px-4 text-right">
-                              {isSuperadminManagedAdmin ? (
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col gap-0.5 items-start">
                                 <span
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold"
-                                  title="ადმინების შექმნა, განახლება და წაშლა ხდება მხოლოდ სუპერადმინის მიერ კოდის/CLI დონეზე (npm run admin:*)"
+                                  className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                                    rb?.cls || 'bg-slate-100 text-slate-800 border-slate-200'
+                                  }`}
                                 >
-                                  <span className="material-symbols-outlined text-[15px]">lock</span>
-                                  <span>სუპერადმინის კოდის დონე</span>
+                                  {rb && (
+                                    <span className="material-symbols-outlined text-[13px]">{rb.icon}</span>
+                                  )}
+                                  {ROLE_LABELS_KA[staff.role] || staff.role}
                                 </span>
-                              ) : (
-                                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                <span className="text-text-muted text-[11px]">
+                                  {staff.department} • Ext: #{staff.internalExt}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4 font-mono text-slate-700">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[14px] text-slate-400">
+                                  call
+                                </span>
+                                {staff.phone || '—'}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-slate-600 font-mono">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[14px] text-slate-400">
+                                  mail
+                                </span>
+                                {staff.email}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col gap-1 items-start">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   {staff.status === 'PENDING_ADMIN_APPROVAL' ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenAccessModal(staff, 'approve')}
-                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
-                                    >
-                                      <span className="material-symbols-outlined text-[15px]">key</span>
-                                      <span>დადასტურება &amp; პაროლი</span>
-                                    </button>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                      წვდომის მოლოდინში
+                                    </span>
+                                  ) : staff.status === 'ACTIVE' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                      წვდომა აქტიურია
+                                    </span>
                                   ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenAccessModal(staff, 'edit')}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-                                        staff.needsAccessRevocation
-                                          ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700'
-                                          : 'bg-white hover:bg-slate-50 text-primary border-blue-200'
-                                      }`}
-                                      title="გვერდებზე წვდომის მინიჭება / გაუქმება"
-                                    >
-                                      <span className="material-symbols-outlined text-[15px]">tune</span>
-                                      <span>გვერდები ({allowedPagesList.length})</span>
-                                    </button>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-800 border border-red-200 text-[11px] font-semibold">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                      წვდომა შეჩერებულია
+                                    </span>
                                   )}
 
-                                  {staff.needsAccessRevocation && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleQuickRevokeTerminated(staff)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold transition cursor-pointer"
-                                      title="ყველა გვერდზე წვდომის მყისიერი შეწყვეტა"
+                                  {!isSuperadminManagedAdmin && (
+                                    <span
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-semibold ${empStatusMeta.badgeClass}`}
+                                      title={staff.terminationReason || undefined}
                                     >
-                                      <span className="material-symbols-outlined text-[15px]">gpp_bad</span>
-                                      <span>წვდომის შეწყვეტა</span>
-                                    </button>
+                                      {empStatusMeta.label}
+                                    </span>
                                   )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingStaff(staff);
-                                      setEditRole(staff.role);
-                                      setEditDepartment(staff.department);
-                                      setEditLegalAddress(staff.legalAddress || '');
-                                      setEditActualAddress(staff.actualAddress || '');
-                                      setEditStatus(staff.status);
-                                      if (staff.contactPerson) {
-                                        setEditContactFirstName(staff.contactPerson.firstName || '');
-                                        setEditContactLastName(staff.contactPerson.lastName || '');
-                                        setEditContactPhone(staff.contactPerson.phone || '+995 ');
-                                        setEditContactEmail(staff.contactPerson.email || '');
-                                        setEditContactAddress(staff.contactPerson.address || '');
-                                        setEditContactRelationType(staff.contactPerson.relationType || 'EMERGENCY');
-                                        setIsEditContactSectionOpen(true);
-                                      } else {
-                                        setEditContactFirstName('');
-                                        setEditContactLastName('');
-                                        setEditContactPhone('+995 ');
-                                        setEditContactEmail('');
-                                        setEditContactAddress('');
-                                        setEditContactRelationType('EMERGENCY');
-                                        setIsEditContactSectionOpen(false);
-                                      }
-                                    }}
-                                    className="p-1.5 rounded-lg border border-border-subtle hover:bg-slate-100 text-text-muted hover:text-primary transition cursor-pointer"
-                                    title="როლისა და დოსიეს რედაქტირება"
-                                  >
-                                    <span className="material-symbols-outlined text-[17px]">edit</span>
-                                  </button>
-
-                                  {staff.status !== 'PENDING_ADMIN_APPROVAL' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleStatus(staff)}
-                                      className={`p-1.5 rounded-lg border border-border-subtle transition cursor-pointer ${
-                                        staff.status === 'ACTIVE'
-                                          ? 'text-amber-700 hover:bg-amber-50'
-                                          : 'text-emerald-700 hover:bg-emerald-50'
-                                      }`}
-                                      title={staff.status === 'ACTIVE' ? 'ანგარიშის შეჩერება' : 'ანგარიშის გააქტიურება'}
-                                    >
-                                      <span className="material-symbols-outlined text-[17px]">
-                                        {staff.status === 'ACTIVE' ? 'block' : 'check_circle'}
-                                      </span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStaff(staff)}
-                                    className="p-1.5 rounded-lg border border-border-subtle hover:bg-red-50 text-text-muted hover:text-red-600 transition cursor-pointer"
-                                    title="ანგარიშის წაშლა"
-                                  >
-                                    <span className="material-symbols-outlined text-[17px]">delete</span>
-                                  </button>
                                 </div>
-                              )}
+
+                                <div className="flex items-center gap-1 flex-wrap">
+                                  {allowedPagesList.length === 0 ? (
+                                    <span className="text-[10px] text-text-muted italic">გვერდები მინიჭებული არაა</span>
+                                  ) : (
+                                    <>
+                                      {allowedPagesList.slice(0, 3).map((pg) => (
+                                        <span
+                                          key={pg}
+                                          className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-mono"
+                                        >
+                                          {pg}
+                                        </span>
+                                      ))}
+                                      {allowedPagesList.length > 3 && (
+                                        <span className="text-[10px] text-primary font-semibold">
+                                          +{allowedPagesList.length - 3}
+                                        </span>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+
+                                {staff.needsAccessRevocation && (
+                                  <div className="text-[10px] font-bold text-rose-700 flex items-center gap-1">
+                                    <span className="material-symbols-outlined text-[13px]">warning</span>
+                                    გაშვებულია HR-ის მიერ — შეწყვიტეთ წვდომა
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono text-[11px] font-semibold">
+                                <span className="material-symbols-outlined text-[13px] text-primary">
+                                  calendar_today
+                                </span>
+                                {formatHrDate(staff.joinedDate || staff.staffProfile?.joinedDate || staff.createdAt)}
+                              </span>
                             </td>
                           </tr>
                         );
-                      })
-                    )}
+                      })}
                   </tbody>
                 </table>
               </div>
-            </div>
+
+              {/* Pagination Footer (HR & CRM Standardized) */}
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-muted">
+                <div className="flex items-center gap-3">
+                  <span>
+                    გვერდი <strong className="text-text-primary font-mono">{currentPage}</strong> / {totalPages}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span>ჩანაწერი გვერდზე:</span>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      className="px-2 py-1 rounded-lg border border-border-subtle bg-white text-xs font-semibold text-text-primary cursor-pointer"
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-text-primary cursor-pointer"
+                  >
+                    წინა
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-text-primary cursor-pointer"
+                  >
+                    შემდეგი
+                  </button>
+                </div>
+              </div>
+            </section>
           ) : (
             /* EMAIL OUTBOX AUDIT TABLE */
             <div className="bg-surface-card rounded-xl border border-border-subtle p-5 shadow-sm space-y-4">

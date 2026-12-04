@@ -1,3 +1,5 @@
+import * as XLSX from 'xlsx';
+
 export type HrEmploymentStatusCode =
   | 'ACTIVE'
   | 'ON_LEAVE'
@@ -432,4 +434,63 @@ export function buildHrExcelRows(staffList: any[]) {
       'დამატების თარიღი': formatHrDate(s.joinedDate || s.staffProfile?.joinedDate || s.createdAt),
     };
   });
+}
+
+export function buildAdminStaffExcelRows(staffList: any[]) {
+  return staffList.map((s) => {
+    const statusMeta = resolveHrStatusMeta(s);
+    const allowedPages: string[] = Array.isArray(s.allowedPages) ? s.allowedPages : [];
+    const accessStatusLabel =
+      s.status === 'PENDING_ADMIN_APPROVAL'
+        ? 'წვდომის მოლოდინში'
+        : s.status === 'ACTIVE'
+        ? 'წვდომა აქტიურია'
+        : 'წვდომა შეჩერებულია';
+
+    return {
+      'პირადი №': s.personalId || '—',
+      'თანამშრომელი': s.staffProfile?.fullName || s.fullName || s.email,
+      'პოზიცია / როლი': ROLE_TITLES_KA[s.role] || s.role,
+      'დეპარტამენტი': s.staffProfile?.department || s.department || '—',
+      'შიდა ნომერი (Ext)': s.internalExt || '—',
+      'ტელეფონი': s.phone || '—',
+      'ელ-ფოსტა': s.email || '—',
+      'სისტემური წვდომის სტატუსი': accessStatusLabel,
+      'HR დასაქმების სტატუსი': statusMeta.label,
+      '1-ჯერადი პაროლი': s.mustChangePassword ? 'აქტიური (შესაცვლელი)' : 'არა',
+      'გვერდების რაოდენობა': allowedPages.length,
+      'მინიჭებული გვერდები': allowedPages.length > 0 ? allowedPages.join(', ') : 'არა',
+      'HR რეგისტრატორი': s.registeredByHrName || '—',
+      'დამატების თარიღი': formatHrDate(s.joinedDate || s.staffProfile?.joinedDate || s.createdAt),
+    };
+  });
+}
+
+export function exportStaffToExcel(
+  targetList: any[],
+  options: {
+    mode?: 'hr' | 'admin';
+    customFileName?: string;
+    sheetName?: string;
+    filePrefix?: string;
+  } = {},
+) {
+  if (targetList.length === 0) {
+    alert('ექსპორტისთვის ჩანაწერები არ მოიძებნა.');
+    return;
+  }
+  const rows =
+    options.mode === 'admin'
+      ? buildAdminStaffExcelRows(targetList)
+      : buildHrExcelRows(targetList);
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    workbook,
+    worksheet,
+    options.sheetName || (options.mode === 'admin' ? 'ადმინის პერსონალის რეესტრი' : 'HR თანამშრომელთა რეესტრი'),
+  );
+  const dateStamp = new Date().toISOString().split('T')[0];
+  const prefix = options.filePrefix || (options.mode === 'admin' ? 'debitinfo_admin_staff' : 'debitinfo_hr_staff');
+  XLSX.writeFile(workbook, options.customFileName || `${prefix}_${dateStamp}.xlsx`);
 }

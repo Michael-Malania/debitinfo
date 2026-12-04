@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import * as XLSX from 'xlsx';
 import { authService, opsBackendService } from '@/services';
 import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
 import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
@@ -18,7 +17,7 @@ import {
   ROLE_TITLES_KA,
   resolveHrStatusMeta,
   getStaffQuotas,
-  buildHrExcelRows,
+  exportStaffToExcel,
   formatHrDate,
 } from '@/components/hr/hrStaffHelpers';
 
@@ -557,16 +556,10 @@ export default function HrPage() {
   };
 
   const exportHrToExcel = (targetList: any[], customName?: string) => {
-    if (targetList.length === 0) {
-      alert('ექსპორტისთვის ჩანაწერები არ მოიძებნა.');
-      return;
-    }
-    const rows = buildHrExcelRows(targetList);
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'HR თანამშრომელთა რეესტრი');
-    const dateStamp = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(workbook, customName || `debitinfo_hr_staff_${dateStamp}.xlsx`);
+    exportStaffToExcel(targetList, {
+      mode: 'hr',
+      customFileName: customName,
+    });
   };
 
   const overallQuotaStats = useMemo(() => {
