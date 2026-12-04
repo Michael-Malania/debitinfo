@@ -126,7 +126,7 @@ export const SYSTEM_PAGES: SystemPageDef[] = [
     description: 'ბუღალტრის ბონუსების და სტატისტიკის გვერდი',
   },
 
-  // Content Manager (WordPress-like CMS) Portal
+  // Content Manager (CMS) Portal
   {
     path: '/content-manager',
     label: 'კონტენტ მენეჯერის პორტალი (CMS)',

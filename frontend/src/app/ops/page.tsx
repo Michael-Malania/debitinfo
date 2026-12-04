@@ -77,6 +77,14 @@ const EMPLOYMENT_STATUS_LABELS: Record<string, { label: string; badgeClass: stri
     label: 'შვებულებაში',
     badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
   },
+  MATERNITY_LEAVE: {
+    label: 'დეკრეტი',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+  },
+  SICK_LEAVE: {
+    label: 'ბიულეტინი',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
   TERMINATED: {
     label: 'გაშვებული (HR: Terminated)',
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',

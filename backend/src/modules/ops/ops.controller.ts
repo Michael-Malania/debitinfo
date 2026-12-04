@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -107,6 +108,12 @@ export class OpsController {
   @Roles(UserRole.HR, UserRole.ADMIN)
   async getHrEmployees() {
     return await this.opsService.getStaffMembers({ includeAdmins: false, includeHr: false });
+  }
+
+  @Post('hr/documents/upload')
+  @Roles(UserRole.HR, UserRole.ADMIN)
+  async uploadEmployeeDocument(@Req() req: any) {
+    return await this.opsService.saveUploadedHrDocument(req);
   }
 
   @Post('hr/employees')

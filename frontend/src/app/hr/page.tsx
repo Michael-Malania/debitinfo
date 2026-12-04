@@ -3,8 +3,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import * as XLSX from 'xlsx';
 import { authService, opsBackendService } from '@/services';
 import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
+import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
+import HrDocumentsChecklistUpload from '@/components/hr/HrDocumentsChecklistUpload';
+import {
+  HrEmploymentStatusCode,
+  HrGenderCode,
+  HrUploadedDocumentItem,
+  GENDER_LABELS_KA,
+  resolveGenderLabel,
+  ROLE_TITLES_KA,
+  resolveHrStatusMeta,
+  getStaffQuotas,
+  buildHrExcelRows,
+  formatHrDate,
+} from '@/components/hr/hrStaffHelpers';
 
 const HR_STAFF_ROLE_OPTIONS = [
   {
@@ -39,189 +54,106 @@ const HR_STAFF_ROLE_OPTIONS = [
   },
 ];
 
-export interface QuotaAlert {
-  id: string;
-  level: 'CRITICAL' | 'WARNING' | 'NEUTRAL' | 'POSITIVE';
-  badge: string;
-  title: string;
-  description: string;
-  action: string;
-  bgClass: string;
-  borderClass: string;
-  textClass: string;
-  icon: string;
-}
-
-export interface StaffQuotas {
-  critical: number;
-  warning: number;
-  neutral: number;
-  positive: number;
-  total: number;
-  criticalLimit: number;
-  warningLimit: number;
-  neutralLimit: number;
-  positiveLimit: number;
-  criticalTriggered: boolean;
-  warningTriggered: boolean;
-  neutralTriggered: boolean;
-  positiveTriggered: boolean;
-  activeAlerts: QuotaAlert[];
-}
-
-export function getStaffQuotas(recommendations: any[] = []): StaffQuotas {
-  const critical = recommendations.filter((r) => r.rating === 'CRITICAL').length;
-  const warning = recommendations.filter((r) => r.rating === 'WARNING').length;
-  const neutral = recommendations.filter((r) => r.rating === 'NEUTRAL').length;
-  const positive = recommendations.filter((r) => r.rating === 'POSITIVE').length;
-  const total = recommendations.length;
-
-  const criticalLimit = 3;
-  const warningLimit = 5;
-  const neutralLimit = 10;
-  const positiveLimit = 10;
-
-  const criticalTriggered = critical >= criticalLimit;
-  const warningTriggered = warning >= warningLimit;
-  const neutralTriggered = neutral >= neutralLimit;
-  const positiveTriggered = positive >= positiveLimit;
-
-  const activeAlerts: QuotaAlert[] = [];
-
-  if (criticalTriggered) {
-    activeAlerts.push({
-      id: 'critical',
-      level: 'CRITICAL',
-      badge: `🚨 ${critical} კრიტიკული შეფასება`,
-      title: `კრიტიკული კვოტა გადაჭარბებულია (${critical}/${criticalLimit})`,
-      description: 'თანამშრომელს დაუფიქსირდა 3 ან მეტი კრიტიკული შეფასება ანალიტიკოსისგან.',
-      action: 'საჭიროა დაუყოვნებლივი დისციპლინური რეაგირება და შიდა გასაუბრების ოქმის წარმოება!',
-      bgClass: 'bg-rose-50',
-      borderClass: 'border-rose-200',
-      textClass: 'text-rose-900',
-      icon: 'dangerous',
-    });
-  }
-
-  if (warningTriggered) {
-    activeAlerts.push({
-      id: 'warning',
-      level: 'WARNING',
-      badge: `⚠️ ${warning} შენიშვნა`,
-      title: `შენიშვნების კვოტა გადაჭარბებულია (${warning}/${warningLimit})`,
-      description: 'თანამშრომელმა მიიღო 5 ან მეტი გაფრთხილება / შენიშვნა.',
-      action: 'საჭიროა გადამზადების კურსის გავლა ან ოფიციალური გაფრთხილება / საყვედური.',
-      bgClass: 'bg-amber-50',
-      borderClass: 'border-amber-200',
-      textClass: 'text-amber-900',
-      icon: 'warning',
-    });
-  }
-
-  if (neutralTriggered) {
-    activeAlerts.push({
-      id: 'neutral',
-      level: 'NEUTRAL',
-      badge: `🟡 ${neutral} საშუალო შეფასება`,
-      title: `საშუალო შეფასებების ლიმიტი მიღწეულია (${neutral}/${neutralLimit})`,
-      description: 'თანამშრომელს დაუგროვდა 10 საშუალო / ნეიტრალური შეფასება.',
-      action: 'საჭიროა მოტივაციური ჩართულობა, მენტორობა და კვალიფიკაციის ამაღლება.',
-      bgClass: 'bg-blue-50',
-      borderClass: 'border-blue-200',
-      textClass: 'text-blue-900',
-      icon: 'trending_flat',
-    });
-  }
-
-  if (positiveTriggered) {
-    activeAlerts.push({
-      id: 'positive',
-      level: 'POSITIVE',
-      badge: `🌟 ${positive} დადებითი (ბონუსი)`,
-      title: `წახალისების კვოტა შესრულებულია! (${positive}/${positiveLimit})`,
-      description: 'თანამშრომელმა დააგროვა 10 ან მეტი მაღალი / დადებითი შეფასება!',
-      action: 'თანამშრომელი წარდგენილია კვარტალურ ფულად ბონუსზე, მადლობის სიგელზე ან დაწინაურებაზე.',
-      bgClass: 'bg-emerald-50',
-      borderClass: 'border-emerald-200',
-      textClass: 'text-emerald-900',
-      icon: 'military_tech',
-    });
-  }
-
-  return {
-    critical,
-    warning,
-    neutral,
-    positive,
-    total,
-    criticalLimit,
-    warningLimit,
-    neutralLimit,
-    positiveLimit,
-    criticalTriggered,
-    warningTriggered,
-    neutralTriggered,
-    positiveTriggered,
-    activeAlerts,
-  };
-}
-
-export function getRecommendationBadge(rating: string) {
-  switch (rating) {
-    case 'POSITIVE':
-      return {
-        label: 'დადებითი შეფასება',
-        bg: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-        icon: 'thumb_up',
-      };
-    case 'NEUTRAL':
-      return {
-        label: 'საშუალო / ნორმა',
-        bg: 'bg-blue-50 text-blue-800 border-blue-200',
-        icon: 'remove',
-      };
-    case 'WARNING':
-      return {
-        label: 'შენიშვნა / გაფრთხილება',
-        bg: 'bg-amber-50 text-amber-900 border-amber-200',
-        icon: 'warning',
-      };
-    case 'CRITICAL':
-      return {
-        label: 'კრიტიკული შეფასება',
-        bg: 'bg-rose-50 text-rose-900 border-rose-200',
-        icon: 'dangerous',
-      };
-    default:
-      return {
-        label: rating,
-        bg: 'bg-slate-50 text-slate-800 border-slate-200',
-        icon: 'info',
-      };
-  }
-}
-
 export default function HrPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
 
-  // Live Staff State
+  // Live Staff & Selection / Pagination / Card Modal State (CRM-standardized format)
   const [staffList, setStaffList] = useState<any[]>([]);
-  const [selectedStaff, setSelectedStaff] = useState<any>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [modalStaff, setModalStaff] = useState<any | null>(null);
+  const [modalInitialTab, setModalInitialTab] = useState<HrModalTab>('overview');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
 
+  // Detailed Table Filters (matching Analyst registry pattern, scoped to HR table fields)
+  const [isHrFilterPanelOpen, setIsHrFilterPanelOpen] = useState(false);
+  const [hfFullName, setHfFullName] = useState('');
+  const [hfPersonalId, setHfPersonalId] = useState('');
+  const [hfEmail, setHfEmail] = useState('');
+  const [hfPhone, setHfPhone] = useState('');
+  const [hfRole, setHfRole] = useState('ALL');
+  const [hfDepartment, setHfDepartment] = useState('ALL');
+  const [hfEmploymentStatus, setHfEmploymentStatus] = useState('ALL');
+  const [hfQuotaStatus, setHfQuotaStatus] = useState('ALL');
+  const [hfGender, setHfGender] = useState('ALL');
+  const [hfLegalAddress, setHfLegalAddress] = useState('');
+  const [hfActualAddress, setHfActualAddress] = useState('');
+  const [hfJoinedFrom, setHfJoinedFrom] = useState('');
+  const [hfJoinedTo, setHfJoinedTo] = useState('');
+
+  const resetHrFilters = () => {
+    setSearchQuery('');
+    setDeptFilter('ALL');
+    setHfFullName('');
+    setHfPersonalId('');
+    setHfEmail('');
+    setHfPhone('');
+    setHfRole('ALL');
+    setHfDepartment('ALL');
+    setHfEmploymentStatus('ALL');
+    setHfQuotaStatus('ALL');
+    setHfGender('ALL');
+    setHfLegalAddress('');
+    setHfActualAddress('');
+    setHfJoinedFrom('');
+    setHfJoinedTo('');
+  };
+
+  const activeHrFiltersCount = useMemo(() => {
+    let count = 0;
+    if (hfFullName.trim()) count++;
+    if (hfPersonalId.trim()) count++;
+    if (hfEmail.trim()) count++;
+    if (hfPhone.trim()) count++;
+    if (hfRole !== 'ALL') count++;
+    if (hfDepartment !== 'ALL') count++;
+    if (hfEmploymentStatus !== 'ALL') count++;
+    if (hfQuotaStatus !== 'ALL') count++;
+    if (hfGender !== 'ALL') count++;
+    if (hfLegalAddress.trim()) count++;
+    if (hfActualAddress.trim()) count++;
+    if (hfJoinedFrom) count++;
+    if (hfJoinedTo) count++;
+    return count;
+  }, [
+    hfFullName,
+    hfPersonalId,
+    hfEmail,
+    hfPhone,
+    hfRole,
+    hfDepartment,
+    hfEmploymentStatus,
+    hfQuotaStatus,
+    hfGender,
+    hfLegalAddress,
+    hfActualAddress,
+    hfJoinedFrom,
+    hfJoinedTo,
+  ]);
+
+  const availableDepartments = useMemo(() => {
+    const set = new Set<string>();
+    staffList.forEach((s) => {
+      const dept = (s.staffProfile?.department || s.department || '').trim();
+      if (dept) set.add(dept);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ka'));
+  }, [staffList]);
+
   // Modals & Collapsible Sidebar State
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
-  const [activeDossierTab, setActiveDossierTab] = useState<'tab-docs' | 'tab-bank' | 'tab-discipline' | 'tab-access'>('tab-docs');
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
 
-  // New staff form state (matches 4-step HR modal design)
+  // New staff form state (matches multi-step HR modal design + gender & document uploads)
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
+  const [newGender, setNewGender] = useState<HrGenderCode>('MALE');
   const [newPersonalId, setNewPersonalId] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('+995 599 ');
@@ -230,6 +162,8 @@ export default function HrPage() {
   const [newLegalAddress, setNewLegalAddress] = useState('');
   const [newActualAddress, setNewActualAddress] = useState('');
   const [isSameAddress, setIsSameAddress] = useState(true);
+  const [newDocuments, setNewDocuments] = useState<HrUploadedDocumentItem[]>([]);
+  const [isDocumentsSectionOpen, setIsDocumentsSectionOpen] = useState(false);
   const [isContactSectionOpen, setIsContactSectionOpen] = useState(false);
   const [contactFirstName, setContactFirstName] = useState('');
   const [contactLastName, setContactLastName] = useState('');
@@ -241,7 +175,6 @@ export default function HrPage() {
 
   // HR Employment Status Control
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
-  const [terminationReasonInput, setTerminationReasonInput] = useState('');
 
   const toggleSidebar = () => {
     setIsSidebarOpen((prev) => {
@@ -259,14 +192,14 @@ export default function HrPage() {
     setLoadingStaff(true);
     try {
       const data = await opsBackendService.getHrEmployees();
-      setStaffList(data || []);
-      if (data && data.length > 0) {
-        setSelectedStaff((prev: any) => {
-          if (!prev) return data[0];
-          const found = data.find((s: any) => s.id === prev.id);
-          return found || data[0];
-        });
-      }
+      const list = data || [];
+      setStaffList(list);
+      const validSet = new Set(list.map((s: any) => s.id));
+      setSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
+      setModalStaff((prev: any) => {
+        if (!prev) return null;
+        return list.find((s: any) => s.id === prev.id) || null;
+      });
     } catch (err) {
       console.warn('Could not load HR employees:', err);
     } finally {
@@ -343,6 +276,7 @@ export default function HrPage() {
         firstName: newFirstName.trim(),
         lastName: newLastName.trim(),
         fullName: `${newFirstName.trim()} ${newLastName.trim()}`,
+        gender: newGender,
         personalId: newPersonalId.trim(),
         email: newEmail.trim().toLowerCase(),
         phone: newPhone.trim(),
@@ -354,6 +288,7 @@ export default function HrPage() {
         legalAddress: newLegalAddress.trim() || undefined,
         actualAddress: effectiveActualAddress || undefined,
         contactPerson: contactPersonPayload,
+        documents: newDocuments,
       });
 
       setActionSuccessMessage(
@@ -363,12 +298,15 @@ export default function HrPage() {
       setIsRegisterModalOpen(false);
       setNewFirstName('');
       setNewLastName('');
+      setNewGender('MALE');
       setNewPersonalId('');
       setNewEmail('');
       setNewPhone('+995 599 ');
       setNewLegalAddress('');
       setNewActualAddress('');
       setIsSameAddress(true);
+      setNewDocuments([]);
+      setIsDocumentsSectionOpen(false);
       setNewRole('FIELD_OFFICER');
       setNewDepartment('საველე მონიტორინგი & ინსპექცია');
       setContactFirstName('');
@@ -389,7 +327,8 @@ export default function HrPage() {
 
   const handleChangeEmploymentStatus = async (
     staffId: string,
-    nextStatus: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED',
+    nextStatus: HrEmploymentStatusCode,
+    reason?: string,
   ) => {
     if (
       nextStatus === 'TERMINATED' &&
@@ -404,10 +343,9 @@ export default function HrPage() {
     try {
       const res = await opsBackendService.updateHrEmploymentStatus(staffId, {
         status: nextStatus,
-        reason: terminationReasonInput.trim() || undefined,
+        reason: reason?.trim() || undefined,
       });
       setActionSuccessMessage(res?.message || 'თანამშრომლის დასაქმების სტატუსი განახლდა!');
-      setTerminationReasonInput('');
       setTimeout(() => setActionSuccessMessage(null), 6000);
       await loadStaffData();
     } catch (err: any) {
@@ -418,22 +356,214 @@ export default function HrPage() {
   };
 
   // Filtered staff list
-  const filteredStaff = staffList.filter((s) => {
-    if (deptFilter === 'PENDING') {
-      if (s.status !== 'PENDING_ADMIN_APPROVAL') return false;
-    } else if (deptFilter === 'TERMINATED') {
-      if (s.employmentStatus !== 'TERMINATED') return false;
-    } else if (deptFilter !== 'ALL' && s.role !== deptFilter) {
-      return false;
+  const filteredStaff = useMemo(() => {
+    return staffList.filter((s) => {
+      if (deptFilter === 'PENDING') {
+        if (s.status !== 'PENDING_ADMIN_APPROVAL') return false;
+      } else if (deptFilter === 'TERMINATED') {
+        if (s.employmentStatus !== 'TERMINATED') return false;
+      } else if (deptFilter === 'ON_LEAVE' || deptFilter === 'MATERNITY_LEAVE' || deptFilter === 'SICK_LEAVE') {
+        if (s.employmentStatus !== deptFilter) return false;
+      } else if (deptFilter !== 'ALL' && s.role !== deptFilter) {
+        return false;
+      }
+
+      if (hfRole !== 'ALL' && s.role !== hfRole) return false;
+
+      const deptVal = (s.staffProfile?.department || s.department || '').trim();
+      if (hfDepartment !== 'ALL' && deptVal !== hfDepartment) return false;
+
+      const genderVal = s.gender || s.staffProfile?.gender || '';
+      if (hfGender !== 'ALL' && genderVal !== hfGender) return false;
+
+      if (hfEmploymentStatus !== 'ALL') {
+        if (hfEmploymentStatus === 'PENDING_ADMIN_APPROVAL') {
+          if (s.status !== 'PENDING_ADMIN_APPROVAL') return false;
+        } else if (hfEmploymentStatus === 'ACTIVE') {
+          if (
+            s.status === 'PENDING_ADMIN_APPROVAL' ||
+            (s.employmentStatus && s.employmentStatus !== 'ACTIVE')
+          ) {
+            return false;
+          }
+        } else {
+          if (s.employmentStatus !== hfEmploymentStatus) return false;
+        }
+      }
+
+      const fullNameVal = (
+        s.staffProfile?.fullName ||
+        s.fullName ||
+        `${s.firstName || ''} ${s.lastName || ''}`.trim() ||
+        ''
+      ).toLowerCase();
+      if (hfFullName.trim() && !fullNameVal.includes(hfFullName.trim().toLowerCase())) {
+        return false;
+      }
+
+      const pinVal = (s.personalId || '').toLowerCase();
+      if (hfPersonalId.trim() && !pinVal.includes(hfPersonalId.trim().toLowerCase())) {
+        return false;
+      }
+
+      const emailVal = (s.email || '').toLowerCase();
+      if (hfEmail.trim() && !emailVal.includes(hfEmail.trim().toLowerCase())) {
+        return false;
+      }
+
+      const phoneVal = (s.phone || '').toLowerCase();
+      if (hfPhone.trim() && !phoneVal.includes(hfPhone.trim().toLowerCase())) {
+        return false;
+      }
+
+      const legalAddrVal = (
+        s.legalAddress ||
+        s.staffProfile?.legalAddress ||
+        ''
+      ).toLowerCase();
+      if (hfLegalAddress.trim() && !legalAddrVal.includes(hfLegalAddress.trim().toLowerCase())) {
+        return false;
+      }
+
+      const actualAddrVal = (
+        s.actualAddress ||
+        s.staffProfile?.actualAddress ||
+        ''
+      ).toLowerCase();
+      if (hfActualAddress.trim() && !actualAddrVal.includes(hfActualAddress.trim().toLowerCase())) {
+        return false;
+      }
+
+      if (hfQuotaStatus !== 'ALL') {
+        const quotas = getStaffQuotas(s.recommendations || []);
+        if (hfQuotaStatus === 'CRITICAL' && !quotas.criticalTriggered) return false;
+        if (hfQuotaStatus === 'WARNING' && !quotas.warningTriggered) return false;
+        if (hfQuotaStatus === 'BONUS' && !quotas.positiveTriggered) return false;
+        if (hfQuotaStatus === 'NEUTRAL' && !quotas.neutralTriggered) return false;
+        if (hfQuotaStatus === 'HAS_ANY' && quotas.total === 0) return false;
+      }
+
+      if (hfJoinedFrom || hfJoinedTo) {
+        const rawDate = s.joinedDate || s.staffProfile?.joinedDate || s.createdAt;
+        if (!rawDate) return false;
+        const d = new Date(rawDate);
+        if (Number.isNaN(d.getTime())) return false;
+        if (hfJoinedFrom) {
+          const fromDate = new Date(`${hfJoinedFrom}T00:00:00`);
+          if (d < fromDate) return false;
+        }
+        if (hfJoinedTo) {
+          const toDate = new Date(`${hfJoinedTo}T23:59:59`);
+          if (d > toDate) return false;
+        }
+      }
+
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.trim().toLowerCase();
+      return (
+        fullNameVal.includes(q) ||
+        emailVal.includes(q) ||
+        pinVal.includes(q) ||
+        phoneVal.includes(q) ||
+        deptVal.toLowerCase().includes(q)
+      );
+    });
+  }, [
+    staffList,
+    deptFilter,
+    searchQuery,
+    hfFullName,
+    hfPersonalId,
+    hfEmail,
+    hfPhone,
+    hfRole,
+    hfDepartment,
+    hfEmploymentStatus,
+    hfQuotaStatus,
+    hfGender,
+    hfLegalAddress,
+    hfActualAddress,
+    hfJoinedFrom,
+    hfJoinedTo,
+  ]);
+
+  // Selection, Pagination & Excel Export (CRM-standardized pattern)
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    deptFilter,
+    searchQuery,
+    hfFullName,
+    hfPersonalId,
+    hfEmail,
+    hfPhone,
+    hfRole,
+    hfDepartment,
+    hfEmploymentStatus,
+    hfQuotaStatus,
+    hfGender,
+    hfLegalAddress,
+    hfActualAddress,
+    hfJoinedFrom,
+    hfJoinedTo,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStaff.length / pageSize));
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const paginatedStaff = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredStaff.slice(start, start + pageSize);
+  }, [filteredStaff, currentPage, pageSize]);
+
+  const selectedList = useMemo(() => {
+    if (selectedIds.length === 0) return [];
+    const set = new Set(selectedIds);
+    return filteredStaff.filter((s) => set.has(s.id));
+  }, [filteredStaff, selectedIds]);
+
+  const allFilteredSelected =
+    filteredStaff.length > 0 && filteredStaff.every((s) => selectedIds.includes(s.id));
+
+  const toggleSelectAllFiltered = () => {
+    const ids = filteredStaff.map((s) => s.id);
+    setSelectedIds((prev) => {
+      const allIn = ids.length > 0 && ids.every((id) => prev.includes(id));
+      if (allIn) {
+        const drop = new Set(ids);
+        return prev.filter((id) => !drop.has(id));
+      }
+      return Array.from(new Set([...prev, ...ids]));
+    });
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const clearSelection = () => setSelectedIds([]);
+
+  const openModalWithTab = (staff: any, tab: HrModalTab) => {
+    setModalInitialTab(tab);
+    setModalStaff(staff);
+  };
+
+  const exportHrToExcel = (targetList: any[], customName?: string) => {
+    if (targetList.length === 0) {
+      alert('ექსპორტისთვის ჩანაწერები არ მოიძებნა.');
+      return;
     }
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    const name = s.staffProfile?.fullName?.toLowerCase() || '';
-    const email = s.email.toLowerCase();
-    const pin = s.personalId || '';
-    const dept = s.staffProfile?.department?.toLowerCase() || '';
-    return name.includes(q) || email.includes(q) || pin.includes(q) || dept.includes(q);
-  });
+    const rows = buildHrExcelRows(targetList);
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'HR თანამშრომელთა რეესტრი');
+    const dateStamp = new Date().toISOString().split('T')[0];
+    XLSX.writeFile(workbook, customName || `debitinfo_hr_staff_${dateStamp}.xlsx`);
+  };
 
   const overallQuotaStats = useMemo(() => {
     let criticalQuotaCount = 0;
@@ -460,10 +590,6 @@ export default function HrPage() {
     };
   }, [staffList]);
 
-  const selectedQuotas = useMemo(() => {
-    return getStaffQuotas(selectedStaff?.recommendations || []);
-  }, [selectedStaff]);
-
   if (!authorized) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-bg" suppressHydrationWarning>
@@ -471,17 +597,6 @@ export default function HrPage() {
       </div>
     );
   }
-
-  const roleTitlesKa: Record<string, string> = {
-    ADMIN: 'სისტემური ადმინისტრატორი',
-    HR: 'HR მენეჯერი',
-    ANALYST: 'ფინანსური ანალიტიკოსი',
-    LEGAL: 'იურისტი',
-    OPERATOR: 'კრედიტ მენეჯერი',
-    FIELD_OFFICER: 'საველე ვიზიტორი',
-    ACCOUNTANT: 'მთავარი ბუღალტერი',
-    CONTENT_MANAGER: 'კონტენტ მენეჯერი',
-  };
 
   return (
     <div className="h-full text-text-primary bg-surface-bg flex flex-col font-body-md text-body-md antialiased overflow-hidden">
@@ -585,51 +700,270 @@ export default function HrPage() {
               <div className="flex items-center flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => setIsHrFilterPanelOpen(!isHrFilterPanelOpen)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer shadow-2xs ${
+                    isHrFilterPanelOpen || activeHrFiltersCount > 0
+                      ? 'bg-blue-50 border-primary text-primary'
+                      : 'bg-surface-card border-border-subtle text-text-primary hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">tune</span>
+                  <span>ფილტრები</span>
+                  {activeHrFiltersCount > 0 && (
+                    <span className="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                      {activeHrFiltersCount}
+                    </span>
+                  )}
+                </button>
+
+                {activeHrFiltersCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetHrFilters}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold transition cursor-pointer"
+                    title="ყველა ფილტრის გასუფთავება"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">filter_alt_off</span>
+                    <span>გასუფთავება</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
                   onClick={loadStaffData}
                   disabled={loadingStaff}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-card border border-border-subtle rounded-lg text-xs font-medium text-text-primary hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-card border border-border-subtle rounded-lg text-xs font-semibold text-text-primary hover:bg-slate-50 cursor-pointer disabled:opacity-50 shadow-2xs"
                 >
                   <span className={`material-symbols-outlined text-[16px] ${loadingStaff ? 'animate-spin' : ''}`}>
                     autorenew
                   </span>
                   <span>განახლება</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportHrToExcel(selectedList.length > 0 ? selectedList : filteredStaff)
+                  }
+                  disabled={filteredStaff.length === 0}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95 disabled:opacity-50"
+                  title={
+                    selectedList.length > 0
+                      ? `მონიშნული ${selectedList.length} თანამშრომლის ექსპორტი Excel (.xlsx) ფორმატში`
+                      : 'გაფილტრული რეესტრის ექსპორტი Excel (.xlsx) ფორმატში'
+                  }
+                >
+                  <span className="material-symbols-outlined text-[16px]">file_download</span>
+                  <span>
+                    {selectedList.length > 0
+                      ? `Excel ექსპორტი (მონიშნული: ${selectedList.length})`
+                      : 'Excel ექსპორტი (.xlsx)'}
+                  </span>
+                </button>
               </div>
             </div>
 
-            {/* 4 KPI SUMMARY CARDS */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                <span className="text-body-sm font-medium text-text-muted">სულ თანამშრომელი</span>
-                <div className="mt-2 text-headline-lg font-bold text-text-primary">{staffList.length}</div>
-                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">
-                  აქტიური: {staffList.filter((s) => s.status === 'ACTIVE').length} • მოლოდინში: {staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length}
+            {/* EXPANDABLE DETAILED STAFF FILTER PANEL (Matching Analyst Registry Pattern) */}
+            {isHrFilterPanelOpen && (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4 animate-fadeIn">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-[18px]">filter_list</span>
+                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                      დეტალური ფილტრაცია (თანამშრომელთა ცხრილისა და დოსიეს ველები)
+                    </span>
+                  </div>
+                  {(activeHrFiltersCount > 0 || deptFilter !== 'ALL' || searchQuery.trim()) && (
+                    <button
+                      type="button"
+                      onClick={resetHrFilters}
+                      className="text-xs text-rose-600 hover:text-rose-800 font-semibold cursor-pointer flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">refresh</span>
+                      ყველას გასუფთავება
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
+                  {/* 1. სახელი და გვარი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">თანამშრომლის სახელი / გვარი:</label>
+                    <input
+                      type="text"
+                      value={hfFullName}
+                      onChange={(e) => setHfFullName(e.target.value)}
+                      placeholder="მაგ: ნინო კალანდაძე"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* 2. პირადი ნომერი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">პირადი ნომერი (11-ნიშნა):</label>
+                    <input
+                      type="text"
+                      value={hfPersonalId}
+                      onChange={(e) => setHfPersonalId(e.target.value)}
+                      placeholder="მაგ: 01016055443"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                    />
+                  </div>
+
+                  {/* 3. ტელეფონი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">ტელეფონის ნომერი:</label>
+                    <input
+                      type="text"
+                      value={hfPhone}
+                      onChange={(e) => setHfPhone(e.target.value)}
+                      placeholder="მაგ: +995 599..."
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                    />
+                  </div>
+
+                  {/* 4. ელ-ფოსტა */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">სამსახურებრივი ელ-ფოსტა:</label>
+                    <input
+                      type="text"
+                      value={hfEmail}
+                      onChange={(e) => setHfEmail(e.target.value)}
+                      placeholder="მაგ: name@debitinfo.ge"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* 5. პოზიცია / როლი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">პოზიცია / სისტემური როლი:</label>
+                    <select
+                      value={hfRole}
+                      onChange={(e) => setHfRole(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    >
+                      <option value="ALL">ყველა პოზიცია</option>
+                      <option value="ANALYST">ფინანსური ანალიტიკოსი</option>
+                      <option value="LEGAL">იურისტი</option>
+                      <option value="OPERATOR">კრედიტ მენეჯერი (CRM)</option>
+                      <option value="FIELD_OFFICER">საველე ვიზიტორი</option>
+                      <option value="ACCOUNTANT">მთავარი ბუღალტერი</option>
+                      <option value="CONTENT_MANAGER">კონტენტ მენეჯერი (CMS)</option>
+                    </select>
+                  </div>
+
+                  {/* 6. დეპარტამენტი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">დეპარტამენტი:</label>
+                    <select
+                      value={hfDepartment}
+                      onChange={(e) => setHfDepartment(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    >
+                      <option value="ALL">ყველა დეპარტამენტი</option>
+                      {availableDepartments.map((dept) => (
+                        <option key={dept} value={dept}>
+                          {dept}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* 7. დასაქმების სტატუსი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">დასაქმების სტატუსი:</label>
+                    <select
+                      value={hfEmploymentStatus}
+                      onChange={(e) => setHfEmploymentStatus(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    >
+                      <option value="ALL">ყველა სტატუსი</option>
+                      <option value="ACTIVE">აქტიური (მომუშავე)</option>
+                      <option value="PENDING_ADMIN_APPROVAL">ადმინის დადასტურების მოლოდინში</option>
+                      <option value="ON_LEAVE">შვებულებაში</option>
+                      <option value="MATERNITY_LEAVE">დეკრეტი (დეკრეტული შვებულება)</option>
+                      <option value="SICK_LEAVE">ბიულეტინი (დროებითი შრომისუუნარობა)</option>
+                      <option value="TERMINATED">გაშვებული (Terminated)</option>
+                    </select>
+                  </div>
+
+                  {/* 8. HR შეფასება / კვოტა */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">შეფასება &amp; კვოტის სტატუსი:</label>
+                    <select
+                      value={hfQuotaStatus}
+                      onChange={(e) => setHfQuotaStatus(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    >
+                      <option value="ALL">ყველა</option>
+                      <option value="CRITICAL">კრიტიკული ზღვარი (≥3)</option>
+                      <option value="WARNING">შენიშვნის ზღვარი (≥5)</option>
+                      <option value="BONUS">წარდგენილია ბონუსზე (≥10)</option>
+                      <option value="NEUTRAL">10 საშუალო შეფასება</option>
+                      <option value="HAS_ANY">აქვს ანალიტიკოსის შეფასება</option>
+                    </select>
+                  </div>
+
+                  {/* 9. იურიდიული მისამართი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">იურიდიული მისამართი:</label>
+                    <input
+                      type="text"
+                      value={hfLegalAddress}
+                      onChange={(e) => setHfLegalAddress(e.target.value)}
+                      placeholder="მაგ: რუსთაველის გამზ."
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* 10. ფაქტობრივი მისამართი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">ფაქტობრივი მისამართი:</label>
+                    <input
+                      type="text"
+                      value={hfActualAddress}
+                      onChange={(e) => setHfActualAddress(e.target.value)}
+                      placeholder="მაგ: ფალიაშვილის ქ."
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* 11. სქესი */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">სქესი:</label>
+                    <select
+                      value={hfGender}
+                      onChange={(e) => setHfGender(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
+                    >
+                      <option value="ALL">ყველა</option>
+                      <option value="MALE">{GENDER_LABELS_KA.MALE}</option>
+                      <option value="FEMALE">{GENDER_LABELS_KA.FEMALE}</option>
+                    </select>
+                  </div>
+
+                  {/* 12. მიღების თარიღი (დან - მდე) */}
+                  <div>
+                    <label className="block text-slate-600 font-semibold mb-1">სისტემაში დამატების თარიღი (დან - მდე):</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="date"
+                        value={hfJoinedFrom}
+                        onChange={(e) => setHfJoinedFrom(e.target.value)}
+                        className="w-1/2 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                      />
+                      <span className="text-slate-400">-</span>
+                      <input
+                        type="date"
+                        value={hfJoinedTo}
+                        onChange={(e) => setHfJoinedTo(e.target.value)}
+                        className="w-1/2 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary font-mono"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                <span className="text-body-sm font-medium text-text-muted">იურისტები &amp; სააღსრულებო</span>
-                <div className="mt-2 text-headline-lg font-bold text-primary">
-                  {staffList.filter((s) => s.role === 'LEGAL').length}
-                </div>
-                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">სასამართლო &amp; აღსრულება</div>
-              </div>
-              <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                <span className="text-body-sm font-medium text-text-muted">კრედიტ მენეჯერები</span>
-                <div className="mt-2 text-headline-lg font-bold text-emerald-700">
-                  {staffList.filter((s) => s.role === 'OPERATOR').length}
-                </div>
-                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">CRM კომუნიკაციები</div>
-              </div>
-              <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                <span className="text-body-sm font-medium text-text-muted">ვიზიტორები &amp; გაშვებული</span>
-                <div className="mt-2 text-headline-lg font-bold text-amber-700">
-                  {staffList.filter((s) => s.role === 'FIELD_OFFICER').length} / {staffList.filter((s) => s.employmentStatus === 'TERMINATED').length}
-                </div>
-                <div className="mt-2 text-xs text-text-muted border-t border-border-subtle pt-2">
-                  ბუღალტერი: {staffList.filter((s) => s.role === 'ACCOUNTANT').length} • CMS: {staffList.filter((s) => s.role === 'CONTENT_MANAGER').length} • გაშვებული
-                </div>
-              </div>
-            </div>
+            )}
 
             {/* HR Quota Alert Summary Bar */}
             {(overallQuotaStats.criticalQuotaCount > 0 ||
@@ -665,617 +999,394 @@ export default function HrPage() {
               </div>
             )}
 
-            {/* MAIN SPLIT WORKSPACE: Employee Registry (Left) + Dossier Preview (Right) */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* LEFT/CENTER: Employee Registry */}
-              <div className="xl:col-span-7 flex flex-col gap-4">
-                <div className="bg-surface-card border border-border-subtle rounded-xl p-4 shadow-sm">
-                  {/* Department Filter Tabs */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-3 border-b border-border-subtle">
-                    {[
-                      { key: 'ALL', label: `ყველა (${staffList.length})` },
-                      { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
-                      { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
-                      { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
-                      { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
-                      { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
-                      { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
-                      { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
-                      { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
-                    ].map((tab) => (
-                      <button
-                        key={tab.key}
-                        onClick={() => setDeptFilter(tab.key)}
-                        className={`px-3 py-1.5 rounded-lg text-body-sm font-medium shrink-0 transition-colors cursor-pointer ${
-                          deptFilter === tab.key
-                            ? 'bg-primary text-on-primary font-semibold'
-                            : 'text-text-muted hover:bg-slate-100'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Employee Table */}
-                  <div className="overflow-x-auto mt-2">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-[#F1F5F9] text-text-muted text-label-sm font-label-sm uppercase tracking-wider">
-                          <th className="py-2.5 px-3">თანამშრომელი</th>
-                          <th className="py-2.5 px-3">პოზიცია &amp; დეპარტამენტი</th>
-                          <th className="py-2.5 px-3">კონტაქტი</th>
-                          <th className="py-2.5 px-3 text-center">სტატუსი</th>
-                          <th className="py-2.5 px-3 text-right">ქმედებები</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border-subtle text-body-sm font-body-sm">
-                        {loadingStaff && (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-text-muted">
-                              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                              თანამშრომლები იტვირთება...
-                            </td>
-                          </tr>
-                        )}
-                        {!loadingStaff && filteredStaff.length === 0 && (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-text-muted">
-                              თანამშრომლები არ მოიძებნა
-                            </td>
-                          </tr>
-                        )}
-                        {filteredStaff.map((staff) => {
-                          const isSelected = selectedStaff?.id === staff.id;
-                          const name = staff.staffProfile?.fullName || staff.email;
-                          const quotas = getStaffQuotas(staff.recommendations || []);
-
-                          return (
-                            <tr
-                              key={staff.id}
-                              onClick={() => setSelectedStaff(staff)}
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'bg-[#EFF6FF] border-l-4 border-l-primary'
-                                  : 'hover:bg-surface-bg'
-                              }`}
-                            >
-                              <td className="py-3 px-3">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                                    {name.substring(0, 2)}
-                                  </div>
-                                  <div className="flex flex-col">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span className="font-semibold text-text-primary">{name}</span>
-                                      {quotas.criticalTriggered && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                                          <span className="material-symbols-outlined text-[11px]">dangerous</span>
-                                          {quotas.critical} კრიტიკული
-                                        </span>
-                                      )}
-                                      {quotas.warningTriggered && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                          <span className="material-symbols-outlined text-[11px]">warning</span>
-                                          {quotas.warning} შენიშვნა
-                                        </span>
-                                      )}
-                                      {quotas.positiveTriggered && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                          <span className="material-symbols-outlined text-[11px]">military_tech</span>
-                                          ბონუსი ({quotas.positive})
-                                        </span>
-                                      )}
-                                      {quotas.neutralTriggered && (
-                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">
-                                          10 საშუალო
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-0.5">
-                                      <span className="font-label-sm text-label-sm text-text-muted font-mono">
-                                        {staff.personalId}
-                                      </span>
-                                      {quotas.total > 0 && !quotas.criticalTriggered && !quotas.warningTriggered && !quotas.positiveTriggered && !quotas.neutralTriggered && (
-                                        <span className="text-[10px] text-slate-500 font-medium">
-                                          • {quotas.total} შეფასება
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3">
-                                <div className="flex flex-col">
-                                  <span className="font-medium text-text-primary">{roleTitlesKa[staff.role] || staff.role}</span>
-                                  <span className="text-text-muted text-[11px]">{staff.staffProfile?.department || 'დეპარტამენტი'}</span>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3 font-label-sm text-label-sm">
-                                <div className="flex flex-col">
-                                  <span className="text-text-primary">{staff.phone || staff.email}</span>
-                                  <span className="text-text-muted text-[11px]">{staff.email}</span>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3 text-center">
-                                <div className="flex flex-col items-center gap-1">
-                                  {staff.employmentStatus === 'TERMINATED' ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                      HR: გაშვებული
-                                    </span>
-                                  ) : staff.employmentStatus === 'ON_LEAVE' ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800">
-                                      შვებულებაში
-                                    </span>
-                                  ) : staff.status === 'PENDING_ADMIN_APPROVAL' ? (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                      დადასტურების მოლოდინში
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-mint/20 text-[#047857]">
-                                      მომუშავე
-                                    </span>
-                                  )}
-                                  <span className="text-[10px] text-text-muted">
-                                    {staff.status === 'ACTIVE'
-                                      ? `წვდომა: ${(staff.allowedPages || []).length} გვერდი`
-                                      : staff.status === 'PENDING_ADMIN_APPROVAL'
-                                      ? 'ელოდება ადმინს'
-                                      : 'წვდომა შეწყვეტილია'}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="py-3 px-3 text-right">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedStaff(staff);
-                                  }}
-                                  className="p-1 rounded text-primary hover:bg-white shadow-xs cursor-pointer"
-                                  title="დოსიეს ნახვა"
-                                >
-                                  <span className="material-symbols-outlined text-[18px]">visibility</span>
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+            {/* FULL-WIDTH STANDARDIZED EMPLOYEE REGISTRY (CRM Work Queue Format) */}
+            <section className="bg-surface-card border border-border-subtle rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+              {/* Department & Status Filter Tabs */}
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+                <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
+                  {[
+                    { key: 'ALL', label: `ყველა (${staffList.length})` },
+                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
+                    { key: 'ON_LEAVE', label: `🏖️ შვებულება (${staffList.filter((s) => s.employmentStatus === 'ON_LEAVE').length})` },
+                    { key: 'MATERNITY_LEAVE', label: `🤱 დეკრეტი (${staffList.filter((s) => s.employmentStatus === 'MATERNITY_LEAVE').length})` },
+                    { key: 'SICK_LEAVE', label: `🩺 ბიულეტინი (${staffList.filter((s) => s.employmentStatus === 'SICK_LEAVE').length})` },
+                    { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
+                    { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
+                    { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
+                    { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
+                    { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
+                    { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
+                    { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
+                  ].map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setDeptFilter(tab.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                        deptFilter === tab.key
+                          ? 'bg-primary text-on-primary shadow-2xs'
+                          : 'text-text-muted hover:bg-slate-100 hover:text-text-primary'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {/* RIGHT: Selected Staff Dossier */}
-              <div className="xl:col-span-5 flex flex-col gap-4">
-                {selectedStaff ? (
-                  <>
-                    <div className="bg-surface-card border border-border-subtle rounded-xl shadow-sm overflow-hidden flex flex-col">
-                    <div className="p-4 bg-gradient-to-r from-[#F8FAFC] to-[#EFF6FF] border-b border-border-subtle">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-14 h-14 rounded-full bg-primary-container text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                            {(selectedStaff.staffProfile?.fullName || selectedStaff.email).substring(0, 2)}
-                          </div>
-                          <div className="flex flex-col">
-                            <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                              {selectedStaff.staffProfile?.fullName || selectedStaff.email}
-                            </h2>
-                            <span className="text-body-sm font-body-sm text-text-muted">
-                              {roleTitlesKa[selectedStaff.role] || selectedStaff.role} • {selectedStaff.staffProfile?.department}
-                            </span>
-                            <span className="text-label-sm font-label-sm text-text-muted font-mono mt-0.5">
-                              პ/ნ: {selectedStaff.personalId} | {selectedStaff.email}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+              {/* Active Selection Action Banner (Identical to CRM Work Registry) */}
+              {selectedIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-medium animate-fadeIn">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="material-symbols-outlined text-[18px] text-primary">check_circle</span>
+                    <span>
+                      მონიშნულია <strong className="font-mono">{selectedList.length}</strong> ჩანაწერი — სულ {filteredStaff.length}-დან
+                    </span>
 
-                      <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-border-subtle/70 text-body-sm font-body-sm">
-                        <div>
-                          <span className="text-label-sm text-text-muted block">ტელეფონი:</span>
-                          <span className="font-medium text-text-primary font-mono">{selectedStaff.phone || 'მითითებული არაა'}</span>
-                        </div>
-                        <div>
-                          <span className="text-label-sm text-text-muted block">სისტემური როლი:</span>
-                          <span className="font-medium text-primary font-semibold">{selectedStaff.role}</span>
-                        </div>
-                      </div>
-
-                      {/* HR Employment Status & Termination Control */}
-                      <div className="mt-3 pt-3 border-t border-border-subtle/70 space-y-2.5">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="text-xs font-bold text-text-primary flex items-center gap-1">
-                            <span className="material-symbols-outlined text-sm text-indigo-600">badge</span>
-                            HR დასაქმების სტატუსი &amp; წვდომის კონტროლი
+                    {selectedIds.length === 1 && selectedList.length === 1 && (() => {
+                      const sel = selectedList[0];
+                      const selMeta = resolveHrStatusMeta(sel);
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-2.5 border-l border-blue-200/90">
+                          <span
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white border border-blue-200 font-mono font-bold text-primary text-[11px]"
+                            title="პირადი ნომერი"
+                          >
+                            {sel.personalId}
                           </span>
-                          <span className="text-[11px] font-mono text-text-muted">
-                            წვდომა: {(selectedStaff.allowedPages || []).length} გვერდი
+
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${selMeta.badgeClass}`}
+                            title="დასაქმების სტატუსი"
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${selMeta.dotClass}`} />
+                            {selMeta.shortLabel}
+                          </span>
+
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-white border-blue-200 text-slate-700 font-mono">
+                            • წვდომა: {(sel.allowedPages || []).length} გვერდი
                           </span>
                         </div>
-
-                        {selectedStaff.status === 'PENDING_ADMIN_APPROVAL' && (
-                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                            თანამშრომელი ელოდება <strong>ადმინისტრატორის</strong> მიერ გვერდებზე წვდომის დადასტურებას და ერთჯერადი პაროლის გაგზავნას ელფოსტაზე.
-                          </div>
-                        )}
-
-                        {selectedStaff.employmentStatus === 'TERMINATED' && (
-                          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900">
-                            <strong>HR სტატუსი: გაშვებული (TERMINATED)</strong>
-                            {selectedStaff.terminationReason ? ` — ${selectedStaff.terminationReason}` : ''}
-                            <div className="mt-0.5 text-[11px]">
-                              {selectedStaff.needsAccessRevocation
-                                ? '⚠️ კონკრეტულ გვერდებზე წვდომის შეწყვეტას ახორციელებს ადმინისტრატორი (/ops).'
-                                : '✅ გვერდებზე წვდომა შეწყვეტილია ადმინისტრატორის მიერ.'}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex flex-col sm:flex-row gap-2">
-                          <input
-                            type="text"
-                            value={terminationReasonInput}
-                            onChange={(e) => setTerminationReasonInput(e.target.value)}
-                            placeholder="მიზეზი / შენიშვნა სტატუსის ცვლილებაზე (არასავალდებულო)"
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-border-subtle rounded-lg text-xs"
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'ACTIVE'}
-                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'ACTIVE')}
-                            className="px-2.5 py-1 rounded-md text-xs font-semibold border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            აქტიური (მომუშავე)
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'ON_LEAVE'}
-                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'ON_LEAVE')}
-                            className="px-2.5 py-1 rounded-md text-xs font-semibold border border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 disabled:opacity-40 cursor-pointer"
-                          >
-                            შვებულებაში
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isUpdatingStatus || selectedStaff.employmentStatus === 'TERMINATED'}
-                            onClick={() => handleChangeEmploymentStatus(selectedStaff.id, 'TERMINATED')}
-                            className="px-2.5 py-1 rounded-md text-xs font-bold border border-rose-300 bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 cursor-pointer"
-                          >
-                            გაშვება (TERMINATED)
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="p-4 space-y-4">
-                      {/* Address Snapshot */}
-                      <div className="bg-slate-50 p-3 rounded-lg border border-border-subtle text-xs space-y-1">
-                        <div className="font-semibold text-text-primary flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-sm text-primary">home</span>
-                          მისამართის რეკვიზიტები
-                        </div>
-                        <p className="text-text-muted">
-                          <strong>იურიდიული:</strong> {selectedStaff.staffProfile?.legalAddress || 'მითითებული არაა'}
-                        </p>
-                        <p className="text-text-muted">
-                          <strong>ფაქტობრივი:</strong> {selectedStaff.staffProfile?.actualAddress || 'მითითებული არაა'}
-                        </p>
-                      </div>
-
-                      {/* Contact Person Details */}
-                      {selectedStaff.staffProfile?.contactPersons && selectedStaff.staffProfile.contactPersons.length > 0 ? (
-                        <div className="bg-blue-50/60 p-3 rounded-lg border border-blue-200 text-xs space-y-1">
-                          <div className="font-semibold text-primary flex items-center gap-1.5">
-                            <span className="material-symbols-outlined text-sm">contact_emergency</span>
-                            საკონტაქტო / სანდო პირი (მინდობილი)
-                          </div>
-                          {selectedStaff.staffProfile.contactPersons.map((cp: any, idx: number) => (
-                            <div key={idx} className="pt-1 border-t border-blue-100 first:border-0 first:pt-0">
-                              <p className="font-semibold text-slate-800">
-                                {cp.firstName} {cp.lastName} ({cp.relationType})
-                              </p>
-                              <p className="text-slate-600 font-mono">ტელ: {cp.phone}</p>
-                              {cp.email && <p className="text-slate-600">ელფოსტა: {cp.email}</p>}
-                              {cp.address && <p className="text-slate-600">მისამართი: {cp.address}</p>}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="p-3 rounded-lg border border-dashed border-border-subtle text-xs text-text-muted text-center">
-                          საკონტაქტო პირი ჯერ არ არის დამატებული
-                        </div>
-                      )}
-                    </div>
+                      );
+                    })()}
                   </div>
 
-                  {/* RECOMMENDATIONS & HR QUOTA MONITORING CARD */}
-                  <div className="bg-surface-card border border-border-subtle rounded-xl shadow-sm overflow-hidden flex flex-col">
-                    {/* Header */}
-                    <div className="p-4 bg-gradient-to-r from-slate-50 to-blue-50/50 border-b border-border-subtle flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">
-                          <span className="material-symbols-outlined text-[20px]">rate_review</span>
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-sm text-text-primary">
-                            ანალიტიკოსის შეფასებები & HR კვოტა
-                          </h3>
-                          <p className="text-[11px] text-text-muted">
-                            კვოტები: 3 კრიტიკული • 5 შენიშვნა • 10 საშუალო • 10 დადებითი
-                          </p>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20">
-                        {selectedQuotas.total} შეფასება
-                      </span>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!allFilteredSelected && (
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllFiltered}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-primary font-bold text-[11px] transition cursor-pointer"
+                      >
+                        ყველას მონიშვნა ({filteredStaff.length})
+                      </button>
+                    )}
 
-                    <div className="p-4 space-y-4">
-                      {/* 4 Quota Threshold Cards */}
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {/* 1. Critical Quota (Limit: 3) */}
-                        <div
-                          className={`p-3 rounded-lg border transition ${
-                            selectedQuotas.criticalTriggered
-                              ? 'bg-rose-50/90 border-rose-300 ring-2 ring-rose-400/30'
-                              : 'bg-slate-50 border-border-subtle'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-rose-800 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[15px]">dangerous</span>
-                              კრიტიკული
-                            </span>
-                            <span
-                              className={`font-mono font-bold text-xs ${
-                                selectedQuotas.criticalTriggered ? 'text-rose-700' : 'text-slate-600'
-                              }`}
+                    <button
+                      type="button"
+                      onClick={clearSelection}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-[11px] transition cursor-pointer"
+                    >
+                      მონიშვნის მოხსნა
+                    </button>
+
+                    {/* Single Action Button opening full Staff Dossier Card Modal */}
+                    {selectedIds.length === 1 && selectedList.length === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => openModalWithTab(selectedList[0], 'overview')}
+                        className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-[#0A37CA] text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">badge</span>
+                        <span>თანამშრომლის დოსიეს გახსნა</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => exportHrToExcel(selectedList)}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">download</span>
+                      <span>მონიშნულის ექსპორტი ({selectedList.length})</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Summary Row (Matching CRM Registry) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-text-muted px-1">
+                <div className="flex items-center gap-2">
+                  <span>
+                    ნაჩვენებია <strong className="text-text-primary">{paginatedStaff.length}</strong> ჩანაწერი {filteredStaff.length}-დან
+                  </span>
+                  {activeHrFiltersCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-primary text-[11px] font-semibold">
+                      ფილტრი აქტიურია ({activeHrFiltersCount})
+                    </span>
+                  )}
+                  <span className="hidden md:inline text-[11px] text-text-muted/80">
+                    • ჩანაწერის მონიშვნისას გამოჩნდება მოქმედებები • ორმაგი კლიკით იხსნება დოსიეს ბარათი
+                  </span>
+                </div>
+                <span className="font-mono text-[11px]">
+                  სულ შტატი: <strong className="text-text-primary">{staffList.length}</strong>
+                </span>
+              </div>
+
+              {/* Standardized Table with Left Checkboxes */}
+              <div className="overflow-x-auto rounded-xl border border-border-subtle shadow-2xs">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
+                      <th className="py-3 px-3 text-center w-10">
+                        <input
+                          type="checkbox"
+                          checked={allFilteredSelected}
+                          onChange={toggleSelectAllFiltered}
+                          title="ყველას მონიშვნა"
+                          className="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                        />
+                      </th>
+                      <th className="py-3 px-4">პირადი ნომერი (პ/ნ)</th>
+                      <th className="py-3 px-4">თანამშრომელი</th>
+                      <th className="py-3 px-4">პოზიცია &amp; დეპარტამენტი</th>
+                      <th className="py-3 px-4">ტელეფონი</th>
+                      <th className="py-3 px-4">ელ-ფოსტა</th>
+                      <th className="py-3 px-4">დასაქმების სტატუსი</th>
+                      <th className="py-3 px-4">დამატების თარიღი</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
+                    {loadingStaff && (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-text-muted">
+                          <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
+                            sync
+                          </span>
+                          თანამშრომელთა რეესტრი იტვირთება...
+                        </td>
+                      </tr>
+                    )}
+
+                    {!loadingStaff && paginatedStaff.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-12 text-center text-text-muted">
+                          <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
+                            person_off
+                          </span>
+                          მითითებული ფილტრებით თანამშრომლები არ მოიძებნა
+                        </td>
+                      </tr>
+                    )}
+
+                    {!loadingStaff &&
+                      paginatedStaff.map((staff) => {
+                        const isSelected = selectedIds.includes(staff.id);
+                        const name = staff.staffProfile?.fullName || staff.fullName || staff.email;
+                        const quotas = getStaffQuotas(staff.recommendations || []);
+                        const statusMeta = resolveHrStatusMeta(staff);
+
+                        return (
+                          <tr
+                            key={staff.id}
+                            onClick={() => toggleSelect(staff.id)}
+                            onDoubleClick={() => openModalWithTab(staff, 'overview')}
+                            className={`cursor-pointer transition-colors whitespace-nowrap ${
+                              isSelected
+                                ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
+                                : 'hover:bg-slate-50/70'
+                            }`}
+                          >
+                            <td
+                              className="py-3 px-3 text-center"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              {selectedQuotas.critical} / 3
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                selectedQuotas.criticalTriggered ? 'bg-rose-600' : 'bg-rose-400'
-                              }`}
-                              style={{ width: `${Math.min(100, (selectedQuotas.critical / 3) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                            {selectedQuotas.criticalTriggered
-                              ? '🚨 დისციპლინური კვოტა გადაჭარბებულია!'
-                              : `დარჩენილია ${Math.max(0, 3 - selectedQuotas.critical)} კრიტიკული`}
-                          </span>
-                        </div>
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelect(staff.id)}
+                                className="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
+                              />
+                            </td>
 
-                        {/* 2. Warning Quota (Limit: 5) */}
-                        <div
-                          className={`p-3 rounded-lg border transition ${
-                            selectedQuotas.warningTriggered
-                              ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-400/30'
-                              : 'bg-slate-50 border-border-subtle'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-amber-800 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[15px]">warning</span>
-                              შენიშვნა
-                            </span>
-                            <span
-                              className={`font-mono font-bold text-xs ${
-                                selectedQuotas.warningTriggered ? 'text-amber-700' : 'text-slate-600'
-                              }`}
-                            >
-                              {selectedQuotas.warning} / 5
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                selectedQuotas.warningTriggered ? 'bg-amber-600' : 'bg-amber-400'
-                              }`}
-                              style={{ width: `${Math.min(100, (selectedQuotas.warning / 5) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                            {selectedQuotas.warningTriggered
-                              ? '⚠️ გადამზადების კვოტა გადაჭარბებულია!'
-                              : `დარჩენილია ${Math.max(0, 5 - selectedQuotas.warning)} შენიშვნა`}
-                          </span>
-                        </div>
+                            <td className="py-3 px-4 font-mono font-bold text-text-primary text-[13px]">
+                              {staff.personalId}
+                            </td>
 
-                        {/* 3. Neutral Quota (Limit: 10) */}
-                        <div
-                          className={`p-3 rounded-lg border transition ${
-                            selectedQuotas.neutralTriggered
-                              ? 'bg-blue-50/90 border-blue-300 ring-2 ring-blue-400/30'
-                              : 'bg-slate-50 border-border-subtle'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-blue-800 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[15px]">trending_flat</span>
-                              საშუალო
-                            </span>
-                            <span
-                              className={`font-mono font-bold text-xs ${
-                                selectedQuotas.neutralTriggered ? 'text-blue-700' : 'text-slate-600'
-                              }`}
-                            >
-                              {selectedQuotas.neutral} / 10
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                selectedQuotas.neutralTriggered ? 'bg-blue-600' : 'bg-blue-400'
-                              }`}
-                              style={{ width: `${Math.min(100, (selectedQuotas.neutral / 10) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                            {selectedQuotas.neutralTriggered
-                              ? '🟡 მოტივაციის ლიმიტი მიღწეულია'
-                              : `დარჩენილია ${Math.max(0, 10 - selectedQuotas.neutral)} საშუალო`}
-                          </span>
-                        </div>
-
-                        {/* 4. Positive Quota (Limit: 10) */}
-                        <div
-                          className={`p-3 rounded-lg border transition ${
-                            selectedQuotas.positiveTriggered
-                              ? 'bg-emerald-50/90 border-emerald-300 ring-2 ring-emerald-400/30'
-                              : 'bg-slate-50 border-border-subtle'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-emerald-800 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-[15px]">military_tech</span>
-                              დადებითი
-                            </span>
-                            <span
-                              className={`font-mono font-bold text-xs ${
-                                selectedQuotas.positiveTriggered ? 'text-emerald-700' : 'text-slate-600'
-                              }`}
-                            >
-                              {selectedQuotas.positive} / 10
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-200 h-1.5 rounded-full mt-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                selectedQuotas.positiveTriggered ? 'bg-emerald-600' : 'bg-emerald-400'
-                              }`}
-                              style={{ width: `${Math.min(100, (selectedQuotas.positive / 10) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                            {selectedQuotas.positiveTriggered
-                              ? '🌟 ეკუთვნის ბონუსი / დაწინაურება!'
-                              : `დარჩენილია ${Math.max(0, 10 - selectedQuotas.positive)} დადებითი`}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Active Quota Action Alerts Banners */}
-                      {selectedQuotas.activeAlerts.map((alert) => (
-                        <div
-                          key={alert.id}
-                          className={`p-3.5 rounded-xl border flex items-start gap-3 shadow-2xs animate-fadeIn ${alert.bgClass} ${alert.borderClass}`}
-                        >
-                          <span className={`material-symbols-outlined text-[24px] shrink-0 ${alert.textClass}`}>
-                            {alert.icon}
-                          </span>
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <h4 className={`text-xs font-bold ${alert.textClass}`}>{alert.title}</h4>
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/80 shadow-2xs">
-                                {alert.badge}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-700 leading-relaxed">{alert.description}</p>
-                            <div className="text-[11px] font-semibold text-slate-900 pt-1.5 border-t border-black/5 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-xs text-primary">task_alt</span>
-                              <span>{alert.action}</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-
-                      {/* Chronological List of Recommendations */}
-                      <div className="space-y-2 pt-2 border-t border-border-subtle">
-                        <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
-                          <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-sm text-primary">history</span>
-                            მიღებული შეფასებების რეესტრი
-                          </span>
-                          <span className="text-text-muted font-normal text-[11px]">
-                            {selectedStaff.recommendations?.length || 0} ჩანაწერი
-                          </span>
-                        </div>
-
-                        {(!selectedStaff.recommendations || selectedStaff.recommendations.length === 0) ? (
-                          <div className="p-6 rounded-lg border border-dashed border-border-subtle text-center text-xs text-text-muted">
-                            <span className="material-symbols-outlined text-2xl text-slate-300 block mb-1">chat</span>
-                            თანამშრომელზე ანალიტიკოსის შეფასება ჯერ არ დაფიქსირებულა
-                          </div>
-                        ) : (
-                          <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
-                            {selectedStaff.recommendations.map((rec: any) => {
-                              const badge = getRecommendationBadge(rec.rating);
-                              const dateStr = new Date(rec.createdAt).toLocaleDateString('ka-GE', {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              });
-
-                              return (
-                                <div
-                                  key={rec.id}
-                                  className="p-3 rounded-lg border border-border-subtle bg-slate-50/70 hover:bg-slate-50 transition space-y-1.5 text-xs"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.bg}`}
-                                    >
-                                      <span className="material-symbols-outlined text-[12px]">{badge.icon}</span>
-                                      {badge.label}
-                                    </span>
-                                    <span className="text-[10px] text-text-muted font-mono">{dateStr}</span>
-                                  </div>
-
-                                  {rec.title && (
-                                    <h5 className="font-bold text-slate-900 text-xs">{rec.title}</h5>
-                                  )}
-
-                                  <p className="text-slate-700 text-xs leading-relaxed whitespace-pre-wrap">
-                                    {rec.notes}
-                                  </p>
-
-                                  {(rec.actionRequired || rec.recommendedAction) && (
-                                    <div className="p-2 rounded bg-blue-50/80 border border-blue-200 text-blue-900 text-[11px] font-medium flex items-center gap-1.5">
-                                      <span className="material-symbols-outlined text-sm text-primary">bolt</span>
-                                      <span>რეკომენდებული ნაბიჯი: {rec.recommendedAction || 'აუცილებელი რეაგირება'}</span>
-                                    </div>
-                                  )}
-
-                                  <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-200/60 flex items-center justify-between">
-                                    <span>ავტორი: <strong className="text-slate-600">{rec.authorName}</strong></span>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                                  {name.substring(0, 2)}
+                                </div>
+                                <div className="flex flex-col">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-text-primary">{name}</span>
+                                    {(staff.gender || staff.staffProfile?.gender) && (
+                                      <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                        {resolveGenderLabel(staff.gender || staff.staffProfile?.gender)}
+                                      </span>
+                                    )}
+                                    {Array.isArray(staff.documents) && staff.documents.length > 0 && (
+                                      <span className="px-1.5 py-0.2 rounded bg-blue-50 text-primary border border-blue-100 text-[10px] font-semibold font-mono">
+                                        📎 {staff.documents.length}
+                                      </span>
+                                    )}
+                                    {quotas.criticalTriggered && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                        {quotas.critical} კრიტ.
+                                      </span>
+                                    )}
+                                    {quotas.warningTriggered && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                        {quotas.warning} შენ.
+                                      </span>
+                                    )}
+                                    {quotas.positiveTriggered && (
+                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                        ბონუსი ({quotas.positive})
+                                      </span>
+                                    )}
+                                    {quotas.total > 0 && !quotas.criticalTriggered && !quotas.warningTriggered && !quotas.positiveTriggered && (
+                                      <span className="text-[10px] text-slate-500 font-medium">
+                                        • {quotas.total} შეფასება
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                  <div className="p-12 bg-surface-card rounded-xl border border-border-subtle text-center text-text-muted">
-                    აირჩიეთ თანამშრომელი დოსიეს სანახავად
-                  </div>
-                )}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col">
+                                <span className="font-semibold text-text-primary">
+                                  {ROLE_TITLES_KA[staff.role] || staff.role}
+                                </span>
+                                <span className="text-text-muted text-[11px]">
+                                  {staff.staffProfile?.department || staff.department || 'დეპარტამენტი'}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4 font-mono text-slate-700">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[14px] text-slate-400">
+                                  call
+                                </span>
+                                {staff.phone || '—'}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-slate-600">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[14px] text-slate-400">
+                                  mail
+                                </span>
+                                {staff.email}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col gap-1 items-start">
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusMeta.badgeClass}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
+                                  {statusMeta.shortLabel}
+                                </span>
+                                <span className="text-[10px] text-text-muted">
+                                  {staff.status === 'ACTIVE'
+                                    ? `წვდომა: ${(staff.allowedPages || []).length} გვერდი`
+                                    : staff.status === 'PENDING_ADMIN_APPROVAL'
+                                    ? 'ელოდება ადმინს'
+                                    : 'წვდომა შეწყვეტილია'}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono text-[11px] font-semibold">
+                                <span className="material-symbols-outlined text-[13px] text-primary">
+                                  calendar_today
+                                </span>
+                                {formatHrDate(staff.joinedDate || staff.staffProfile?.joinedDate || staff.createdAt)}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
               </div>
-            </div>
+
+              {/* Pagination Footer (CRM Standardized) */}
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-muted">
+                <div className="flex items-center gap-3">
+                  <span>
+                    გვერდი <strong className="text-text-primary font-mono">{currentPage}</strong> / {totalPages}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span>ჩანაწერი გვერდზე:</span>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      className="px-2 py-1 rounded-lg border border-border-subtle bg-white text-xs font-semibold text-text-primary cursor-pointer"
+                    >
+                      <option value={10}>10</option>
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-text-primary cursor-pointer"
+                  >
+                    წინა
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-text-primary cursor-pointer"
+                  >
+                    შემდეგი
+                  </button>
+                </div>
+              </div>
+            </section>
           </main>
         </div>
 
-        {/* REGISTER EMPLOYEE MODAL (Exact 4-step HR modal architecture) */}
+        {/* Employee Dossier & Quota Card Modal (CRM Case Modal Style) */}
+        <HrEmployeeModal
+          staff={modalStaff}
+          initialTab={modalInitialTab}
+          isUpdatingStatus={isUpdatingStatus}
+          onChangeStatus={handleChangeEmploymentStatus}
+          onDossierUpdated={loadStaffData}
+          onClose={() => setModalStaff(null)}
+          onExportSingle={(item) =>
+            exportHrToExcel([item], `debitinfo_hr_${item.personalId || item.id}.xlsx`)
+          }
+        />
+
+        {/* REGISTER EMPLOYEE MODAL (Multi-step HR modal with Gender & Document Uploads) */}
         {isRegisterModalOpen && (
           <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
             <div
               className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
               onClick={() => setIsRegisterModalOpen(false)}
             />
-            <div className="relative bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-border-subtle z-10 space-y-5 animate-in fade-in zoom-in-95 my-8 max-h-[92vh] overflow-y-auto">
+            <div className="relative bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-border-subtle z-10 space-y-5 animate-in fade-in zoom-in-95 my-8 max-h-[92vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm">
@@ -1367,7 +1478,32 @@ export default function HrPage() {
                       />
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-text-primary mb-1">
+                        სქესი <span className="text-red-500">*</span>
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(['MALE', 'FEMALE'] as HrGenderCode[]).map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => setNewGender(g)}
+                            className={`py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                              newGender === g
+                                ? 'bg-primary text-white border-primary shadow-2xs'
+                                : 'bg-white text-text-primary border-border-subtle hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[16px]">
+                              {g === 'MALE' ? 'man' : 'woman'}
+                            </span>
+                            <span>{GENDER_LABELS_KA[g]}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
                       <label className="block text-xs font-semibold text-text-primary mb-1">
                         საკონტაქტო ტელეფონი
                       </label>
@@ -1485,7 +1621,61 @@ export default function HrPage() {
                   </div>
                 </div>
 
-                {/* Step 4: Contact Person (Collapsible Dropdown Accordion) */}
+                {/* Step 4: Employee Required Documentation Upload (Collapsible Accordion, Gender-scoped Checklist + Custom Docs) */}
+                <div className="pt-2">
+                  <div className="border border-border-subtle rounded-xl overflow-hidden bg-surface-bg/40">
+                    <button
+                      type="button"
+                      onClick={() => setIsDocumentsSectionOpen((prev) => !prev)}
+                      className="w-full px-4 py-3 bg-slate-50/80 hover:bg-slate-100 flex items-center justify-between transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                          <span className="material-symbols-outlined text-[16px]">folder_open</span>
+                        </div>
+                        <div className="text-left">
+                          <div className="text-xs font-bold text-text-primary flex items-center gap-1.5 flex-wrap">
+                            <span>4. დოკუმენტური მასალა ({GENDER_LABELS_KA[newGender]})</span>
+                            <span className="text-[10px] font-normal text-primary bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded font-mono">
+                              ატვირთულია: {newDocuments.length} ფაილი
+                            </span>
+                            <span className="text-[10px] font-normal text-text-muted bg-white border border-border-subtle px-1.5 py-0.2 rounded">
+                              ჩამოსაშლელი
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-text-muted">
+                            პირადობა, უწყება, სამხედრო ბილეთი, ცნობები, CV და სხვა ფაილები
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 text-text-muted shrink-0">
+                        <span className="text-xs font-medium">
+                          {isDocumentsSectionOpen ? 'აკეცვა' : 'ატვირთვა / გაშლა'}
+                        </span>
+                        <span
+                          className={`material-symbols-outlined text-lg transition-transform duration-200 ${
+                            isDocumentsSectionOpen ? 'rotate-180 text-primary' : ''
+                          }`}
+                        >
+                          expand_more
+                        </span>
+                      </div>
+                    </button>
+
+                    {isDocumentsSectionOpen && (
+                      <div className="p-4 bg-white border-t border-border-subtle animate-in fade-in slide-in-from-top-2 duration-200">
+                        <HrDocumentsChecklistUpload
+                          gender={newGender}
+                          documents={newDocuments}
+                          onChange={setNewDocuments}
+                          disabled={isSubmitting}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Step 5: Contact Person (Collapsible Dropdown Accordion) */}
                 <div className="pt-2">
                   <div className="border border-border-subtle rounded-xl overflow-hidden bg-surface-bg/40">
                     <button

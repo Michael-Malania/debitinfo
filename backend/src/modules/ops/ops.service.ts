@@ -9,6 +9,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UserRole, EntityType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { MailService } from './mail.service';
 import {
   SYSTEM_PAGES,
@@ -56,12 +58,25 @@ export interface CreateHrDto {
   password?: string;
 }
 
+export interface HrEmployeeDocumentDto {
+  id: string;
+  docType: string;
+  docLabel: string;
+  fileName: string;
+  fileUrl: string;
+  mimeType?: string;
+  fileSize?: string;
+  uploadedAt?: string;
+  uploadedByName?: string;
+}
+
 export interface CreateHrEmployeeDto {
   email: string;
   personalId: string;
   fullName?: string;
   firstName?: string;
   lastName?: string;
+  gender?: 'MALE' | 'FEMALE' | string;
   legalAddress?: string;
   actualAddress?: string;
   role: EmployeeAssignableRole;
@@ -69,6 +84,7 @@ export interface CreateHrEmployeeDto {
   phone?: string;
   internalExt?: string;
   contactPerson?: ContactPersonDto;
+  documents?: HrEmployeeDocumentDto[];
 }
 
 export interface UpdateStaffDto {
@@ -88,12 +104,14 @@ export interface UpdateStaffDto {
 export interface UpdateHrEmployeeDossierDto {
   firstName?: string;
   lastName?: string;
+  gender?: 'MALE' | 'FEMALE' | string;
   phone?: string;
   legalAddress?: string;
   actualAddress?: string;
   department?: string;
   role?: EmployeeAssignableRole;
   contactPerson?: ContactPersonDto;
+  documents?: HrEmployeeDocumentDto[];
 }
 
 export interface ApproveEmployeeAccessDto {
@@ -109,7 +127,7 @@ export interface UpdatePageAccessDto {
 }
 
 export interface UpdateHrEmploymentStatusDto {
-  status: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED';
+  status: 'ACTIVE' | 'ON_LEAVE' | 'MATERNITY_LEAVE' | 'SICK_LEAVE' | 'TERMINATED';
   reason?: string;
 }
 
@@ -124,6 +142,78 @@ export class OpsService {
 
   getSystemPages() {
     return SYSTEM_PAGES;
+  }
+
+  private sanitizeDocuments(docs?: HrEmployeeDocumentDto[] | null, actorName?: string) {
+    if (!Array.isArray(docs)) return [];
+    const cleaned: HrEmployeeDocumentDto[] = [];
+    for (const item of docs) {
+      if (!item || !item.fileUrl || !item.fileName) continue;
+      cleaned.push({
+        id: String(item.id || crypto.randomUUID()),
+        docType: String(item.docType || 'OTHER').trim(),
+        docLabel: String(item.docLabel || item.docType || 'დოკუმენტი').trim(),
+        fileName: String(item.fileName).trim(),
+        fileUrl: String(item.fileUrl).trim(),
+        mimeType: item.mimeType ? String(item.mimeType) : 'application/octet-stream',
+        fileSize: item.fileSize ? String(item.fileSize) : '',
+        uploadedAt: item.uploadedAt ? String(item.uploadedAt) : new Date().toISOString(),
+        uploadedByName: item.uploadedByName || actorName || 'HR მენეჯერი',
+      });
+    }
+    return cleaned;
+  }
+
+  async saveUploadedHrDocument(req: any) {
+    if (typeof req.isMultipart !== 'function' || !req.isMultipart()) {
+      throw new BadRequestException('მოთხოვნა უნდა იყოს multipart/form-data ფორმატში');
+    }
+
+    let originalName = 'hr_document.pdf';
+    let mimeType = 'application/octet-stream';
+    let buffer: Buffer | null = null;
+
+    for await (const part of req.parts()) {
+      if (part.type === 'file') {
+        originalName = part.filename || 'hr_document.pdf';
+        mimeType = part.mimetype || 'application/octet-stream';
+        buffer = await part.toBuffer();
+        break;
+      }
+    }
+
+    if (!buffer || buffer.length === 0) {
+      throw new BadRequestException('დოკუმენტის ფაილი არ არის არჩეული');
+    }
+
+    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'documents');
+    if (!fs.existsSync(uploadsDir)) {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+    }
+
+    const ext = path.extname(originalName) || '.pdf';
+    const safeBase = path
+      .basename(originalName, ext)
+      .replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
+    const uniqueFileName = `hrdoc_${Date.now()}_${safeBase}${ext}`;
+    const filePath = path.join(uploadsDir, uniqueFileName);
+
+    await fs.promises.writeFile(filePath, buffer);
+
+    const sizeBytes = buffer.length;
+    const fileSize =
+      sizeBytes >= 1024 * 1024
+        ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+        : sizeBytes >= 1024
+        ? `${(sizeBytes / 1024).toFixed(1)} KB`
+        : `${sizeBytes} B`;
+
+    return {
+      fileUrl: `/uploads/documents/${uniqueFileName}`,
+      fileName: originalName,
+      mimeType,
+      fileSize,
+    };
   }
 
   private generateOneTimePassword(): string {
@@ -245,10 +335,12 @@ export class OpsService {
       fullName,
       firstName: fn,
       lastName: ln,
+      gender: u.staffProfile?.gender || null,
       legalAddress: u.staffProfile?.legalAddress || u.individualProfile?.legalAddress || '',
       actualAddress: u.staffProfile?.actualAddress || u.individualProfile?.actualAddress || '',
       department: u.staffProfile?.department || this.getDefaultDepartment(u.role),
       internalExt: u.staffProfile?.internalExt || '—',
+      documents: Array.isArray(u.staffProfile?.documents) ? u.staffProfile.documents : [],
       joinedDate: u.staffProfile?.joinedDate || u.createdAt,
       registeredByHrId: u.staffProfile?.registeredByHrId || null,
       registeredByHrName: u.staffProfile?.registeredByHrName || null,
@@ -463,6 +555,10 @@ export class OpsService {
     const legalAddr = dto.legalAddress?.trim() || null;
     const actualAddr = dto.actualAddress?.trim() || legalAddr || 'თბილისი';
     const hrName = this.resolveActorName(hrUser, 'HR მენეჯერი');
+    const cleanGender =
+      dto.gender === 'MALE' || dto.gender === 'FEMALE' ? dto.gender : null;
+    const cleanDocs = this.sanitizeDocuments(dto.documents, hrName);
+    const idCardDoc = cleanDocs.find((d) => d.docType === 'ID_CARD');
 
     const newUser = await this.prisma.user.create({
       data: {
@@ -489,10 +585,13 @@ export class OpsService {
             fullName,
             firstName,
             lastName,
+            gender: cleanGender,
             legalAddress: legalAddr,
             actualAddress: actualAddr,
             department: dto.department?.trim() || this.getDefaultDepartment(targetRole),
             internalExt: dto.internalExt || `${Math.floor(100 + Math.random() * 899)}`,
+            idCardCopyUrl: idCardDoc?.fileUrl || null,
+            documents: cleanDocs as any,
             status: 'PENDING_APPROVAL',
             registeredByHrId: hrUser?.id || null,
             registeredByHrName: hrName,
@@ -741,9 +840,17 @@ export class OpsService {
       throw new ForbiddenException('HR-ს არ შეუძლია ადმინისტრატორის ან HR-ის სტატუსის შეცვლა');
     }
 
-    const allowedStatuses = ['ACTIVE', 'ON_LEAVE', 'TERMINATED'];
+    const allowedStatuses = [
+      'ACTIVE',
+      'ON_LEAVE',
+      'MATERNITY_LEAVE',
+      'SICK_LEAVE',
+      'TERMINATED',
+    ];
     if (!allowedStatuses.includes(dto.status)) {
-      throw new BadRequestException('დასაშვები სტატუსები: ACTIVE, ON_LEAVE, TERMINATED');
+      throw new BadRequestException(
+        'დასაშვები სტატუსები: ACTIVE, ON_LEAVE, MATERNITY_LEAVE, SICK_LEAVE, TERMINATED',
+      );
     }
 
     const hrName = this.resolveActorName(hrUser, 'HR მენეჯერი');
@@ -795,11 +902,18 @@ export class OpsService {
       },
     });
 
+    const statusMessageMap: Record<string, string> = {
+      TERMINATED:
+        'თანამშრომლის HR სტატუსი შეიცვალა „გაშვებულზე“. გვერდებზე წვდომის შეწყვეტას განახორციელებს ადმინისტრატორი.',
+      ON_LEAVE: 'თანამშრომლის HR სტატუსი შეიცვალა „შვებულებაში“.',
+      MATERNITY_LEAVE: 'თანამშრომლის HR სტატუსი შეიცვალა „დეკრეტში (დეკრეტი)“.',
+      SICK_LEAVE: 'თანამშრომლის HR სტატუსი შეიცვალა „ბიულეტენზე (ბიულეტინი)“.',
+      ACTIVE: 'თანამშრომლის HR სტატუსი განახლდა „აქტიურზე (მომუშავე)“.',
+    };
+
     return {
       success: true,
-      message: isTerminated
-        ? 'თანამშრომლის HR სტატუსი შეიცვალა „გაშვებულზე“. გვერდებზე წვდომის შეწყვეტას განახორციელებს ადმინისტრატორი.'
-        : 'თანამშრომლის HR სტატუსი განახლდა.',
+      message: statusMessageMap[dto.status] || 'თანამშრომლის HR სტატუსი განახლდა.',
       user: this.formatStaffMember(updated),
     };
   }
@@ -827,6 +941,14 @@ export class OpsService {
     const lastName = dto.lastName !== undefined ? dto.lastName.trim() : user.staffProfile?.lastName;
     const fullName =
       firstName && lastName ? `${firstName} ${lastName}` : user.staffProfile?.fullName || user.email;
+    const hrName = this.resolveActorName(hrUser, 'HR მენეჯერი');
+    const nextGender =
+      dto.gender === 'MALE' || dto.gender === 'FEMALE'
+        ? dto.gender
+        : undefined;
+    const hasDocsUpdate = Array.isArray(dto.documents);
+    const cleanDocs = hasDocsUpdate ? this.sanitizeDocuments(dto.documents, hrName) : undefined;
+    const idCardDoc = cleanDocs?.find((d) => d.docType === 'ID_CARD');
 
     const updatedUser = await this.prisma.user.update({
       where: { id },
@@ -839,17 +961,23 @@ export class OpsService {
               fullName,
               firstName: firstName || null,
               lastName: lastName || null,
+              gender: nextGender || null,
               legalAddress: dto.legalAddress?.trim() || null,
               actualAddress: dto.actualAddress?.trim() || null,
               department: dto.department?.trim() || this.getDefaultDepartment(user.role),
+              idCardCopyUrl: idCardDoc?.fileUrl || null,
+              documents: (cleanDocs || []) as any,
             },
             update: {
               fullName,
               firstName: firstName !== undefined ? firstName : undefined,
               lastName: lastName !== undefined ? lastName : undefined,
+              gender: nextGender,
               legalAddress: dto.legalAddress !== undefined ? dto.legalAddress.trim() : undefined,
               actualAddress: dto.actualAddress !== undefined ? dto.actualAddress.trim() : undefined,
               department: dto.department !== undefined ? dto.department.trim() : undefined,
+              idCardCopyUrl: idCardDoc ? idCardDoc.fileUrl : undefined,
+              documents: hasDocsUpdate ? (cleanDocs as any) : undefined,
             },
           },
         },

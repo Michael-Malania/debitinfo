@@ -207,6 +207,7 @@ model StaffProfile {
   fullName       String
   firstName      String?
   lastName       String?
+  gender         String?   // MALE, FEMALE
   legalAddress   String?
   actualAddress  String?
   photoUrl       String?
@@ -214,6 +215,7 @@ model StaffProfile {
   salaryCardNo   String?   // Encrypted
   idCardCopyUrl  String?   // Secure document path
   contractUrl    String?   // Secure employment agreement
+  documents      Json?     // Array<{ id, docType, docLabel, fileName, fileUrl, mimeType, fileSize, uploadedAt, uploadedByName }>
   internalExt         String?
   status              String    @default("ACTIVE") // PENDING_APPROVAL, ACTIVE, ON_LEAVE, TERMINATED
   joinedDate          DateTime  @default(now())

@@ -499,7 +499,7 @@ export default function ContentManagerPage() {
           </div>
         )}
 
-        {/* WORDPRESS-LIKE SPLIT BODY */}
+        {/* CMS SPLIT BODY */}
         <div className="flex-1 flex min-h-[calc(100vh-4rem)]">
           {/* LEFT CMS SIDEBAR */}
           <aside
@@ -510,7 +510,7 @@ export default function ContentManagerPage() {
             <div className="p-3 space-y-1.5">
               {isSidebarOpen && (
                 <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  WordPress მართვის პანელი
+                  კონტენტის მართვის პანელი
                 </div>
               )}
 
@@ -615,7 +615,7 @@ export default function ContentManagerPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
                         <h1 className="text-headline-lg font-bold text-text-primary">
-                          კონტენტ მენეჯერის პანელი (WordPress CMS)
+                          კონტენტ მენეჯერის პანელი (CMS)
                         </h1>
                         <p className="text-body-sm text-text-muted mt-1">
                           მართეთ საიტის გვერდები, ტექსტური ბლოკები, სიახლეები, ივენთები და მედია ერთიან სივრცეში.

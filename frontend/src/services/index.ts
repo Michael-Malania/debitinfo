@@ -1491,6 +1491,7 @@ export const opsBackendService = {
     fullName?: string;
     firstName?: string;
     lastName?: string;
+    gender?: 'MALE' | 'FEMALE';
     personalId: string;
     legalAddress?: string;
     actualAddress?: string;
@@ -1498,11 +1499,44 @@ export const opsBackendService = {
     department?: string;
     phone?: string;
     contactPerson?: ContactPersonInfo;
+    documents?: Array<{
+      id: string;
+      docType: string;
+      docLabel: string;
+      fileName: string;
+      fileUrl: string;
+      mimeType?: string;
+      fileSize?: string;
+      uploadedAt?: string;
+    }>;
   }): Promise<any> {
     return await apiFetch('/api/v1/ops/hr/employees', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async uploadHrDocument(file: File): Promise<{
+    fileUrl: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: string;
+  }> {
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${BASE_URL}/api/v1/ops/hr/documents/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message || 'დოკუმენტის ფაილის ატვირთვა ვერ მოხერხდა');
+    }
+    return json?.data ?? json;
   },
 
   async updateHrEmployeeDossier(id: string, data: any): Promise<any> {
@@ -1514,7 +1548,7 @@ export const opsBackendService = {
 
   async updateHrEmploymentStatus(
     id: string,
-    data: { status: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED'; reason?: string },
+    data: { status: 'ACTIVE' | 'ON_LEAVE' | 'MATERNITY_LEAVE' | 'SICK_LEAVE' | 'TERMINATED'; reason?: string },
   ): Promise<any> {
     return await apiFetch(`/api/v1/ops/hr/employees/${id}/employment-status`, {
       method: 'PATCH',
