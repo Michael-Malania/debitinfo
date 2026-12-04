@@ -25,32 +25,32 @@ const HR_STAFF_ROLE_OPTIONS = [
   {
     role: 'FIELD_OFFICER' as const,
     department: 'საველე მონიტორინგი & ინსპექცია',
-    label: '📍 ვიზიტორი — მონიტორინგი & ინსპექცია (Visits & Inspection)',
+    label: 'ვიზიტორი',
   },
   {
     role: 'ANALYST' as const,
     department: 'რისკების ანალიტიკა & რეესტრი',
-    label: '📊 ანალიტიკოსი — რისკების ანალიტიკა & რეესტრი (Risk Analysis & Registry)',
+    label: 'ანალიტიკოსი',
   },
   {
     role: 'OPERATOR' as const,
     department: 'ქოლ-ცენტრი & მოლაპარაკებები (CRM)',
-    label: '🎧 კრედიტ მენეჯერი — მოლაპარაკებები & CRM (Call Center)',
+    label: 'კრედიტ მენეჯერი',
   },
   {
     role: 'LEGAL' as const,
     department: 'იურიდიული დეპარტამენტი & სააღსრულებო',
-    label: '⚖️ იურისტი — იურიდიული დეპარტამენტი & სააღსრულებო (Legal & Enforcement)',
+    label: 'იურისტი',
   },
   {
     role: 'ACCOUNTANT' as const,
     department: 'ფინანსური აღრიცხვა & ბუღალტერია',
-    label: '💼 მთავარი ბუღალტერი — ფინანსური აღრიცხვა & გადახდების დასტური (Finance & Accounting)',
+    label: 'მთავარი ბუღალტერი',
   },
   {
     role: 'CONTENT_MANAGER' as const,
     department: 'საიტის კონტენტი & მედია მართვა (CMS)',
-    label: '📰 კონტენტ მენეჯერი — საიტის სექციები, მედია & სიახლეები (CMS)',
+    label: 'კონტენტ მენეჯერი',
   },
 ];
 
