@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { authService } from '@/services';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 
 export type HrSidebarViewType = 'ALL' | 'PENDING' | 'TERMINATED';
 
@@ -91,6 +92,7 @@ export default function HrSidebar({
 }: HrSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [internalIsOpen, setInternalIsOpen] = useState<boolean>(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
@@ -214,9 +216,10 @@ export default function HrSidebar({
           {/* + New Employee Registration CTA */}
           <button
             type="button"
+            disabled={isMonitoringMode}
             onClick={handleRegisterClick}
-            title="+ ახალი თანამშრომლის რეგისტრაცია"
-            className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-all cursor-pointer hover:scale-105 active:scale-95"
+            title={disabledTitle || '+ ახალი თანამშრომლის რეგისტრაცია'}
+            className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-all cursor-pointer hover:scale-105 active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[20px]">person_add</span>
           </button>
@@ -277,8 +280,10 @@ export default function HrSidebar({
             <div className="pt-2.5 pb-1">
               <button
                 type="button"
+                disabled={isMonitoringMode}
+                title={disabledTitle}
                 onClick={handleRegisterClick}
-                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm shadow-emerald-600/20 transition-all cursor-pointer active:scale-95"
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm shadow-emerald-600/20 transition-all cursor-pointer active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined text-[18px]">person_add</span>
                 <span>+ ახალი თანამშრომლის რეგისტრაცია</span>

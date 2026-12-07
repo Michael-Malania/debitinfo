@@ -12,6 +12,8 @@ import {
   AuthUser,
 } from '@/services';
 import { BASE_URL } from '@/services/apiClient';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 interface AccountantFiltersState {
   search: string;
@@ -59,6 +61,7 @@ const REJECTION_PRESETS = [
 
 export default function AccountantDashboardPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [receipts, setReceipts] = useState<PaymentReceiptItem[]>([]);
   const [companyGroups, setCompanyGroups] = useState<AccountantCompanyGroup[]>([]);
@@ -554,18 +557,22 @@ export default function AccountantDashboardPage() {
               <>
                 <button
                   type="button"
+                  disabled={isMonitoringMode}
+                  title={disabledTitle}
                   onClick={() => setSelectedReceipt(r)}
-                  className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   დადასტურება
                 </button>
                 <button
                   type="button"
+                  disabled={isMonitoringMode}
+                  title={disabledTitle}
                   onClick={() => {
                     setRejectTarget(r);
                     setRejectionReason('');
                   }}
-                  className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   უარყოფა
                 </button>
@@ -638,6 +645,7 @@ export default function AccountantDashboardPage() {
 
       {/* MAIN CONTENT */}
       <main className="max-w-7xl mx-auto px-4 lg:px-8 py-8 space-y-6 flex-1 w-full">
+        <MonitoringReadOnlyAlert />
         {/* HERO TITLE (clean, no repeated bonus button or extra subtitle per requirements) */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-surface-card p-6 rounded-2xl border border-border-subtle shadow-xs">
           <div>
@@ -1141,6 +1149,7 @@ export default function AccountantDashboardPage() {
               </div>
             ) : (
               <form onSubmit={handleConfirmByAccountant} className="space-y-4">
+                <MonitoringReadOnlyAlert compact />
                 <div className="p-4 rounded-xl bg-slate-50 border border-border-subtle space-y-2 text-body-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-text-muted">კომპანია:</span>
@@ -1207,8 +1216,9 @@ export default function AccountantDashboardPage() {
                     გაუქმება
                   </button>
                   <button
-                    disabled={confirming}
-                    className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-body-sm font-semibold shadow-md cursor-pointer disabled:opacity-75"
+                    disabled={confirming || isMonitoringMode}
+                    title={disabledTitle}
+                    className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-body-sm font-semibold shadow-md cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     type="submit"
                   >
                     {confirming ? 'ფორმდება...' : 'დადასტურება & ბრძანების გაცემა'}
@@ -1252,6 +1262,7 @@ export default function AccountantDashboardPage() {
             </div>
 
             <form onSubmit={handleRejectByAccountant} className="space-y-3">
+              <MonitoringReadOnlyAlert compact />
               <div className="flex flex-wrap gap-1.5">
                 {REJECTION_PRESETS.map((preset) => (
                   <button
@@ -1289,8 +1300,9 @@ export default function AccountantDashboardPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={rejecting}
-                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
+                  disabled={rejecting || isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {rejecting ? 'ბრუნდება...' : 'უარყოფა & გამომგზავნთან დაბრუნება'}
                 </button>

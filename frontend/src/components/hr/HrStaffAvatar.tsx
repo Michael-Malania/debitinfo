@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { opsBackendService, resolveMediaUrl } from '@/services';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 
 interface HrStaffAvatarProps {
   photoUrl?: string | null;
@@ -85,6 +86,7 @@ export function HrPhotoUploadControl({
   label = 'თანამშრომლის პროფილის ფოტო',
   hint = 'არასავალდებულო • JPG, PNG, WEBP (მაქს. 10MB)',
 }: HrPhotoUploadControlProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -127,7 +129,7 @@ export function HrPhotoUploadControl({
     }
   };
 
-  const busy = isUploading || disabled;
+  const busy = isUploading || disabled || isMonitoringMode;
 
   return (
     <div className="p-3.5 rounded-xl bg-slate-50/90 border border-border-subtle space-y-2">
@@ -164,8 +166,9 @@ export function HrPhotoUploadControl({
           <button
             type="button"
             disabled={busy}
+            title={disabledTitle}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 hover:border-primary text-xs font-semibold text-text-primary hover:text-primary shadow-2xs transition cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-300 hover:border-primary text-xs font-semibold text-text-primary hover:text-primary shadow-2xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">add_a_photo</span>
             <span>{photoUrl ? 'ფოტოს შეცვლა' : 'ფოტოს ატვირთვა'}</span>
@@ -176,8 +179,8 @@ export function HrPhotoUploadControl({
               type="button"
               disabled={busy}
               onClick={handleRemove}
-              title="პროფილის ფოტოს წაშლა"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition cursor-pointer disabled:opacity-50"
+              title={disabledTitle || 'პროფილის ფოტოს წაშლა'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-[15px]">delete</span>
               <span>წაშლა</span>

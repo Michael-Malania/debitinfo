@@ -1,4 +1,9 @@
-import { apiFetch, BASE_URL } from './apiClient';
+import { apiFetch, assertNotMonitoringWrite, BASE_URL } from './apiClient';
+import {
+  getBrowserCookieNames,
+  setBrowserCookie,
+  clearBrowserCookie,
+} from './sessionCookies';
 import { 
   DebtorRecord, 
   DebtorLiabilityItem, 
@@ -284,6 +289,7 @@ export const legalService = {
       if (opts.title?.trim()) formData.append('title', opts.title.trim());
       formData.append('documentType', opts.documentType || 'OTHER');
 
+      assertNotMonitoringWrite('POST', `/api/v1/legal/cases/${id}/documents/upload`);
       const token = authService.getToken();
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
       const res = await fetch(`${baseUrl}/api/v1/legal/cases/${id}/documents/upload`, {
@@ -628,31 +634,44 @@ export const authService = {
 
   syncStoredUser(user: AuthUser) {
     if (typeof window !== 'undefined' && user) {
+      const cookieNames = getBrowserCookieNames();
       localStorage.setItem('debitinfo_user', JSON.stringify(user));
-      document.cookie = `user_role=${user.role}; path=/; max-age=604800; SameSite=Lax`;
-      document.cookie = `allowed_pages=${encodeURIComponent(JSON.stringify(user.allowedPages || []))}; path=/; max-age=604800; SameSite=Lax`;
+      const existingToken = this.getToken();
+      if (existingToken) {
+        setBrowserCookie(cookieNames.accessToken, existingToken);
+      }
+      setBrowserCookie(cookieNames.userRole, user.role);
+      setBrowserCookie(
+        cookieNames.allowedPages,
+        encodeURIComponent(JSON.stringify(user.allowedPages || [])),
+      );
     }
   },
 
   saveSession(user: AuthUser, tokens: { accessToken: string; refreshToken: string }) {
     if (typeof window !== 'undefined') {
+      const cookieNames = getBrowserCookieNames();
       localStorage.setItem('debitinfo_access_token', tokens.accessToken);
       localStorage.setItem('debitinfo_refresh_token', tokens.refreshToken);
       localStorage.setItem('debitinfo_user', JSON.stringify(user));
-      document.cookie = `access_token=${tokens.accessToken}; path=/; max-age=604800; SameSite=Lax`;
-      document.cookie = `user_role=${user.role}; path=/; max-age=604800; SameSite=Lax`;
-      document.cookie = `allowed_pages=${encodeURIComponent(JSON.stringify(user.allowedPages || []))}; path=/; max-age=604800; SameSite=Lax`;
+      setBrowserCookie(cookieNames.accessToken, tokens.accessToken);
+      setBrowserCookie(cookieNames.userRole, user.role);
+      setBrowserCookie(
+        cookieNames.allowedPages,
+        encodeURIComponent(JSON.stringify(user.allowedPages || [])),
+      );
     }
   },
 
   clearSession() {
     if (typeof window !== 'undefined') {
+      const cookieNames = getBrowserCookieNames();
       localStorage.removeItem('debitinfo_access_token');
       localStorage.removeItem('debitinfo_refresh_token');
       localStorage.removeItem('debitinfo_user');
-      document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
-      document.cookie = 'user_role=; path=/; max-age=0; SameSite=Lax';
-      document.cookie = 'allowed_pages=; path=/; max-age=0; SameSite=Lax';
+      clearBrowserCookie(cookieNames.accessToken);
+      clearBrowserCookie(cookieNames.userRole);
+      clearBrowserCookie(cookieNames.allowedPages);
     }
   },
 
@@ -1061,6 +1080,7 @@ export const analystBackendService = {
     formData.append('file', file);
     if (category) formData.append('category', category);
 
+    assertNotMonitoringWrite('POST', '/api/v1/analyst/upload-document');
     const token = authService.getToken();
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
     const res = await fetch(`${baseUrl}/api/v1/analyst/upload-document`, {
@@ -1153,6 +1173,22 @@ export const analystBackendService = {
 
   async getStaffRegistry(): Promise<any[]> {
     return await apiFetch('/api/v1/analyst/staff-registry');
+  },
+
+  async getStaffWorkExecution(filters?: {
+    role?: string;
+    staffId?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }): Promise<any> {
+    const qs = new URLSearchParams();
+    if (filters?.role && filters.role !== 'ALL') qs.append('role', filters.role);
+    if (filters?.staffId) qs.append('staffId', filters.staffId);
+    if (filters?.search?.trim()) qs.append('search', filters.search.trim());
+    if (filters?.dateFrom) qs.append('dateFrom', filters.dateFrom);
+    if (filters?.dateTo) qs.append('dateTo', filters.dateTo);
+    return await apiFetch(`/api/v1/analyst/staff-work-execution${qs.toString() ? `?${qs.toString()}` : ''}`);
   },
 
   async addStaffRecommendation(data: {
@@ -1529,6 +1565,7 @@ export const opsBackendService = {
   }> {
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
+    assertNotMonitoringWrite('POST', endpoint);
     const formData = new FormData();
     formData.append('file', file);
     const res = await fetch(`${BASE_URL}${endpoint}`, {
@@ -1655,6 +1692,7 @@ export const paymentsService = {
   }> {
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('debitinfo_access_token') : null;
+    assertNotMonitoringWrite('POST', '/api/v1/payments/upload-document');
     const formData = new FormData();
     formData.append('file', file);
     const res = await fetch(`${BASE_URL}/api/v1/payments/upload-document`, {
@@ -1957,6 +1995,7 @@ export const cmsService = {
     if (altText?.trim()) {
       formData.append('altText', altText.trim());
     }
+    assertNotMonitoringWrite('POST', '/api/v1/cms/media/upload');
     formData.append('file', file);
     const res = await fetch(`${BASE_URL}/api/v1/cms/media/upload`, {
       method: 'POST',

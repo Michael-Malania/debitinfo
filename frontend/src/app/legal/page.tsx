@@ -7,6 +7,7 @@ import { authService, legalService } from '@/services';
 import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalHeader from '@/components/legal/LegalHeader';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
 
@@ -534,6 +535,7 @@ export default function LegalPortalPage() {
       <main className="flex-1 w-full flex flex-col">
         <section className="w-full flex-1 flex flex-col">
           <div className="px-4 sm:px-6 pt-5 pb-4 space-y-4">
+          <MonitoringReadOnlyAlert />
           {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">

@@ -11,6 +11,8 @@ import {
   CmsMediaItem,
   resolveMediaUrl,
 } from '@/services';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 type CmsTab = 'overview' | 'pages' | 'posts' | 'media';
 
@@ -77,6 +79,7 @@ const isImageFieldKey = (key: string) =>
   key.toLowerCase().includes('imageurl') || key.toLowerCase().includes('bannerurl');
 
 export default function ContentManagerPage() {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<CmsTab>('pages');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -602,6 +605,7 @@ export default function ContentManagerPage() {
 
           {/* MAIN CMS WORKSPACE */}
           <main className="flex-1 p-4 lg:p-8 overflow-y-auto space-y-6">
+            <MonitoringReadOnlyAlert />
             {loading ? (
               <div className="py-20 flex flex-col items-center justify-center gap-3 text-text-muted">
                 <div className="w-8 h-8 border-3 border-violet-500/30 border-t-violet-600 rounded-full animate-spin" />
@@ -804,8 +808,10 @@ export default function ContentManagerPage() {
                               <div className="flex items-center gap-2.5">
                                 <button
                                   type="button"
+                                  disabled={isMonitoringMode}
+                                  title={disabledTitle}
                                   onClick={() => toggleDraftVisibility(section.key)}
-                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer transition ${
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed ${
                                     draft.isVisible
                                       ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                                       : 'bg-amber-50 border-amber-200 text-amber-800'
@@ -864,6 +870,7 @@ export default function ContentManagerPage() {
                                                 <input
                                                   type="file"
                                                   accept="image/*"
+                                                  disabled={isMonitoringMode}
                                                   className="hidden"
                                                   onChange={(e) => {
                                                     const file = e.target.files?.[0];
@@ -901,10 +908,12 @@ export default function ContentManagerPage() {
                                               />
                                               <button
                                                 type="button"
+                                                disabled={isMonitoringMode}
+                                                title={disabledTitle}
                                                 onClick={() =>
                                                   updateDraftField(section.key, fieldKey, '')
                                                 }
-                                                className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
+                                                className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                               >
                                                 სურათის მოშლა
                                               </button>
@@ -949,9 +958,10 @@ export default function ContentManagerPage() {
                                 <div className="pt-4 border-t border-border-subtle flex flex-wrap items-center justify-between gap-3">
                                   <button
                                     type="button"
-                                    disabled={isSaving}
+                                    disabled={isSaving || isMonitoringMode}
+                                    title={disabledTitle}
                                     onClick={() => handleResetSection(section.key)}
-                                    className="px-3.5 py-2 rounded-xl border border-border-subtle bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-text-muted hover:text-text-primary flex items-center gap-1.5 cursor-pointer transition"
+                                    className="px-3.5 py-2 rounded-xl border border-border-subtle bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-text-muted hover:text-text-primary flex items-center gap-1.5 cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed"
                                   >
                                     <span className="material-symbols-outlined text-base">
                                       restart_alt
@@ -961,9 +971,10 @@ export default function ContentManagerPage() {
 
                                   <button
                                     type="button"
-                                    disabled={isSaving}
+                                    disabled={isSaving || isMonitoringMode}
+                                    title={disabledTitle}
                                     onClick={() => handleSaveSection(section.key)}
-                                    className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-60"
+                                    className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed"
                                   >
                                     <span className="material-symbols-outlined text-base">save</span>
                                     <span>
@@ -995,8 +1006,10 @@ export default function ContentManagerPage() {
                       </div>
                       <button
                         type="button"
+                        disabled={isMonitoringMode}
+                        title={disabledTitle}
                         onClick={openCreatePostModal}
-                        className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition shrink-0"
+                        className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <span className="material-symbols-outlined text-base">add_circle</span>
                         <span>+ ახალი სიახლე / ივენთი</span>
@@ -1112,25 +1125,30 @@ export default function ContentManagerPage() {
                             <div className="px-4 py-3 bg-slate-50 border-t border-border-subtle flex items-center justify-between gap-2">
                               <button
                                 type="button"
+                                disabled={isMonitoringMode}
+                                title={disabledTitle}
                                 onClick={() => handleTogglePostPublish(post)}
-                                className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 text-[11px] font-semibold cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 text-[11px] font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                               >
                                 {post.published ? 'დაფარვა (დრაფტი)' : 'გამოქვეყნება'}
                               </button>
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
+                                  disabled={isMonitoringMode}
+                                  title={disabledTitle}
                                   onClick={() => openEditPostModal(post)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 hover:bg-violet-100 text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                                  className="px-2.5 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 hover:bg-violet-100 text-[11px] font-bold cursor-pointer flex items-center gap-1 disabled:opacity-45 disabled:cursor-not-allowed"
                                 >
                                   <span className="material-symbols-outlined text-sm">edit</span>
                                   <span>რედაქტირება</span>
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={isMonitoringMode}
+                                  title={disabledTitle || 'წაშლა'}
                                   onClick={() => handleDeletePost(post)}
-                                  className="p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 cursor-pointer"
-                                  title="წაშლა"
+                                  className="p-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                 >
                                   <span className="material-symbols-outlined text-sm">delete</span>
                                 </button>
@@ -1179,9 +1197,10 @@ export default function ContentManagerPage() {
                       />
                       <button
                         type="button"
-                        disabled={uploadingMedia}
+                        disabled={uploadingMedia || isMonitoringMode}
+                        title={disabledTitle}
                         onClick={() => directUploadRef.current?.click()}
-                        className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-60"
+                        className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         <span className="material-symbols-outlined text-base">cloud_upload</span>
                         <span>{uploadingMedia ? 'იტვირთება...' : 'ახალი სურათის ატვირთვა'}</span>
@@ -1233,9 +1252,10 @@ export default function ContentManagerPage() {
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={isMonitoringMode}
+                                  title={disabledTitle || 'წაშლა'}
                                   onClick={() => handleDeleteMedia(m.id, m.fileName)}
-                                  className="p-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
-                                  title="წაშლა"
+                                  className="p-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                 >
                                   <span className="material-symbols-outlined text-sm">delete</span>
                                 </button>
@@ -1423,8 +1443,9 @@ export default function ContentManagerPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={savingPost}
-                    className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    disabled={savingPost || isMonitoringMode}
+                    title={disabledTitle}
+                    className="px-5 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     {savingPost ? 'ინახება...' : editingPostId ? 'განახლება' : 'დამატება'}
                   </button>

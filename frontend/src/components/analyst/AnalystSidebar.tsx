@@ -11,6 +11,7 @@ export type AnalystViewType =
   | 'debtors-registry'
   | 'creditors-registry'
   | 'portfolio-dispatch'
+  | 'staff-work'
   | 'risk-zone'
   | 'expired-consignments'
   | 'staff'
@@ -311,6 +312,20 @@ export default function AnalystSidebar({
             <span className="material-symbols-outlined text-[20px]">send_time_extension</span>
           </button>
 
+          {/* Staff Work Execution (Synchronized Portal Monitoring) */}
+          <button
+            type="button"
+            onClick={() => handleNavClick('staff-work')}
+            title="თანამშრომელთა შესრულებული სამუშაოები (Live Sync)"
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              activeView === 'staff-work'
+                ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/25 ring-2 ring-teal-500/20'
+                : 'text-teal-600 hover:bg-teal-50'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[20px]">work_history</span>
+          </button>
+
           {/* Staff Registry */}
           <button
             type="button"
@@ -586,6 +601,37 @@ export default function AnalystSidebar({
                 </span>
                 <span>სამართავი პორტფელის განაწილება</span>
               </div>
+            </button>
+
+            {/* 6.5 Staff Work Execution Monitor (Live Sync) */}
+            <button
+              type="button"
+              onClick={() => handleNavClick('staff-work')}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-body-md font-medium transition-colors cursor-pointer text-left ${
+                activeView === 'staff-work'
+                  ? 'bg-teal-600 text-white shadow-sm'
+                  : 'text-slate-700 hover:text-teal-700 hover:bg-teal-50/70'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={`material-symbols-outlined text-[20px] ${
+                    activeView === 'staff-work' ? 'text-white' : 'text-teal-600'
+                  }`}
+                >
+                  work_history
+                </span>
+                <span>შესრულებული სამუშაოები</span>
+              </div>
+              <span
+                className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
+                  activeView === 'staff-work'
+                    ? 'bg-white/20 text-white border border-white/30'
+                    : 'bg-teal-50 text-teal-700 border border-teal-200'
+                }`}
+              >
+                LIVE
+              </span>
             </button>
 
             {/* 7. Staff Registry */}

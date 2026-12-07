@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { paymentsService, PaymentReceiptItem } from '@/services';
 import { BASE_URL } from '@/services/apiClient';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 interface PaymentDocumentSubmitControlProps {
   claimId?: string;
@@ -35,6 +37,7 @@ export default function PaymentDocumentSubmitControl({
   title = 'გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში',
   onSubmitted,
 }: PaymentDocumentSubmitControlProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [submissions, setSubmissions] = useState<PaymentReceiptItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -145,16 +148,20 @@ export default function PaymentDocumentSubmitControl({
           )}
           <button
             type="button"
+            disabled={isMonitoringMode}
+            title={disabledTitle}
             onClick={() => setShowForm((p) => !p)}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[15px]">
-              {showForm ? 'close' : 'upload_file'}
+              {isMonitoringMode ? 'lock' : showForm ? 'close' : 'upload_file'}
             </span>
             <span>{showForm ? 'დახურვა' : '+ დოკუმენტის გაგზავნა'}</span>
           </button>
         </div>
       </div>
+
+      <MonitoringReadOnlyAlert compact />
 
       {feedback && (
         <div
@@ -245,8 +252,9 @@ export default function PaymentDocumentSubmitControl({
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-50"
+              disabled={submitting || isMonitoringMode}
+              title={disabledTitle}
+              className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {submitting ? 'იგზავნება...' : 'ბუღალტერიაში გაგზავნა'}
             </button>

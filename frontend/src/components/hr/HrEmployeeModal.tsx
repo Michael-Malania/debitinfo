@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { opsBackendService } from '@/services';
 import HrDocumentsChecklistUpload from './HrDocumentsChecklistUpload';
 import { HrStaffAvatar, HrPhotoUploadControl } from './HrStaffAvatar';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import {
   HR_EMPLOYMENT_STATUS_OPTIONS,
   HrEmploymentStatusCode,
@@ -44,6 +46,7 @@ export default function HrEmployeeModal({
   onClose,
   onExportSingle,
 }: HrEmployeeModalProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [activeTab, setActiveTab] = useState<HrModalTab>(initialTab);
   const [isSavingDocs, setIsSavingDocs] = useState(false);
 
@@ -267,6 +270,7 @@ export default function HrEmployeeModal({
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          <MonitoringReadOnlyAlert />
           {/* TAB 1: DOSSIER & COMPACT DROPDOWN STATUS CONTROL */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
@@ -327,9 +331,10 @@ export default function HrEmployeeModal({
                     </label>
                     <button
                       type="button"
-                      disabled={isUpdatingStatus}
+                      disabled={isUpdatingStatus || isMonitoringMode}
+                      title={disabledTitle}
                       onClick={() => setIsStatusDropdownOpen((o) => !o)}
-                      className="w-full px-3 py-2.5 bg-white border border-slate-300 hover:border-primary rounded-xl flex items-center justify-between gap-2 text-left text-xs font-semibold text-text-primary shadow-2xs transition cursor-pointer"
+                      className="w-full px-3 py-2.5 bg-white border border-slate-300 hover:border-primary rounded-xl flex items-center justify-between gap-2 text-left text-xs font-semibold text-text-primary shadow-2xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <span className={`w-2 h-2 rounded-full shrink-0 ${selectedStatusOption.dotClass}`} />
@@ -407,8 +412,10 @@ export default function HrEmployeeModal({
                       type="button"
                       disabled={
                         isUpdatingStatus ||
+                        isMonitoringMode ||
                         selectedNextStatus === (staff.employmentStatus || 'ACTIVE')
                       }
+                      title={disabledTitle}
                       onClick={handleSubmitStatusChange}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         selectedNextStatus === 'TERMINATED'
@@ -428,7 +435,7 @@ export default function HrEmployeeModal({
                 photoUrl={currentPhotoUrl}
                 fullName={fullName}
                 onChange={handleChangePhoto}
-                disabled={isSavingDocs}
+                disabled={isSavingDocs || isMonitoringMode}
                 label="პროფილის ფოტო (დოსიე)"
                 hint="შეგიძლიათ ატვირთოთ, შეცვალოთ ან წაშალოთ თანამშრომლის ფოტო"
               />
@@ -585,9 +592,10 @@ export default function HrEmployeeModal({
                     <button
                       key={g}
                       type="button"
-                      disabled={isSavingDocs}
+                      disabled={isSavingDocs || isMonitoringMode}
+                      title={disabledTitle}
                       onClick={() => handleChangeGender(g)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                      className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                         (hasExplicitGender ? currentGender === g : false)
                           ? 'bg-primary text-white border-primary'
                           : 'bg-slate-50 text-slate-700 border-border-subtle hover:bg-slate-100'
@@ -604,7 +612,7 @@ export default function HrEmployeeModal({
                 documents={staffDocs}
                 onChange={handleSaveDocuments}
                 allowDownload={true}
-                disabled={isSavingDocs}
+                disabled={isSavingDocs || isMonitoringMode}
               />
             </div>
           )}

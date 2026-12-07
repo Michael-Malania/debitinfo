@@ -7,6 +7,8 @@ import * as XLSX from 'xlsx';
 import { blogService, authService, crmBackendService, bonusesService } from '@/services';
 import { BlogPost } from '@/types';
 import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -245,6 +247,7 @@ function buildCrmExcelRows(list: any[]) {
 
 export default function CrmPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
   const [currentTab, setCurrentTab] = useState<CrmTab>('calls');
@@ -657,6 +660,7 @@ export default function CrmPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 bg-surface-card rounded-2xl border border-border-subtle p-6 shadow-sm space-y-4">
               <h3 className="text-sm font-bold text-text-primary">ახალი სტატიის დამატება</h3>
+              <MonitoringReadOnlyAlert compact />
               <form onSubmit={handlePublishPost} className="space-y-4">
                 <input
                   type="text"
@@ -703,7 +707,9 @@ export default function CrmPage() {
                 />
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-2 cursor-pointer"
+                  disabled={isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-base">send</span>
                   <span>გამოქვეყნება</span>
@@ -724,8 +730,10 @@ export default function CrmPage() {
                       </span>
                       <button
                         type="button"
+                        disabled={isMonitoringMode}
+                        title={disabledTitle}
                         onClick={() => handleDeletePost(post.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <span className="material-symbols-outlined text-sm">delete</span>
                       </button>
@@ -740,6 +748,7 @@ export default function CrmPage() {
         </main>
       ) : (
         <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+          <MonitoringReadOnlyAlert />
           {/* Compact 4-Card KPI Strip */}
           <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="bg-surface-card rounded-xl border border-border-subtle p-4 shadow-2xs flex items-center justify-between">

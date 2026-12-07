@@ -16,6 +16,7 @@ import { CmsModule } from './modules/cms/cms.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { WorkScheduleGuard } from './common/guards/work-schedule.guard';
+import { MonitoringReadOnlyGuard } from './common/guards/monitoring-readonly.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 
@@ -46,6 +47,10 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
     {
       provide: APP_GUARD,
       useClass: WorkScheduleGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: MonitoringReadOnlyGuard,
     },
     {
       provide: APP_GUARD,

@@ -5,9 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, visitsBackendService, bonusesService } from '@/services';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 export default function FieldOfficerPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
 
@@ -693,6 +696,7 @@ export default function FieldOfficerPage() {
                     </div>
 
                     <form className="space-y-5" onSubmit={handleCompleteTask}>
+                      <MonitoringReadOnlyAlert />
                       {/* Outcome Radio Options */}
                       <div className="space-y-2">
                         <label className="block text-body-md font-body-md font-semibold text-text-primary">
@@ -866,7 +870,9 @@ export default function FieldOfficerPage() {
                               setReportNotes('მოვალე უარს აცხადებს თანამშრომლობაზე. საქმე გადაეცეს იურიდიულ დეპარტამენტს.');
                               setReportStatus('UNREACHABLE');
                             }}
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-rating-c/40 text-rating-c hover:bg-rating-c/10 text-body-sm font-body-sm transition-colors active:scale-95 cursor-pointer"
+                            disabled={isMonitoringMode}
+                            title={disabledTitle}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-rating-c/40 text-rating-c hover:bg-rating-c/10 text-body-sm font-body-sm transition-colors active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             type="button"
                           >
                             <span className="material-symbols-outlined text-[18px]">gavel</span>
@@ -874,8 +880,9 @@ export default function FieldOfficerPage() {
                           </button>
                         </div>
                         <button
-                          disabled={submittingReport}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container disabled:opacity-50 text-white text-body-md font-body-md font-semibold hover:bg-primary transition-colors shadow-md active:scale-95 cursor-pointer"
+                          disabled={submittingReport || isMonitoringMode}
+                          title={disabledTitle}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container disabled:opacity-45 disabled:cursor-not-allowed text-white text-body-md font-body-md font-semibold hover:bg-primary transition-colors shadow-md active:scale-95 cursor-pointer"
                           type="submit"
                         >
                           <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: '"FILL" 1' }}>

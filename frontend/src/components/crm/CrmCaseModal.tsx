@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { crmBackendService } from '@/services';
 import { downloadDebtorAccountTurnoverXLSX } from '@/utils/excel';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 export type CrmModalTab = 'call' | 'documents' | 'schedule' | 'history';
 
@@ -83,6 +85,7 @@ export default function CrmCaseModal({
   onUpdated,
   onExportSingle,
 }: CrmCaseModalProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [activeTab, setActiveTab] = useState<CrmModalTab>(initialTab);
   const [claimDetail, setClaimDetail] = useState<any>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -453,6 +456,7 @@ export default function CrmCaseModal({
 
         {/* Modal Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <MonitoringReadOnlyAlert />
           {loadingDetail && !claimDetail && (
             <div className="py-6 text-center text-xs text-text-muted">
               <span className="material-symbols-outlined animate-spin text-primary text-2xl block mx-auto mb-1">
@@ -529,8 +533,10 @@ export default function CrmCaseModal({
                     </div>
                     <button
                       type="button"
+                      disabled={isMonitoringMode}
+                      title={disabledTitle}
                       onClick={() => setShowAddContactForm((prev) => !prev)}
-                      className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover transition flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover transition flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <span className="material-symbols-outlined text-[15px]">
                         {showAddContactForm ? 'close' : 'add_call'}
@@ -610,8 +616,9 @@ export default function CrmCaseModal({
                       <div className="flex justify-end">
                         <button
                           type="submit"
-                          disabled={savingContact}
-                          className="px-4 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover transition cursor-pointer disabled:opacity-50"
+                          disabled={savingContact || isMonitoringMode}
+                          title={disabledTitle}
+                          className="px-4 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                         >
                           {savingContact ? 'ინახება...' : 'ნომრის შენახვა'}
                         </button>
@@ -666,9 +673,10 @@ export default function CrmCaseModal({
                             </a>
                             <button
                               type="button"
+                              disabled={isMonitoringMode}
+                              title={disabledTitle || 'წაშლა'}
                               onClick={() => handleDeleteContact(cp.id)}
-                              className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
-                              title="წაშლა"
+                              className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               <span className="material-symbols-outlined text-[15px]">delete</span>
                             </button>
@@ -762,8 +770,9 @@ export default function CrmCaseModal({
 
                   <button
                     type="submit"
-                    disabled={submittingLog}
-                    className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={submittingLog || isMonitoringMode}
+                    title={disabledTitle}
+                    className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[18px]">check_circle</span>
                     <span>
@@ -918,8 +927,10 @@ export default function CrmCaseModal({
                 {!isEditingSchedule && (
                   <button
                     type="button"
+                    disabled={isMonitoringMode}
+                    title={disabledTitle}
                     onClick={() => startScheduleEditor(existingSchedule ? 'edit' : 'create')}
-                    className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <span className="material-symbols-outlined text-[16px]">
                       {existingSchedule ? 'edit' : 'add_circle'}
@@ -1212,8 +1223,9 @@ export default function CrmCaseModal({
                     </button>
                     <button
                       type="submit"
-                      disabled={savingSchedule}
-                      className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      disabled={savingSchedule || isMonitoringMode}
+                      title={disabledTitle}
+                      className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <span className="material-symbols-outlined text-[16px]">send</span>
                       <span>

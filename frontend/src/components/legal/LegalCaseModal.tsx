@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { DetailedLegalCase } from '@/types';
 import { legalService } from '@/services';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 const COURT_INSTANCE_OPTIONS = [
   'პირველი ინსტანცია',
@@ -86,6 +88,7 @@ export default function LegalCaseModal({
   onCaseUpdated,
   onExportSingle,
 }: LegalCaseModalProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [activeTab, setActiveTab] = useState<'dossier' | 'timeline' | 'control'>('dossier');
 
   // Control Center State
@@ -306,8 +309,10 @@ export default function LegalCaseModal({
         </div>
         <button
           type="button"
+          disabled={isMonitoringMode}
+          title={disabledTitle}
           onClick={() => setShowAddDocForm((p) => !p)}
-          className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-hover transition cursor-pointer"
+          className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-hover transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {showAddDocForm ? 'ფორმის დახურვა' : '+ დოკუმენტის დამატება'}
         </button>
@@ -402,8 +407,9 @@ export default function LegalCaseModal({
               </label>
               <button
                 type="submit"
-                disabled={savingDoc || !docFile}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                disabled={savingDoc || !docFile || isMonitoringMode}
+                title={disabledTitle}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
               >
                 {savingDoc ? 'იტვირთება...' : 'ატვირთვა'}
               </button>
@@ -420,8 +426,9 @@ export default function LegalCaseModal({
               />
               <button
                 type="submit"
-                disabled={savingDoc}
-                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                disabled={savingDoc || isMonitoringMode}
+                title={disabledTitle}
+                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
               >
                 {savingDoc ? 'ინახება...' : 'მიმაგრება'}
               </button>
@@ -641,6 +648,7 @@ export default function LegalCaseModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+          <MonitoringReadOnlyAlert />
           {localToast && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold">
               <div className="flex items-center gap-2">
@@ -864,8 +872,9 @@ export default function LegalCaseModal({
                   />
                   <button
                     type="submit"
-                    disabled={savingNote || !newNoteText.trim()}
-                    className="px-4 py-2 bg-primary hover:bg-[#0A37CA] text-white rounded-lg text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0 self-end sm:self-stretch"
+                    disabled={savingNote || !newNoteText.trim() || isMonitoringMode}
+                    title={disabledTitle}
+                    className="px-4 py-2 bg-primary hover:bg-[#0A37CA] text-white rounded-lg text-xs font-bold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shrink-0 self-end sm:self-stretch"
                   >
                     {savingNote ? 'იწერება...' : '+ დაფიქსირება'}
                   </button>
@@ -952,8 +961,9 @@ export default function LegalCaseModal({
                       <button
                         type="button"
                         onClick={handleSaveControlCenter}
-                        disabled={savingAction}
-                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        disabled={savingAction || isMonitoringMode}
+                        title={disabledTitle}
+                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         {savingAction ? '...' : 'ეტაპის შენახვა'}
                       </button>
@@ -965,8 +975,10 @@ export default function LegalCaseModal({
                     <button
                       key={st.id}
                       type="button"
+                      disabled={isMonitoringMode}
+                      title={disabledTitle}
                       onClick={() => setCurrentStage(st.id)}
-                      className={`py-2 px-2 rounded-lg transition-all cursor-pointer ${
+                      className={`py-2 px-2 rounded-lg transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                         currentStage === st.id
                           ? 'bg-primary text-white font-bold shadow-xs'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white'
@@ -1218,8 +1230,9 @@ export default function LegalCaseModal({
                 <button
                   type="button"
                   onClick={handleSaveControlCenter}
-                  disabled={savingAction}
-                  className="px-5 py-2.5 bg-primary hover:bg-[#0A37CA] text-white font-bold text-xs rounded-lg shadow-sm active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  disabled={savingAction || isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-5 py-2.5 bg-primary hover:bg-[#0A37CA] text-white font-bold text-xs rounded-lg shadow-sm active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-[18px]">verified</span>
                   <span>

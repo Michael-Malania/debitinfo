@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 export interface WrittenOffDebtItem {
   id: string;
@@ -119,6 +121,7 @@ export const REASON_CATEGORIES_META: Record<
 
 export default function WrittenOffDebtsPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -557,7 +560,9 @@ export default function WrittenOffDebtsPage() {
 
             <button
               onClick={openNewWriteOffModal}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer active:scale-95"
+              disabled={isMonitoringMode}
+              title={disabledTitle}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-base">post_add</span>
               <span>+ ვალის ჩამოწერა / აქტის გაფორმება</span>
@@ -608,6 +613,7 @@ export default function WrittenOffDebtsPage() {
           onToggleOpen={toggleSidebar}
         />
         <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 w-full space-y-6">
+        <MonitoringReadOnlyAlert />
         {/* Success Banner */}
         {writeOffSuccessMessage && (
           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold flex items-center justify-between shadow-2xs animate-fadeIn">
@@ -1010,9 +1016,10 @@ export default function WrittenOffDebtsPage() {
                             {item.status !== 'REVERSED' ? (
                               <button
                                 type="button"
+                                disabled={isMonitoringMode}
                                 onClick={() => openAnnulModal(item)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
-                                title="ჩამოწერის აქტის ანულირება და ვალის აღდგენა"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-all shadow-2xs cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                                title={disabledTitle || 'ჩამოწერის აქტის ანულირება და ვალის აღდგენა'}
                               >
                                 <span className="material-symbols-outlined text-[16px] text-amber-700">
                                   undo
@@ -1391,7 +1398,8 @@ export default function WrittenOffDebtsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingWriteOff || !selectedDebtorCandidate}
+                  disabled={submittingWriteOff || !selectedDebtorCandidate || isMonitoringMode}
+                  title={disabledTitle}
                   className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-[16px]">how_to_reg</span>
@@ -1418,8 +1426,10 @@ export default function WrittenOffDebtsPage() {
                 {previewActItem.status !== 'REVERSED' && (
                   <button
                     type="button"
+                    disabled={isMonitoringMode}
+                    title={disabledTitle}
                     onClick={() => openAnnulModal(previewActItem)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <span className="material-symbols-outlined text-[16px]">undo</span>
                     <span>აქტის ანულირება &amp; ვალის აღდგენა</span>
@@ -1702,8 +1712,9 @@ export default function WrittenOffDebtsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingAnnul}
-                  className="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  disabled={submittingAnnul || isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-[17px]">undo</span>
                   <span>

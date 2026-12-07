@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { analystBackendService } from '@/services';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 
 export interface ScheduledDaySlot {
   date: string; // YYYY-MM-DD
@@ -261,6 +262,7 @@ export default function StaffWorkScheduleManager({
   title = 'თანამშრომლის სამუშაო კალენდარი და საათობრივი წვდომა',
   subtitle = 'Calendly-ს სტილის კალენდრით განსაზღვრეთ ზუსტი სამუშაო დღეები და საათები. არასამუშაო დროს ან დროის გასვლისას წვდომები ავტომატურად მოიხსნება.',
 }: StaffWorkScheduleManagerProps) {
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [internalStaffList, setInternalStaffList] = useState<ScheduleStaffItem[]>([]);
   const [loadingSchedules, setLoadingSchedules] = useState(false);
   const [localSelectedStaffId, setLocalSelectedStaffId] = useState<string>('');
@@ -634,8 +636,9 @@ export default function StaffWorkScheduleManager({
               <button
                 type="button"
                 onClick={() => handleToggleLock(false)}
-                disabled={togglingLock}
-                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-50"
+                disabled={togglingLock || isMonitoringMode}
+                title={disabledTitle}
+                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined text-[17px]">lock_open</span>
                 <span>{togglingLock ? 'აქტიურდება...' : 'წვდომის კვლავ ჩართვა'}</span>
@@ -644,8 +647,9 @@ export default function StaffWorkScheduleManager({
               <button
                 type="button"
                 onClick={() => handleToggleLock(true)}
-                disabled={togglingLock}
-                className="h-9 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                disabled={togglingLock || isMonitoringMode}
+                title={disabledTitle}
+                className="h-9 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined text-[17px]">lock</span>
                 <span>{togglingLock ? 'ითიშება...' : 'წვდომის გათიშვა'}</span>
@@ -692,8 +696,9 @@ export default function StaffWorkScheduleManager({
           <button
             type="button"
             onClick={() => handleToggleLock(false)}
-            disabled={togglingLock}
-            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+            disabled={togglingLock || isMonitoringMode}
+            title={disabledTitle}
+            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             ჩართვა ახლავე
           </button>
@@ -1057,8 +1062,9 @@ export default function StaffWorkScheduleManager({
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving || !activeStaff}
-              className="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50"
+              disabled={saving || !activeStaff || isMonitoringMode}
+              title={disabledTitle}
+              className="h-10 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-[18px]">save</span>
               <span>{saving ? 'ინახება...' : 'სამუშაო გრაფიკის შენახვა & სინქრონიზაცია'}</span>

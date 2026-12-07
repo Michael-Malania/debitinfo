@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService } from '@/services';
 import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
 import HrDocumentsChecklistUpload from '@/components/hr/HrDocumentsChecklistUpload';
 import { HrStaffAvatar, HrPhotoUploadControl } from '@/components/hr/HrStaffAvatar';
@@ -57,6 +59,7 @@ const HR_STAFF_ROLE_OPTIONS = [
 
 export default function HrPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
 
@@ -689,6 +692,7 @@ export default function HrPage() {
             onToggleOpen={toggleSidebar}
           />
           <main className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6">
+            <MonitoringReadOnlyAlert />
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border-subtle">
               <div>
                 <h1 className="text-headline-lg font-headline-lg text-text-primary font-bold">
@@ -1825,8 +1829,9 @@ export default function HrPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting}
-                    className="px-5 py-2 rounded-lg bg-primary hover:bg-[#0A37CA] text-white font-semibold text-body-sm shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    disabled={isSubmitting || isMonitoringMode}
+                    title={disabledTitle}
+                    className="px-5 py-2 rounded-lg bg-primary hover:bg-[#0A37CA] text-white font-semibold text-body-sm shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     {isSubmitting && (
                       <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />

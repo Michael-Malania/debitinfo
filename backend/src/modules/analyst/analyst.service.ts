@@ -9,6 +9,7 @@ import {
   parseTimeToMinutes,
 } from '../auth/work-schedule.service';
 import { UserRole, EntityType, ClaimStatus, ScheduleType, VisitStatus, LegalCaseStatus, CallDisposition } from '@prisma/client';
+import { buildStaffWorkExecutionReport, StaffExecutionFilters } from './analyst-work-execution.helper';
 
 export interface DispatchTaskDto {
   staffUserId: string;
@@ -2761,6 +2762,13 @@ export class AnalystService implements OnModuleInit {
         recommendations,
       };
     });
+  }
+
+  /**
+   * Synchronized live report of completed, in-progress, and remaining duties for all staff roles.
+   */
+  async getStaffWorkExecution(filters?: StaffExecutionFilters) {
+    return buildStaffWorkExecutionReport(this.prisma, filters);
   }
 
   /**

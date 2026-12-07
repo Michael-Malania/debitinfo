@@ -175,6 +175,23 @@ export class AnalystController {
     return await this.analystService.getStaffRegistry();
   }
 
+  @Get('staff-work-execution')
+  async getStaffWorkExecution(
+    @Query('role') role?: string,
+    @Query('staffId') staffId?: string,
+    @Query('search') search?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    return await this.analystService.getStaffWorkExecution({
+      role,
+      staffId,
+      search,
+      dateFrom,
+      dateTo,
+    });
+  }
+
   @Post('staff-recommendation')
   async addStaffRecommendation(
     @Body() dto: any,

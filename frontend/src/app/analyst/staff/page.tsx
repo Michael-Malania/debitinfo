@@ -9,6 +9,8 @@ import StaffWorkScheduleManager, {
   EvaluatedWorkSchedule,
   getScheduleStatusBadge,
 } from '@/components/analyst/StaffWorkScheduleManager';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 interface StaffMember {
   id: string;
@@ -30,6 +32,7 @@ interface StaffMember {
 
 export default function StaffRegistryPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
@@ -399,6 +402,7 @@ export default function StaffRegistryPage() {
           onToggleOpen={toggleSidebar}
         />
         <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 flex flex-col gap-6">
+        <MonitoringReadOnlyAlert />
         {/* Compact Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center gap-3">
@@ -906,9 +910,9 @@ export default function StaffRegistryPage() {
                       <button
                         type="button"
                         onClick={handleStartImpersonation}
-                        disabled={isImpersonatingLoading}
-                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-primary hover:from-indigo-700 hover:to-blue-800 text-white font-bold text-xs shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                        title="ამ თანამშრომლის პროფილით სისტემაში შესვლა"
+                        disabled={isImpersonatingLoading || isMonitoringMode}
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-primary hover:from-indigo-700 hover:to-blue-800 text-white font-bold text-xs shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        title={disabledTitle || 'ამ თანამშრომლის პროფილით სისტემაში შესვლა'}
                       >
                         <span className="material-symbols-outlined text-[18px]">visibility</span>
                         <span>{isImpersonatingLoading ? 'შესვლა...' : 'სისტემაში შესვლა ამ თანამშრომლით'}</span>
@@ -1487,8 +1491,9 @@ export default function StaffRegistryPage() {
                         <div className="flex justify-end">
                           <button
                             type="submit"
-                            disabled={isSubmittingRec || !recComment.trim()}
-                            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-md shadow-primary/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                            disabled={isSubmittingRec || !recComment.trim() || isMonitoringMode}
+                            title={disabledTitle}
+                            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs shadow-md shadow-primary/20 flex items-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             <span className="material-symbols-outlined text-[18px]">send</span>
                             <span>{isSubmittingRec ? 'ინახება...' : 'რეკომენდაციის შენახვა & გაგზავნა'}</span>

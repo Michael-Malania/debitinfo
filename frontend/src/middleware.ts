@@ -1,5 +1,18 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { getSessionCookieNames } from './services/sessionCookies';
+
+function extractRequestPort(request: NextRequest): string {
+  const hostHeader =
+    request.headers.get('x-forwarded-host') ||
+    request.headers.get('host') ||
+    '';
+  if (hostHeader) {
+    const match = hostHeader.match(/:(\d+)$/);
+    return match ? match[1] : '';
+  }
+  return request.nextUrl.port || '';
+}
 
 function getTargetRouteByRole(role?: string): string {
   switch (role) {
@@ -27,8 +40,8 @@ function getTargetRouteByRole(role?: string): string {
   }
 }
 
-function getAllowedPagesCookie(request: NextRequest): string[] | null {
-  const raw = request.cookies.get('allowed_pages')?.value;
+function getAllowedPagesCookie(request: NextRequest, cookieName: string): string[] | null {
+  const raw = request.cookies.get(cookieName)?.value;
   if (!raw) return null;
   try {
     const decoded = decodeURIComponent(raw);
@@ -39,10 +52,15 @@ function getAllowedPagesCookie(request: NextRequest): string[] | null {
   }
 }
 
-function isPermittedStaffRoute(request: NextRequest, pathname: string, expectedRole: string): boolean {
-  const userRole = request.cookies.get('user_role')?.value;
+function isPermittedStaffRoute(
+  request: NextRequest,
+  pathname: string,
+  expectedRole: string,
+  userRole: string | undefined,
+  allowedPagesName: string,
+): boolean {
   if (userRole === 'ADMIN') return true;
-  const allowedPages = getAllowedPagesCookie(request);
+  const allowedPages = getAllowedPagesCookie(request, allowedPagesName);
   if (allowedPages && allowedPages.includes(pathname)) return true;
   if (allowedPages !== null) return false;
   return userRole === expectedRole;
@@ -60,8 +78,9 @@ export function middleware(request: NextRequest) {
     allHosts.includes('-ops') ||
     process.env.NEXT_PUBLIC_APP_TYPE === 'ops';
 
-  const accessToken = request.cookies.get('access_token')?.value;
-  const userRole = request.cookies.get('user_role')?.value;
+  const cookieNames = getSessionCookieNames(extractRequestPort(request));
+  const accessToken = request.cookies.get(cookieNames.accessToken)?.value;
+  const userRole = request.cookies.get(cookieNames.userRole)?.value;
 
   // If on Ops domain and accessing root '/', rewrite internally to /ops without changing browser URL
   if (isOpsDomain && pathname === '/') {
@@ -85,7 +104,7 @@ export function middleware(request: NextRequest) {
       return NextResponse.next();
     }
     if (userRole && userRole !== 'ADMIN') {
-      const allowedPages = getAllowedPagesCookie(request);
+      const allowedPages = getAllowedPagesCookie(request, cookieNames.allowedPages);
       const fallbackDest =
         allowedPages && allowedPages.length > 0 ? allowedPages[0] : getTargetRouteByRole(userRole);
       return NextResponse.redirect(new URL(fallbackDest, request.url));
@@ -106,7 +125,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'HR')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'HR', userRole, cookieNames.allowedPages)) {
       return NextResponse.next(); // Let StaffAccessGuard render explicit access-denied overlay
     }
     return NextResponse.next();
@@ -117,7 +136,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'LEGAL')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'LEGAL', userRole, cookieNames.allowedPages)) {
       return NextResponse.next(); // Handled by StaffAccessGuard overlay
     }
     return NextResponse.next();
@@ -128,7 +147,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'ANALYST')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'ANALYST', userRole, cookieNames.allowedPages)) {
       return NextResponse.next();
     }
     return NextResponse.next();
@@ -139,7 +158,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'OPERATOR')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'OPERATOR', userRole, cookieNames.allowedPages)) {
       return NextResponse.next();
     }
     return NextResponse.next();
@@ -150,7 +169,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'FIELD_OFFICER')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'FIELD_OFFICER', userRole, cookieNames.allowedPages)) {
       return NextResponse.next();
     }
     return NextResponse.next();
@@ -161,7 +180,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'ACCOUNTANT')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'ACCOUNTANT', userRole, cookieNames.allowedPages)) {
       return NextResponse.next();
     }
     return NextResponse.next();
@@ -172,7 +191,7 @@ export function middleware(request: NextRequest) {
     if (!accessToken) {
       return NextResponse.redirect(getStaffLoginUrl(request, pathname));
     }
-    if (userRole && !isPermittedStaffRoute(request, pathname, 'CONTENT_MANAGER')) {
+    if (userRole && !isPermittedStaffRoute(request, pathname, 'CONTENT_MANAGER', userRole, cookieNames.allowedPages)) {
       return NextResponse.next();
     }
     return NextResponse.next();

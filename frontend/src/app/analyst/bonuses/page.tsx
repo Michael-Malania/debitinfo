@@ -12,6 +12,8 @@ import {
 } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
+import { useMonitoringMode } from '@/hooks/useMonitoringMode';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 const ROLE_CARDS_META: Array<{
   role: BonusStaffRole;
@@ -52,6 +54,7 @@ const ROLE_CARDS_META: Array<{
 
 export default function AnalystBonusesManagementPage() {
   const router = useRouter();
+  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [authorized, setAuthorized] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -241,6 +244,7 @@ export default function AnalystBonusesManagementPage() {
         />
 
         <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 space-y-6">
+          <MonitoringReadOnlyAlert />
           {toast && (
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between gap-2 shadow-2xs animate-fadeIn">
               <div className="flex items-center gap-2">
@@ -358,9 +362,10 @@ export default function AnalystBonusesManagementPage() {
                     </div>
                     <button
                       type="button"
-                      disabled={isSaving}
+                      disabled={isSaving || isMonitoringMode}
+                      title={disabledTitle}
                       onClick={() => handleSaveRoleRate(meta.role)}
-                      className="h-9 px-3.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 shrink-0"
+                      className="h-9 px-3.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
                     >
                       {isSaving ? '...' : 'შენახვა'}
                     </button>

@@ -3,6 +3,12 @@
  * Connects Next.js Frontend with NestJS + Fastify Backend
  */
 
+import {
+  getBrowserCookieNames,
+  readBrowserCookie,
+  clearBrowserCookie,
+} from './sessionCookies';
+
 export const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   (process.env.NODE_ENV === 'production'
@@ -61,6 +67,35 @@ export function isOpsRole(role?: string | null): boolean {
   return OPS_ROLES.includes(role.toUpperCase());
 }
 
+const SAFE_MONITORING_WRITE_PREFIXES = [
+  '/api/v1/auth/observation-heartbeat',
+  '/api/v1/auth/observation-stop',
+  '/api/v1/auth/refresh',
+  '/api/v1/auth/logout',
+  '/api/v1/analyst/bi/query',
+];
+
+export function isMonitoringModeClient(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(localStorage.getItem('debitinfo_impersonation_original'));
+  } catch {
+    return false;
+  }
+}
+
+export function assertNotMonitoringWrite(method: string, endpoint: string): void {
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (upperMethod === 'GET' || upperMethod === 'HEAD' || upperMethod === 'OPTIONS') return;
+  if (!isMonitoringModeClient()) return;
+
+  const cleanPath = endpoint.split('?')[0] || '';
+  if (SAFE_MONITORING_WRITE_PREFIXES.some((prefix) => cleanPath.startsWith(prefix))) {
+    return;
+  }
+  throw new Error('მონიტორინგის რეჟიმში მონაცემების ჩასწორება შეუძლებელია');
+}
+
 export async function apiFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const url = `${BASE_URL}${endpoint}`;
   
@@ -70,6 +105,7 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
   }
 
   const method = (options?.method || 'GET').toUpperCase();
+  assertNotMonitoringWrite(method, endpoint);
   const hasBody = options?.body !== undefined && options?.body !== null;
   let finalBody = options?.body;
 
@@ -110,18 +146,17 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
             // ignore
           }
 
+          const cookieNames = getBrowserCookieNames();
           if (!userRole) {
-            const cookieMatch = document.cookie.match(/(?:^|;\s*)user_role=([^;]*)/);
-            if (cookieMatch) {
-              userRole = decodeURIComponent(cookieMatch[1]);
-            }
+            userRole = readBrowserCookie(cookieNames.userRole);
           }
 
           localStorage.removeItem('debitinfo_access_token');
           localStorage.removeItem('debitinfo_refresh_token');
           localStorage.removeItem('debitinfo_user');
-          document.cookie = 'access_token=; path=/; max-age=0; SameSite=Lax';
-          document.cookie = 'user_role=; path=/; max-age=0; SameSite=Lax';
+          clearBrowserCookie(cookieNames.accessToken);
+          clearBrowserCookie(cookieNames.userRole);
+          clearBrowserCookie(cookieNames.allowedPages);
 
           // Strictly redirect ONLY when session expires while inside a protected workspace.
           // Public routes ('/', '/about', '/contact', etc.) must NEVER redirect.

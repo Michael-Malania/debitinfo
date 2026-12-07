@@ -191,7 +191,7 @@ export default function ImpersonationBanner() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
               <span className="relative inline-flex rounded-full h-3 w-3 bg-white" />
             </span>
-            <div className="flex items-center gap-1.5 font-medium">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
               <span className="material-symbols-outlined text-[18px]">visibility</span>
               <span className="font-bold tracking-wide">მონიტორინგის რეჟიმი:</span>
               <span>
@@ -200,6 +200,10 @@ export default function ImpersonationBanner() {
                   {targetName}
                 </strong>
                 -ს ({getRoleLabel(targetRole)}) სამუშაო გარემოს
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/25 border border-white/25 text-amber-100 font-bold text-[11px]">
+                <span className="material-symbols-outlined text-[14px]">lock</span>
+                <span>მხოლოდ ნახვა — ჩასწორება შეუძლებელია</span>
               </span>
             </div>
           </div>

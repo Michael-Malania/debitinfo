@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AddDebtorModal, { DebtorFormData } from '@/components/analyst/AddDebtorModal';
 import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSidebar';
+import StaffWorkExecutionView from '@/components/analyst/StaffWorkExecutionView';
+import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import StaffWorkScheduleManager, {
   ScheduleStaffItem,
@@ -2318,6 +2320,7 @@ export default function AnalystPage() {
         viewParam === 'debtors-registry' ||
         viewParam === 'creditors-registry' ||
         viewParam === 'portfolio-dispatch' ||
+        viewParam === 'staff-work' ||
         viewParam === 'risk-zone' ||
         viewParam === 'expired-consignments'
       ) {
@@ -2836,6 +2839,7 @@ export default function AnalystPage() {
           v === 'debtors-registry' ||
           v === 'creditors-registry' ||
           v === 'portfolio-dispatch' ||
+          v === 'staff-work' ||
           v === 'risk-zone' ||
           v === 'expired-consignments'
         ) {
@@ -2856,6 +2860,7 @@ export default function AnalystPage() {
     {/* MAIN CONTENT CANVAS */}
     {/* ========================================================================= */}
     <main className="flex-1 overflow-y-auto px-4 lg:px-8 py-6 space-y-8 bg-surface-bg">
+      <MonitoringReadOnlyAlert />
       {activeView === 'pending-debtors' ? (
       <>
       {actionSuccessMessage && (
@@ -7150,6 +7155,9 @@ export default function AnalystPage() {
             </div>
           </div>
         </section>
+
+      ) : activeView === 'staff-work' ? (
+      <StaffWorkExecutionView />
 
       ) : (
       <div className="flex-1 min-h-[60vh] flex flex-col items-center justify-center text-center px-4 select-none">
