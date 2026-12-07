@@ -4,6 +4,7 @@ import {
   setBrowserCookie,
   clearBrowserCookie,
 } from './sessionCookies';
+import { getStaffLoginPath } from './portalMode';
 import { 
   DebtorRecord, 
   DebtorLiabilityItem, 
@@ -686,8 +687,9 @@ export const authService = {
   },
 
   getFirstAllowedRoute(user: AuthUser | null): string {
-    if (!user) return '/ops';
-    if (user.role === 'ADMIN') return '/ops';
+    const loginPath = getStaffLoginPath();
+    if (!user) return loginPath;
+    if (user.role === 'ADMIN') return loginPath === '/' ? '/' : '/ops';
     if (Array.isArray(user.allowedPages) && user.allowedPages.length > 0) {
       return user.allowedPages[0];
     }

@@ -5,6 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, bonusesService, BonusStaffRole, RoleBonusSummaryData } from '@/services';
+import {
+  getDedicatedPortalConfig,
+  getStaffLoginPath,
+  resolveBrowserPortalMode,
+} from '@/services/portalMode';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
 interface RoleBonusesPageShellProps {
@@ -40,16 +45,23 @@ export default function RoleBonusesPageShell({
     const checkAuth = async () => {
       try {
         const u = await authService.getCurrentUser();
+        const portalMode = resolveBrowserPortalMode();
+        const dedicatedPortal = getDedicatedPortalConfig(portalMode);
         if (!u) {
-          router.push(`/ops?redirect=${encodeURIComponent(bonusesHref)}`);
+          router.push(`${getStaffLoginPath(portalMode)}?redirect=${encodeURIComponent(bonusesHref)}`);
           return;
         }
-        if (!authService.canAccessPage(u, bonusesHref) && u.role !== 'ANALYST') {
+        if (dedicatedPortal && u.role !== dedicatedPortal.role) {
+          authService.clearSession();
+          window.location.href = '/?denied=role';
+          return;
+        }
+        if (!authService.canAccessPage(u, bonusesHref) && (dedicatedPortal || u.role !== 'ANALYST')) {
           return;
         }
         setUser(u);
       } catch {
-        router.push(`/ops?redirect=${encodeURIComponent(bonusesHref)}`);
+        router.push(`${getStaffLoginPath()}?redirect=${encodeURIComponent(bonusesHref)}`);
       } finally {
         setAuthChecking(false);
       }
@@ -77,7 +89,7 @@ export default function RoleBonusesPageShell({
 
   const handleLogout = async () => {
     await authService.logout();
-    router.push('/ops');
+    window.location.href = getStaffLoginPath();
   };
 
   const handleExportExcel = () => {

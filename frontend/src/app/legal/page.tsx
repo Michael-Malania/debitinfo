@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
+import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalHeader from '@/components/legal/LegalHeader';
@@ -329,8 +330,14 @@ export default function LegalPortalPage() {
     const checkAuth = async () => {
       try {
         const u = await authService.getCurrentUser();
+        const portalMode = resolveBrowserPortalMode();
         if (!u) {
-          router.push('/ops?redirect=/legal');
+          router.push(`${getStaffLoginPath(portalMode)}?redirect=/legal`);
+          return;
+        }
+        if (portalMode === 'legal' && u.role !== 'LEGAL') {
+          authService.clearSession();
+          window.location.href = '/?denied=role';
           return;
         }
         if (!authService.canAccessPage(u, '/legal')) {
@@ -338,7 +345,7 @@ export default function LegalPortalPage() {
         }
         setUser(u);
       } catch {
-        router.push('/ops?redirect=/legal');
+        router.push(`${getStaffLoginPath()}?redirect=/legal`);
       } finally {
         setAuthChecking(false);
       }
@@ -378,7 +385,7 @@ export default function LegalPortalPage() {
 
   const handleLogout = async () => {
     await authService.logout();
-    router.push('/ops');
+    window.location.href = getStaffLoginPath();
   };
 
   const physicalCount = useMemo(() => cases.filter((c) => !c.debtor.isCompany).length, [cases]);

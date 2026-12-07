@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getSessionCookieNames } from './services/sessionCookies';
+import {
+  resolvePortalMode,
+  getDedicatedPortalConfig,
+  isRouteAllowedInPortalMode,
+} from './services/portalMode';
 
 function extractRequestPort(request: NextRequest): string {
   const hostHeader =
@@ -66,21 +71,95 @@ function isPermittedStaffRoute(
   return userRole === expectedRole;
 }
 
+function clearSessionCookiesOnResponse(
+  res: NextResponse,
+  cookieNames: ReturnType<typeof getSessionCookieNames>,
+): NextResponse {
+  res.cookies.set(cookieNames.accessToken, '', { path: '/', maxAge: 0, sameSite: 'lax' });
+  res.cookies.set(cookieNames.userRole, '', { path: '/', maxAge: 0, sameSite: 'lax' });
+  res.cookies.set(cookieNames.allowedPages, '', { path: '/', maxAge: 0, sameSite: 'lax' });
+  return res;
+}
+
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hostname = request.nextUrl.hostname || '';
   const forwardedHost = request.headers.get('x-forwarded-host') || '';
   const host = request.headers.get('host') || '';
-  const allHosts = `${hostname} ${forwardedHost} ${host}`.toLowerCase();
+  const allHosts = `${forwardedHost} ${host} ${hostname}`.trim().toLowerCase();
 
-  const isOpsDomain =
-    allHosts.includes('ops.') ||
-    allHosts.includes('-ops') ||
-    process.env.NEXT_PUBLIC_APP_TYPE === 'ops';
+  const portalMode = resolvePortalMode(allHosts);
+  const dedicatedPortal = getDedicatedPortalConfig(portalMode);
+  const isOpsDomain = portalMode === 'ops';
 
   const cookieNames = getSessionCookieNames(extractRequestPort(request));
   const accessToken = request.cookies.get(cookieNames.accessToken)?.value;
   const userRole = request.cookies.get(cookieNames.userRole)?.value;
+
+  // 0. Standalone Dedicated Portal Mode (Accountant-only or Legal-only deployment)
+  if (dedicatedPortal) {
+    const hasMatchingSession = Boolean(accessToken && userRole === dedicatedPortal.role);
+    const hasMismatchingSession = Boolean(accessToken && userRole !== dedicatedPortal.role);
+
+    if (pathname === '/portal-login' || pathname.startsWith('/portal-login/')) {
+      const target = hasMatchingSession ? dedicatedPortal.defaultRoute : '/';
+      const destUrl = new URL(target, request.url);
+      if (!hasMatchingSession) {
+        request.nextUrl.searchParams.forEach((value, key) => {
+          destUrl.searchParams.set(key, value);
+        });
+      }
+      const res = NextResponse.redirect(destUrl);
+      return hasMismatchingSession ? clearSessionCookiesOnResponse(res, cookieNames) : res;
+    }
+
+    if (pathname === '/') {
+      if (hasMatchingSession) {
+        return NextResponse.redirect(new URL(dedicatedPortal.defaultRoute, request.url));
+      }
+      const rewriteUrl = new URL('/portal-login', request.url);
+      request.nextUrl.searchParams.forEach((value, key) => {
+        rewriteUrl.searchParams.set(key, value);
+      });
+      if (hasMismatchingSession && !rewriteUrl.searchParams.has('denied')) {
+        rewriteUrl.searchParams.set('denied', 'role');
+      }
+      const res = NextResponse.rewrite(rewriteUrl);
+      return hasMismatchingSession ? clearSessionCookiesOnResponse(res, cookieNames) : res;
+    }
+
+    if (isRouteAllowedInPortalMode(pathname, portalMode)) {
+      if (!hasMatchingSession) {
+        const loginUrl = new URL('/', request.url);
+        loginUrl.searchParams.set('redirect', pathname);
+        loginUrl.searchParams.set(
+          hasMismatchingSession ? 'denied' : 'expired',
+          hasMismatchingSession ? 'role' : 'true',
+        );
+        const res = NextResponse.redirect(loginUrl);
+        return hasMismatchingSession ? clearSessionCookiesOnResponse(res, cookieNames) : res;
+      }
+
+      const allowedPages = getAllowedPagesCookie(request, cookieNames.allowedPages);
+      if (allowedPages !== null && !allowedPages.includes(pathname)) {
+        return NextResponse.next(); // Let StaffAccessGuard render explicit access-denied overlay
+      }
+      return NextResponse.next();
+    }
+
+    // Hide all other pages (landing page, /about, /ops, /login, /hr, /analyst, etc.)
+    const fallbackUrl = new URL(
+      hasMatchingSession ? dedicatedPortal.defaultRoute : '/',
+      request.url,
+    );
+    const res = NextResponse.redirect(fallbackUrl);
+    return hasMismatchingSession ? clearSessionCookiesOnResponse(res, cookieNames) : res;
+  }
+
+  // Dedicated standalone login screen is hidden on standard multi-portal deployments
+  if (pathname === '/portal-login' || pathname.startsWith('/portal-login/')) {
+    return NextResponse.redirect(new URL(isOpsDomain ? '/' : '/ops', request.url));
+  }
 
   // If on Ops domain and accessing root '/', rewrite internally to /ops without changing browser URL
   if (isOpsDomain && pathname === '/') {
@@ -113,8 +192,7 @@ export function middleware(request: NextRequest) {
   }
 
   const getStaffLoginUrl = (req: NextRequest, redirectPath: string) => {
-    const isDedicatedOpsSubdomain = allHosts.includes('ops.') || allHosts.includes('-ops');
-    const u = new URL(isDedicatedOpsSubdomain ? '/' : '/ops', req.url);
+    const u = new URL(isOpsDomain ? '/' : '/ops', req.url);
     u.searchParams.set('redirect', redirectPath);
     u.searchParams.set('expired', 'true');
     return u;
@@ -215,15 +293,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/',
-    '/ops/:path*',
-    '/dashboard/:path*',
-    '/crm/:path*',
-    '/analyst/:path*',
-    '/legal/:path*',
-    '/field-officer/:path*',
-    '/accountant/:path*',
-    '/hr/:path*',
-    '/content-manager/:path*',
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|txt|xml)$|api/|uploads/).*)',
   ],
 };

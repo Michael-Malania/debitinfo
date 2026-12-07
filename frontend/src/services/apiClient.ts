@@ -8,6 +8,11 @@ import {
   readBrowserCookie,
   clearBrowserCookie,
 } from './sessionCookies';
+import {
+  getStaffLoginPath,
+  isSingleRolePortalMode,
+  resolveBrowserPortalMode,
+} from './portalMode';
 
 export const BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -162,12 +167,13 @@ export async function apiFetch<T>(endpoint: string, options?: RequestInit): Prom
           // Public routes ('/', '/about', '/contact', etc.) must NEVER redirect.
           const pathname = window.location.pathname;
           if (isProtectedRoute(pathname)) {
-            const host = window.location.hostname.toLowerCase();
-            const isDedicatedOps = host.startsWith('ops.') || host.includes('-ops');
+            const portalMode = resolveBrowserPortalMode();
             const isOps = isOpsRoute(pathname) || isOpsRole(userRole);
 
-            if (isOps) {
-              const base = isDedicatedOps ? '/' : '/ops';
+            if (isSingleRolePortalMode(portalMode)) {
+              window.location.href = `/?expired=true&redirect=${encodeURIComponent(pathname)}`;
+            } else if (isOps) {
+              const base = getStaffLoginPath(portalMode);
               window.location.href = `${base}?expired=true&redirect=${encodeURIComponent(pathname)}`;
             } else {
               window.location.href = `/login?expired=true&redirect=${encodeURIComponent(pathname)}`;

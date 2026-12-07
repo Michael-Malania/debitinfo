@@ -4,6 +4,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import { authService } from '@/services';
 import { isOpsRoute, isOpsRole } from '@/services/apiClient';
+import {
+  getStaffLoginPath,
+  isSingleRolePortalMode,
+  resolveBrowserPortalMode,
+} from '@/services/portalMode';
 
 interface LockStatusState {
   locked: boolean;
@@ -11,7 +16,7 @@ interface LockStatusState {
   schedule: any | null;
 }
 
-const AUTH_EXEMPT_PATHS = ['/login', '/register'];
+const AUTH_EXEMPT_PATHS = ['/login', '/register', '/portal-login'];
 
 export default function WorkScheduleGuard() {
   const pathname = usePathname();
@@ -87,9 +92,14 @@ export default function WorkScheduleGuard() {
 
   const handleLogout = async () => {
     const user = authService.getCurrentUser();
+    const portalMode = resolveBrowserPortalMode();
     const isOps = isOpsRoute(pathname) || isOpsRole(user?.role);
     await authService.logout();
-    window.location.href = isOps ? '/ops' : '/login';
+    if (isSingleRolePortalMode(portalMode)) {
+      window.location.href = '/';
+      return;
+    }
+    window.location.href = isOps ? getStaffLoginPath(portalMode) : '/login';
   };
 
   const isAuthPage = AUTH_EXEMPT_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

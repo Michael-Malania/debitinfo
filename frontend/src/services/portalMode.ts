@@ -1,0 +1,136 @@
+/**
+ * Dedicated Portal Mode Resolver
+ * Supports single-role Vercel / subdomain deployments ('accountant' | 'legal' | 'ops')
+ * alongside the full multi-portal platform ('full').
+ */
+
+export type DedicatedPortalMode = 'full' | 'accountant' | 'legal' | 'ops';
+
+export interface DedicatedPortalConfig {
+  mode: 'accountant' | 'legal';
+  role: 'ACCOUNTANT' | 'LEGAL';
+  roleLabelKa: string;
+  portalTitle: string;
+  portalSubtitle: string;
+  badgeText: string;
+  defaultRoute: string;
+  icon: string;
+  accentGradient: string;
+  buttonGradient: string;
+}
+
+export const DEDICATED_PORTAL_CONFIGS: Record<'accountant' | 'legal', DedicatedPortalConfig> = {
+  accountant: {
+    mode: 'accountant',
+    role: 'ACCOUNTANT',
+    roleLabelKa: 'ბუღალტერი',
+    portalTitle: 'ბუღალტერიის პორტალი',
+    portalSubtitle: 'გადახდების კონტროლი, დადასტურება და ფინანსური ანგარიშგება',
+    badgeText: 'ფინანსური განყოფილება',
+    defaultRoute: '/accountant',
+    icon: 'account_balance_wallet',
+    accentGradient: 'from-amber-600 to-orange-700',
+    buttonGradient: 'bg-amber-600 hover:bg-amber-700',
+  },
+  legal: {
+    mode: 'legal',
+    role: 'LEGAL',
+    roleLabelKa: 'იურისტი',
+    portalTitle: 'იურიდიული დეპარტამენტის პორტალი',
+    portalSubtitle: 'სასამართლო, სააღსრულებო საქმეები და იურიდიული დოსიე',
+    badgeText: 'იურიდიული განყოფილება',
+    defaultRoute: '/legal',
+    icon: 'balance',
+    accentGradient: 'from-blue-700 to-indigo-800',
+    buttonGradient: 'bg-blue-700 hover:bg-blue-800',
+  },
+};
+
+const ACCOUNTANT_HOST_REGEX = /(?:^|[.-])accountant(?:\.|-|$)/;
+const LEGAL_HOST_REGEX = /(?:^|[.-])legal(?:\.|-|$)/;
+const OPS_HOST_REGEX = /(?:^|[.-])ops(?:\.|-|$)/;
+
+/**
+ * Resolves the active portal mode from environment configuration first,
+ * falling back to hostname matching (e.g. debitinfo-accountant.vercel.app).
+ */
+export function resolvePortalMode(hostHeader?: string | null): DedicatedPortalMode {
+  const envMode = (process.env.NEXT_PUBLIC_PORTAL_MODE || '').trim().toLowerCase();
+  if (envMode === 'accountant' || envMode === 'legal' || envMode === 'ops') {
+    return envMode;
+  }
+
+  if ((process.env.NEXT_PUBLIC_APP_TYPE || '').trim().toLowerCase() === 'ops') {
+    return 'ops';
+  }
+
+  const rawHosts = (hostHeader || '').trim().toLowerCase();
+  if (!rawHosts) {
+    return 'full';
+  }
+
+  const hostTokens = rawHosts
+    .split(/[\s,]+/)
+    .map((token) => token.replace(/:\d+$/, '').trim())
+    .filter(Boolean);
+
+  for (const host of hostTokens) {
+    if (ACCOUNTANT_HOST_REGEX.test(host)) return 'accountant';
+    if (LEGAL_HOST_REGEX.test(host)) return 'legal';
+    if (OPS_HOST_REGEX.test(host) || host.includes('-ops')) return 'ops';
+  }
+
+  return 'full';
+}
+
+export function resolveBrowserPortalMode(): DedicatedPortalMode {
+  if (typeof window === 'undefined') {
+    return resolvePortalMode();
+  }
+  return resolvePortalMode(`${window.location.hostname} ${window.location.host}`);
+}
+
+export function getDedicatedPortalConfig(
+  mode?: DedicatedPortalMode,
+): DedicatedPortalConfig | null {
+  const active = mode ?? resolveBrowserPortalMode();
+  if (active === 'accountant' || active === 'legal') {
+    return DEDICATED_PORTAL_CONFIGS[active];
+  }
+  return null;
+}
+
+export function isSingleRolePortalMode(
+  mode: DedicatedPortalMode,
+): mode is 'accountant' | 'legal' {
+  return mode === 'accountant' || mode === 'legal';
+}
+
+export function getStaffLoginPath(mode?: DedicatedPortalMode): string {
+  const active = mode ?? resolveBrowserPortalMode();
+  return active === 'accountant' || active === 'legal' || active === 'ops' ? '/' : '/ops';
+}
+
+export function isRouteAllowedInPortalMode(
+  pathname: string,
+  mode: DedicatedPortalMode,
+): boolean {
+  const clean = (pathname || '/').split('?')[0] || '/';
+  if (mode === 'accountant') {
+    return (
+      clean === '/' ||
+      clean === '/portal-login' ||
+      clean === '/accountant' ||
+      clean.startsWith('/accountant/')
+    );
+  }
+  if (mode === 'legal') {
+    return (
+      clean === '/' ||
+      clean === '/portal-login' ||
+      clean === '/legal' ||
+      clean.startsWith('/legal/')
+    );
+  }
+  return true;
+}

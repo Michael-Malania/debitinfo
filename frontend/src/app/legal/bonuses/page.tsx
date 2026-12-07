@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
+import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import LegalHeader from '@/components/legal/LegalHeader';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
@@ -22,8 +23,14 @@ export default function LegalBonusesPage() {
     const checkAuth = async () => {
       try {
         const u = await authService.getCurrentUser();
+        const portalMode = resolveBrowserPortalMode();
         if (!u) {
-          router.push('/ops?redirect=/legal/bonuses');
+          router.push(`${getStaffLoginPath(portalMode)}?redirect=/legal/bonuses`);
+          return;
+        }
+        if (portalMode === 'legal' && u.role !== 'LEGAL') {
+          authService.clearSession();
+          window.location.href = '/?denied=role';
           return;
         }
         if (!authService.canAccessPage(u, '/legal/bonuses')) {
@@ -31,7 +38,7 @@ export default function LegalBonusesPage() {
         }
         setUser(u);
       } catch {
-        router.push('/ops?redirect=/legal/bonuses');
+        router.push(`${getStaffLoginPath()}?redirect=/legal/bonuses`);
       } finally {
         setAuthChecking(false);
       }
@@ -59,7 +66,7 @@ export default function LegalBonusesPage() {
 
   const handleLogout = async () => {
     await authService.logout();
-    router.push('/ops');
+    window.location.href = getStaffLoginPath();
   };
 
   const handleExportBonuses = () => {

@@ -5,6 +5,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { authService, AuthUser } from '@/services';
 import { isOpsRoute, isOpsRole } from '@/services/apiClient';
+import {
+  getDedicatedPortalConfig,
+  getStaffLoginPath,
+  isRouteAllowedInPortalMode,
+  resolveBrowserPortalMode,
+} from '@/services/portalMode';
 
 const ROLE_LABELS_KA: Record<string, string> = {
   ADMIN: 'სისტემური ადმინისტრატორი',
@@ -71,6 +77,19 @@ export default function StaffAccessGuard() {
 
     setUser(current);
 
+    const portalMode = resolveBrowserPortalMode();
+    const dedicatedPortal = getDedicatedPortalConfig(portalMode);
+    if (dedicatedPortal && current.role !== dedicatedPortal.role) {
+      authService.clearSession();
+      setUser(null);
+      setMustChangePwd(false);
+      setAccessDenied(false);
+      if (pathname !== '/' && pathname !== '/portal-login') {
+        window.location.href = '/?denied=role';
+      }
+      return;
+    }
+
     if (imp.isImpersonating) {
       setMustChangePwd(false);
       setAccessDenied(false);
@@ -84,7 +103,7 @@ export default function StaffAccessGuard() {
     }
     setMustChangePwd(false);
 
-    if (current.role === 'ADMIN') {
+    if (!dedicatedPortal && current.role === 'ADMIN') {
       setAccessDenied(false);
       return;
     }
@@ -143,7 +162,7 @@ export default function StaffAccessGuard() {
 
   const handleLogout = async () => {
     await authService.logout();
-    window.location.href = '/ops';
+    window.location.href = getStaffLoginPath();
   };
 
   if (mustChangePwd && user) {
@@ -233,7 +252,10 @@ export default function StaffAccessGuard() {
   }
 
   if (accessDenied && user) {
-    const allowedPages = Array.isArray(user.allowedPages) ? user.allowedPages : [];
+    const portalMode = resolveBrowserPortalMode();
+    const allowedPages = (Array.isArray(user.allowedPages) ? user.allowedPages : []).filter((p) =>
+      isRouteAllowedInPortalMode(p, portalMode),
+    );
     const roleLabel = ROLE_LABELS_KA[user.role] || user.role;
 
     return (

@@ -12,6 +12,7 @@ import {
   AuthUser,
 } from '@/services';
 import { BASE_URL } from '@/services/apiClient';
+import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
@@ -132,12 +133,18 @@ export default function AccountantDashboardPage() {
       try {
         const me = await authService.getMe();
         if (!isMounted) return;
+        const portalMode = resolveBrowserPortalMode();
         if (!me) {
-          router.replace('/ops?redirect=/accountant');
+          router.replace(`${getStaffLoginPath(portalMode)}?redirect=/accountant`);
+          return;
+        }
+        if (portalMode === 'accountant' && me.role !== 'ACCOUNTANT') {
+          authService.clearSession();
+          window.location.href = '/?denied=role';
           return;
         }
         if (!authService.canAccessPage(me, '/accountant')) {
-          if (me.role !== 'ACCOUNTANT' && me.role !== 'ADMIN') {
+          if (portalMode !== 'accountant' && me.role !== 'ACCOUNTANT' && me.role !== 'ADMIN') {
             router.replace(authService.getFirstAllowedRoute(me));
           } else {
             setLoading(false);
@@ -160,7 +167,7 @@ export default function AccountantDashboardPage() {
 
   const handleLogout = async () => {
     await authService.logout();
-    window.location.href = '/ops';
+    window.location.href = getStaffLoginPath();
   };
 
   const updateFilter = <K extends keyof AccountantFiltersState>(
@@ -593,7 +600,7 @@ export default function AccountantDashboardPage() {
       <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-xs">
         <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2 group">
+            <Link href="/accountant" className="flex items-center gap-2 group">
               <div className="w-9 h-9 rounded-lg bg-amber-600 flex items-center justify-center text-white shadow-xs">
                 <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
               </div>

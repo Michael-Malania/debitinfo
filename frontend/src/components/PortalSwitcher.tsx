@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import {
+  DedicatedPortalMode,
+  resolveBrowserPortalMode,
+  resolvePortalMode,
+} from '@/services/portalMode';
 import { 
   Globe, 
   Briefcase, 
@@ -49,7 +54,16 @@ const PORTALS: PortalLink[] = [
 
 export default function PortalSwitcher() {
   const [isOpen, setIsOpen] = useState(false);
+  const [portalMode, setPortalMode] = useState<DedicatedPortalMode>(() => resolvePortalMode());
   const pathname = usePathname();
+
+  useEffect(() => {
+    setPortalMode(resolveBrowserPortalMode());
+  }, []);
+
+  if (portalMode !== 'full') {
+    return null;
+  }
 
   const currentPortal = PORTALS.find(p => p.href === pathname) || PORTALS[0];
 
