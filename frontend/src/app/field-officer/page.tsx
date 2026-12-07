@@ -7,6 +7,7 @@ import { authService, visitsBackendService, bonusesService } from '@/services';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 export default function FieldOfficerPage() {
   const router = useRouter();
@@ -231,6 +232,7 @@ export default function FieldOfficerPage() {
                 </span>
                 <span className="text-body-sm font-body-sm font-medium">GPS აქტიური</span>
               </div>
+              <StaffNotificationBell />
               {/* Officer Logout */}
               <div className="flex items-center gap-2 pl-2 border-l border-border-subtle">
                 <button

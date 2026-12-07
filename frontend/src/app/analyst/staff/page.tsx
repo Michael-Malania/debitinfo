@@ -11,6 +11,7 @@ import StaffWorkScheduleManager, {
 } from '@/components/analyst/StaffWorkScheduleManager';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 interface StaffMember {
   id: string;
@@ -338,6 +339,7 @@ export default function StaffRegistryPage() {
             </button>
 
             {/* User Profile */}
+            <StaffNotificationBell />
             <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
               <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold text-xs flex items-center justify-center border border-primary/20">
                 {currentUser?.email?.substring(0, 2).toUpperCase() || 'AN'}

@@ -14,6 +14,7 @@ import AnalystSidebar from '@/components/analyst/AnalystSidebar';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 const ROLE_CARDS_META: Array<{
   role: BonusStaffRole;
@@ -229,6 +230,7 @@ export default function AnalystBonusesManagementPage() {
               </span>
               <span>განახლება</span>
             </button>
+            <StaffNotificationBell />
             <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs font-semibold text-slate-700">
               <span>{currentUser?.name || currentUser?.email || 'ანალიტიკოსი'}</span>
             </div>

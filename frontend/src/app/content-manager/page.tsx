@@ -13,6 +13,7 @@ import {
 } from '@/services';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 type CmsTab = 'overview' | 'pages' | 'posts' | 'media';
 
@@ -451,6 +452,7 @@ export default function ContentManagerPage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <StaffNotificationBell />
             <Link
               href="/"
               target="_blank"

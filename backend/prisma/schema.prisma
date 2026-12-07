@@ -141,6 +141,8 @@ model User {
   writtenOffDebts        WrittenOffDebt[]      @relation("WrittenOffDebtsByUser")
   writtenOffDebtsAsDebtor WrittenOffDebt[]     @relation("WrittenOffDebtsDebtorUser")
   staffWorkSchedule      StaffWorkSchedule?
+  sentStaffMessages      StaffChatMessage[]    @relation("SentStaffMessages")
+  receivedStaffMessages  StaffChatMessage[]    @relation("ReceivedStaffMessages")
 
   @@index([personalId])
   @@index([email])
@@ -841,6 +843,26 @@ model CmsMedia {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  @@index([createdAt])
+}
+
+model StaffChatMessage {
+  id                 String    @id @default(uuid())
+  senderId           String
+  sender             User      @relation("SentStaffMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId        String
+  recipient          User      @relation("ReceivedStaffMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+  content            String    @default("") @db.Text
+  attachmentUrl      String?
+  attachmentName     String?
+  attachmentMimeType String?
+  attachmentSize     String?
+  isRead             Boolean   @default(false)
+  readAt             DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, isRead, createdAt])
   @@index([createdAt])
 }
 

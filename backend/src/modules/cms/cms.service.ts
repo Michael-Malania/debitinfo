@@ -6,8 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import * as fs from 'fs';
-import * as path from 'path';
+import { R2StorageService } from '../storage/r2-storage.service';
 
 export interface DefaultCmsSection {
   key: string;
@@ -182,7 +181,10 @@ export const DEFAULT_CMS_SECTIONS: DefaultCmsSection[] = [
 export class CmsService implements OnModuleInit {
   private readonly logger = new Logger(CmsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly r2Storage: R2StorageService,
+  ) {}
 
   async onModuleInit() {
     await this.seedDefaultSectionsIfMissing();
@@ -469,58 +471,21 @@ export class CmsService implements OnModuleInit {
   }
 
   async uploadMedia(req: any, user: any) {
-    if (typeof req.isMultipart !== 'function' || !req.isMultipart()) {
-      throw new BadRequestException('მოთხოვნა უნდა იყოს multipart/form-data ფორმატში');
-    }
-
-    let originalName = 'media_asset.png';
-    let mimeType = 'image/png';
-    let buffer: Buffer | null = null;
-    let altText = '';
-
-    for await (const part of req.parts()) {
-      if (part.type === 'file') {
-        originalName = part.filename || 'media_asset.png';
-        mimeType = part.mimetype || 'application/octet-stream';
-        buffer = await part.toBuffer();
-      } else if (part.fieldname === 'altText') {
-        altText = String(part.value || '').trim();
-      }
-    }
-
-    if (!buffer || buffer.length === 0) {
-      throw new BadRequestException('მედია ფაილი არ არის არჩეული');
-    }
-
-    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'documents');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const ext = path.extname(originalName) || '.png';
-    const safeBase = path
-      .basename(originalName, ext)
-      .replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
-    const uniqueName = `cms_${Date.now()}_${safeBase}${ext}`;
-    const filePath = path.join(uploadsDir, uniqueName);
-    await fs.promises.writeFile(filePath, buffer);
-
-    const sizeBytes = buffer.length;
-    const sizeFormatted =
-      sizeBytes >= 1024 * 1024
-        ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
-        : sizeBytes >= 1024
-        ? `${(sizeBytes / 1024).toFixed(1)} KB`
-        : `${sizeBytes} B`;
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: 'documents',
+      prefix: 'cms',
+      defaultName: 'media_asset.png',
+      missingFileMessage: 'მედია ფაილი არ არის არჩეული',
+    });
 
     const actorName = this.resolveActorName(user);
     return this.prisma.cmsMedia.create({
       data: {
-        fileName: originalName,
-        fileUrl: `/uploads/documents/${uniqueName}`,
-        mimeType,
-        sizeFormatted,
-        altText: altText || originalName,
+        fileName: uploaded.fileName,
+        fileUrl: uploaded.fileUrl,
+        mimeType: uploaded.mimeType,
+        sizeFormatted: uploaded.sizeFormatted,
+        altText: uploaded.fields.altText || uploaded.fileName,
         uploadedById: user?.id || null,
         uploadedByName: actorName,
       },
@@ -537,6 +502,7 @@ export class CmsService implements OnModuleInit {
       throw new NotFoundException('მედია ფაილი ვერ მოიძებნა');
     }
     await this.prisma.cmsMedia.delete({ where: { id } });
+    await this.r2Storage.deleteByFileUrl(existing.fileUrl);
     return { success: true, id };
   }
 }

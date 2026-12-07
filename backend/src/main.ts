@@ -2,14 +2,15 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { WsAdapter } from '@nestjs/platform-ws';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyHelmet from '@fastify/helmet';
 import fastifyMultipart from '@fastify/multipart';
-import fastifyStatic from '@fastify/static';
 import * as path from 'path';
 import * as fs from 'fs';
 import { AppModule } from './app.module';
+import { R2StorageService } from './modules/storage/r2-storage.service';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -40,11 +41,22 @@ async function bootstrap() {
     },
   });
 
-  // Register Static serving for uploads
-  await app.register(fastifyStatic as any, {
-    root: path.resolve(process.cwd(), 'backend', 'uploads'),
-    prefix: '/uploads/',
-    decorateReply: false,
+  // Register Cloudflare R2 (with local fallback) stream route for /uploads/*
+  const r2Storage = app.get(R2StorageService);
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.get('/uploads/*', async (request: any, reply: any) => {
+    const rawPath = request.params?.['*'] || '';
+    const obj = await r2Storage.getObjectStream(rawPath);
+    if (!obj) {
+      return reply.code(404).send({ statusCode: 404, message: 'ფაილი ვერ მოიძებნა' });
+    }
+    reply.header('Content-Type', obj.contentType || 'application/octet-stream');
+    if (typeof obj.contentLength === 'number') {
+      reply.header('Content-Length', String(obj.contentLength));
+    }
+    reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+    reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
+    return reply.send(obj.stream);
   });
 
   const configService = app.get(ConfigService);
@@ -104,6 +116,8 @@ async function bootstrap() {
       },
     }),
   );
+
+  app.useWebSocketAdapter(new WsAdapter(app));
 
   await app.listen(port, '0.0.0.0');
   logger.log(`🚀 Debitinfo Backend (NestJS + Fastify) is running on: http://localhost:${port}`);

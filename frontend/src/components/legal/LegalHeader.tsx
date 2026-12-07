@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 interface LegalHeaderProps {
   activeNav: 'registry' | 'bonuses';
@@ -76,6 +77,7 @@ export default function LegalHeader({
       </div>
 
       <div className="flex items-center gap-3">
+        <StaffNotificationBell />
         <div className="text-right hidden sm:block">
           <p className="text-xs font-bold text-text-primary">
             {user?.name || 'მთავარი იურისტი'}

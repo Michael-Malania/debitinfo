@@ -9,6 +9,7 @@ import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSid
 import StaffWorkExecutionView from '@/components/analyst/StaffWorkExecutionView';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
+import { useStaffChat } from '@/components/chat/StaffChatContext';
 import StaffWorkScheduleManager, {
   ScheduleStaffItem,
   getScheduleStatusBadge,
@@ -23,6 +24,11 @@ import {
 
 export default function AnalystPage() {
   const router = useRouter();
+  const {
+    unreadCount: chatUnreadCount,
+    unreadItems: chatUnreadItems,
+    openChatWithPeer,
+  } = useStaffChat();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [authorized, setAuthorized] = useState(false);
   const [filterPeriod, setFilterPeriod] = useState('30d');
@@ -133,8 +139,8 @@ export default function AnalystPage() {
   }, [isNotificationsOpen]);
 
   const unreadNotifsCount = useMemo(() => {
-    return notifications.filter((n) => !n.read).length;
-  }, [notifications]);
+    return notifications.filter((n) => !n.read).length + chatUnreadCount;
+  }, [notifications, chatUnreadCount]);
 
   const markAllNotificationsAsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -2636,7 +2642,47 @@ export default function AnalystPage() {
 
               {/* Notification List */}
               <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
-                {notifications.length === 0 ? (
+                {chatUnreadItems.map((chatItem) => (
+                  <button
+                    key={`chat_${chatItem.id}`}
+                    type="button"
+                    onClick={() => {
+                      setIsNotificationsOpen(false);
+                      openChatWithPeer(chatItem.senderId);
+                    }}
+                    className="w-full text-left p-3.5 hover:bg-blue-50/70 transition cursor-pointer flex gap-3 bg-blue-50/40"
+                  >
+                    <div className="shrink-0 pt-0.5">
+                      <span className="p-1.5 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                        <span className="material-symbols-outlined text-[18px]">chat</span>
+                      </span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="text-xs font-bold text-slate-900 truncate">
+                          {chatItem.senderName} • {chatItem.senderRoleLabel}
+                        </h4>
+                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                          {new Date(chatItem.createdAt).toLocaleTimeString('ka-GE', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-700 mt-1 line-clamp-2 leading-snug">
+                        {chatItem.content ||
+                          (chatItem.attachmentUrl
+                            ? `📷 სქრინშოთი / ფაილი: ${chatItem.attachmentName || 'ფაილი'}`
+                            : 'ახალი შეტყობინება')}
+                      </p>
+                    </div>
+                    <div className="shrink-0 self-center">
+                      <span className="w-2 h-2 rounded-full bg-blue-600 block" />
+                    </div>
+                  </button>
+                ))}
+
+                {notifications.length === 0 && chatUnreadItems.length === 0 ? (
                   <div className="py-8 text-center text-slate-400 text-xs">
                     შეტყობინებები არ არის
                   </div>

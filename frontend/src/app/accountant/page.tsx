@@ -15,6 +15,7 @@ import { BASE_URL } from '@/services/apiClient';
 import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 interface AccountantFiltersState {
   search: string;
@@ -634,6 +635,7 @@ export default function AccountantDashboardPage() {
           </div>
 
           <div className="flex items-center gap-4">
+            <StaffNotificationBell />
             <div className="hidden md:flex flex-col text-right">
               <span className="text-body-sm font-semibold text-text-primary">{staffName}</span>
               <span className="text-[11px] text-text-muted">{staffDept}</span>

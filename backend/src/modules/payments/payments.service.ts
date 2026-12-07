@@ -4,14 +4,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { R2StorageService } from '../storage/r2-storage.service';
 import {
   UserRole,
   PaymentReceiptStatus,
   PaymentStatus,
   ClaimStatus,
 } from '@prisma/client';
-import * as fs from 'fs';
-import * as path from 'path';
 
 export interface SubmitDebtorReceiptDto {
   claimId?: string;
@@ -48,7 +47,10 @@ export interface RejectByAccountantDto {
 
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly r2Storage: R2StorageService,
+  ) {}
 
   private resolveActorName(user: any, fallback = 'თანამშრომელი'): string {
     return (
@@ -64,54 +66,20 @@ export class PaymentsService {
   }
 
   /**
-   * Save physical payment document / receipt to disk (shared multipart handler)
+   * Save physical payment document / receipt into Cloudflare R2 Storage
    */
   async saveUploadedPaymentDocument(req: any) {
-    if (typeof req.isMultipart !== 'function' || !req.isMultipart()) {
-      throw new BadRequestException('მოთხოვნა უნდა იყოს multipart/form-data ფორმატში');
-    }
-
-    let originalName = 'payment_document.pdf';
-    let buffer: Buffer | null = null;
-
-    for await (const part of req.parts()) {
-      if (part.type === 'file') {
-        originalName = part.filename || 'payment_document.pdf';
-        buffer = await part.toBuffer();
-        break;
-      }
-    }
-
-    if (!buffer || buffer.length === 0) {
-      throw new BadRequestException('დოკუმენტის ფაილი არ არის არჩეული');
-    }
-
-    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'documents');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const ext = path.extname(originalName) || '.pdf';
-    const safeBase = path
-      .basename(originalName, ext)
-      .replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
-    const uniqueFileName = `paydoc_${Date.now()}_${safeBase}${ext}`;
-    const filePath = path.join(uploadsDir, uniqueFileName);
-
-    await fs.promises.writeFile(filePath, buffer);
-
-    const sizeBytes = buffer.length;
-    const fileSize =
-      sizeBytes >= 1024 * 1024
-        ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
-        : sizeBytes >= 1024
-        ? `${(sizeBytes / 1024).toFixed(1)} KB`
-        : `${sizeBytes} B`;
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: 'documents',
+      prefix: 'paydoc',
+      defaultName: 'payment_document.pdf',
+      missingFileMessage: 'დოკუმენტის ფაილი არ არის არჩეული',
+    });
 
     return {
-      fileUrl: `/uploads/documents/${uniqueFileName}`,
-      fileName: originalName,
-      fileSize,
+      fileUrl: uploaded.fileUrl,
+      fileName: uploaded.fileName,
+      fileSize: uploaded.sizeFormatted,
     };
   }
 

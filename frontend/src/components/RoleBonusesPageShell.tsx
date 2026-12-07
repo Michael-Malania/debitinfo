@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, bonusesService, BonusStaffRole, RoleBonusSummaryData } from '@/services';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 import {
   getDedicatedPortalConfig,
   getStaffLoginPath,
@@ -176,6 +177,7 @@ export default function RoleBonusesPageShell({
         </div>
 
         <div className="flex items-center gap-3">
+          <StaffNotificationBell />
           <div className="text-right hidden sm:block">
             <p className="text-xs font-bold text-text-primary">
               {user?.name || user?.email || portalTitle}

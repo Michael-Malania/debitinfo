@@ -10,6 +10,7 @@ import {
 } from '../auth/work-schedule.service';
 import { UserRole, EntityType, ClaimStatus, ScheduleType, VisitStatus, LegalCaseStatus, CallDisposition } from '@prisma/client';
 import { buildStaffWorkExecutionReport, StaffExecutionFilters } from './analyst-work-execution.helper';
+import { R2StorageService } from '../storage/r2-storage.service';
 
 export interface DispatchTaskDto {
   staffUserId: string;
@@ -62,6 +63,7 @@ export class AnalystService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly workScheduleService: WorkScheduleService,
+    private readonly r2Storage: R2StorageService,
   ) {}
 
   async onModuleInit() {
@@ -1264,14 +1266,9 @@ export class AnalystService implements OnModuleInit {
   }
 
   /**
-   * Save uploaded document physically to disk in backend/uploads/documents/
+   * Save uploaded document into Cloudflare R2 Storage (with automatic local fallback)
    */
   async saveUploadedDocument(req: any, body?: any) {
-    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', 'documents');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
     let originalName = 'document.pdf';
     let mimeType = 'application/pdf';
     let buffer: Buffer;
@@ -1294,20 +1291,16 @@ export class AnalystService implements OnModuleInit {
       throw new BadRequestException('ფაილის მონაცემები არ არის მოწოდებული');
     }
 
-    const ext = path.extname(originalName) || '.bin';
-    const safeBase = path.basename(originalName, ext).replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
-    const uniqueFileName = `${Date.now()}_${safeBase}${ext}`;
-    const filePath = path.join(uploadsDir, uniqueFileName);
+    const uploaded = await this.r2Storage.uploadBuffer({
+      folder: 'documents',
+      originalName,
+      buffer,
+      mimeType,
+      defaultExt: '.bin',
+    });
 
-    await fs.promises.writeFile(filePath, buffer);
-
-    const sizeBytes = buffer.length;
-    let sizeFormatted = `${sizeBytes} B`;
-    if (sizeBytes >= 1024 * 1024) {
-      sizeFormatted = `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
-    } else if (sizeBytes >= 1024) {
-      sizeFormatted = `${(sizeBytes / 1024).toFixed(1)} KB`;
-    }
+    const sizeBytes = uploaded.sizeBytes;
+    const sizeFormatted = uploaded.sizeFormatted;
 
     let category = body?.category || 'სასაქონლო ზედნადები (RS.GE)';
     const lowerName = originalName.toLowerCase();
@@ -1331,13 +1324,13 @@ export class AnalystService implements OnModuleInit {
       id: `doc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       name: originalName,
       fileName: originalName,
-      fileUrl: `/uploads/documents/${uniqueFileName}`,
-      storagePath: filePath,
+      fileUrl: uploaded.fileUrl,
+      storagePath: uploaded.key,
       sizeBytes,
       sizeFormatted,
       category,
       docType,
-      fileType: mimeType,
+      fileType: uploaded.mimeType,
       uploadedAt: new Date().toLocaleTimeString('ka-GE', { hour: '2-digit', minute: '2-digit' }),
     };
   }

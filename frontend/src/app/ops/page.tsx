@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { authService, opsBackendService, SystemPageDefItem } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
 import { exportStaffToExcel, formatHrDate, resolveDepartmentLabel } from '@/components/hr/hrStaffHelpers';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 const STAFF_ROLE_OPTIONS = [
   {
@@ -1140,6 +1141,7 @@ export default function OpsPage() {
 
           {/* User Profile Pill & Logout */}
           <div className="flex items-center gap-4">
+            <StaffNotificationBell />
             <div className="flex items-center gap-3 pl-3 border-l border-border-subtle">
               <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-body-sm border border-emerald-200">
                 {currentUser?.email ? currentUser.email.substring(0, 2).toUpperCase() : 'AD'}

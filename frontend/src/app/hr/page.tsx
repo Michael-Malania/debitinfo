@@ -7,6 +7,7 @@ import { authService, opsBackendService } from '@/services';
 import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
 import HrDocumentsChecklistUpload from '@/components/hr/HrDocumentsChecklistUpload';
 import { HrStaffAvatar, HrPhotoUploadControl } from '@/components/hr/HrStaffAvatar';
@@ -640,6 +641,8 @@ export default function HrPage() {
                 <span className="hidden sm:inline">ადმინის კონსოლი</span>
               </Link>
             )}
+
+            <StaffNotificationBell />
 
             <div className="h-6 w-px bg-border-subtle" />
             {/* Profile Section */}

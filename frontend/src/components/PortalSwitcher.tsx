@@ -70,7 +70,7 @@ export default function PortalSwitcher() {
   return (
     <>
       {/* Floating Toggle Button */}
-      <div className="fixed bottom-5 right-5 z-50">
+      <div className="fixed bottom-5 right-24 z-50">
         <button
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-slate-900 text-white hover:bg-slate-800 shadow-2xl border border-slate-700 transition-all hover:scale-105 active:scale-95 text-xs font-semibold"

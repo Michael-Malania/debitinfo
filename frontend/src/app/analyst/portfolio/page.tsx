@@ -9,6 +9,7 @@ import StaffWorkScheduleManager, {
   ScheduleStaffItem,
   getScheduleStatusBadge,
 } from '@/components/analyst/StaffWorkScheduleManager';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 export default function PortfolioDispatchPage() {
   const router = useRouter();
@@ -213,6 +214,7 @@ export default function PortfolioDispatchPage() {
             </button>
 
             {/* User Profile */}
+            <StaffNotificationBell />
             <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
               <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold text-xs flex items-center justify-center border border-primary/20">
                 {currentUser?.email?.substring(0, 2).toUpperCase() || 'AN'}

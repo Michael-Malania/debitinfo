@@ -9,6 +9,7 @@ import { BlogPost } from '@/types';
 import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -591,6 +592,8 @@ export default function CrmPage() {
               <span className="hidden sm:inline">საოპერაციო ცენტრი</span>
             </Link>
           )}
+
+          <StaffNotificationBell />
 
           <div className="flex items-center gap-2.5 pl-3 border-l border-border-subtle">
             <div className="text-right hidden sm:block">

@@ -9,9 +9,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UserRole, EntityType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import { MailService } from './mail.service';
+import { R2StorageService } from '../storage/r2-storage.service';
 import {
   SYSTEM_PAGES,
   getDefaultPagesForRole,
@@ -140,6 +139,7 @@ export class OpsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    private readonly r2Storage: R2StorageService,
   ) {}
 
   getSystemPages() {
@@ -192,67 +192,20 @@ export class OpsService {
       maxBytes?: number;
     },
   ) {
-    if (typeof req.isMultipart !== 'function' || !req.isMultipart()) {
-      throw new BadRequestException('მოთხოვნა უნდა იყოს multipart/form-data ფორმატში');
-    }
-
-    let originalName = opts.defaultName;
-    let mimeType = 'application/octet-stream';
-    let buffer: Buffer | null = null;
-
-    for await (const part of req.parts()) {
-      if (part.type === 'file') {
-        originalName = part.filename || opts.defaultName;
-        mimeType = part.mimetype || 'application/octet-stream';
-        buffer = await part.toBuffer();
-        break;
-      }
-    }
-
-    if (!buffer || buffer.length === 0) {
-      throw new BadRequestException(opts.missingFileMessage);
-    }
-
-    const ext = path.extname(originalName) || (opts.imageOnly ? '.jpg' : '.pdf');
-    if (opts.imageOnly) {
-      const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
-      const isImageMime = mimeType.toLowerCase().startsWith('image/');
-      const isImageExt = allowedExts.includes(ext.toLowerCase());
-      if (!isImageMime && !isImageExt) {
-        throw new BadRequestException('დაშვებულია მხოლოდ სურათის ფაილები (JPG, PNG, WEBP, GIF)');
-      }
-    }
-
-    if (opts.maxBytes && buffer.length > opts.maxBytes) {
-      throw new BadRequestException('ფაილის ზომა აღემატება დაშვებულ ლიმიტს');
-    }
-
-    const uploadsDir = path.resolve(process.cwd(), 'backend', 'uploads', opts.subdir);
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const safeBase = path
-      .basename(originalName, ext)
-      .replace(/[^a-zA-Z0-9_\u10A0-\u10FF-]/g, '_');
-    const uniqueFileName = `${opts.prefix}_${Date.now()}_${safeBase}${ext}`;
-    const filePath = path.join(uploadsDir, uniqueFileName);
-
-    await fs.promises.writeFile(filePath, buffer);
-
-    const sizeBytes = buffer.length;
-    const fileSize =
-      sizeBytes >= 1024 * 1024
-        ? `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`
-        : sizeBytes >= 1024
-        ? `${(sizeBytes / 1024).toFixed(1)} KB`
-        : `${sizeBytes} B`;
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: opts.subdir,
+      prefix: opts.prefix,
+      defaultName: opts.defaultName,
+      missingFileMessage: opts.missingFileMessage,
+      imageOnly: opts.imageOnly,
+      maxBytes: opts.maxBytes,
+    });
 
     return {
-      fileUrl: `/uploads/${opts.subdir}/${uniqueFileName}`,
-      fileName: originalName,
-      mimeType,
-      fileSize,
+      fileUrl: uploaded.fileUrl,
+      fileName: uploaded.fileName,
+      mimeType: uploaded.mimeType,
+      fileSize: uploaded.sizeFormatted,
     };
   }
 
