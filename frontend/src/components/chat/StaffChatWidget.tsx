@@ -74,6 +74,7 @@ export default function StaffChatWidget() {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,6 +114,23 @@ export default function StaffChatWidget() {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [isOpen, activePeerId, activeMessages.length]);
+
+  // Smooth auto-resize textarea without showing cramped tiny scroll arrows
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (!messageText) {
+      el.style.height = '';
+      el.style.overflowY = 'hidden';
+      return;
+    }
+    el.style.height = 'auto';
+    const minH = window.innerWidth < 640 ? 64 : 46;
+    const maxH = 132;
+    const nextH = Math.min(el.scrollHeight + 2, maxH);
+    el.style.height = `${Math.max(minH, nextH)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > maxH ? 'auto' : 'hidden';
+  }, [messageText, activePeerId, isOpen]);
 
   const activePeer: StaffChatContact | null = useMemo(
     () => contacts.find((c) => c.id === activePeerId) || null,
@@ -225,16 +243,16 @@ export default function StaffChatWidget() {
 
   return (
     <>
-      {/* Support-Style Compact Chat Popup Window */}
+      {/* Support-Style Chat Popup Window */}
       {isOpen && (
         <div
           role="dialog"
           aria-label="თანამშრომელთა რეალურ დროში ჩატი"
-          className="fixed bottom-22 right-5 z-[65] w-[385px] max-w-[calc(100vw-2rem)] h-[545px] max-h-[calc(100vh-7rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-150"
+          className="fixed bottom-22 right-5 z-[65] w-[490px] sm:w-[520px] max-w-[calc(100vw-2rem)] h-[660px] max-h-[calc(100vh-7rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-150"
         >
           {/* Top Gradient Header */}
-          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-blue-900 text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
               {showBackButton ? (
                 <button
                   type="button"
@@ -242,17 +260,17 @@ export default function StaffChatWidget() {
                   className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer shrink-0"
                   title="უკან სიაში"
                 >
-                  <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                  <span className="material-symbols-outlined text-[19px]">arrow_back</span>
                 </button>
               ) : (
-                <div className="size-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]">forum</span>
+                <div className="size-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[21px]">forum</span>
                 </div>
               )}
 
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h3 className="text-sm font-bold truncate">
+                  <h3 className="text-[15px] font-bold truncate">
                     {activePeer
                       ? activePeer.fullName
                       : isAnalyst
@@ -268,7 +286,7 @@ export default function StaffChatWidget() {
                     />
                   )}
                 </div>
-                <p className="text-[11px] text-slate-300 truncate">
+                <p className="text-xs text-slate-300 truncate">
                   {activePeer
                     ? typingPeerIds[activePeer.id]
                       ? 'იწერს შეტყობინებას...'
@@ -314,12 +332,12 @@ export default function StaffChatWidget() {
           {!activePeer ? (
             <div className="flex-1 flex flex-col min-h-0 bg-slate-50/50">
               {isAnalyst && (
-                <div className="px-3 pt-3 pb-2 bg-white border-b border-slate-200 shrink-0">
+                <div className="px-3.5 pt-3.5 pb-2.5 bg-white border-b border-slate-200 shrink-0">
                   <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
                     <button
                       type="button"
                       onClick={() => setAnalystTab('roles')}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      className={`py-2 px-2.5 rounded-lg text-[13px] font-bold transition cursor-pointer ${
                         analystTab === 'roles'
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -330,7 +348,7 @@ export default function StaffChatWidget() {
                     <button
                       type="button"
                       onClick={() => setAnalystTab('history')}
-                      className={`py-1.5 px-2 rounded-lg text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`py-2 px-2.5 rounded-lg text-[13px] font-bold transition cursor-pointer flex items-center justify-center gap-1.5 ${
                         analystTab === 'history'
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
@@ -338,7 +356,7 @@ export default function StaffChatWidget() {
                     >
                       <span>საუბრების ისტორია</span>
                       {conversations.length > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-blue-100 text-blue-800 text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px]">
                           {conversations.length}
                         </span>
                       )}
@@ -350,7 +368,7 @@ export default function StaffChatWidget() {
               {/* Analyst Step 1: Role Selector + Step 2: Employees List */}
               {isAnalyst && analystTab === 'roles' ? (
                 <div className="flex-1 flex flex-col min-h-0">
-                  <div className="p-3 border-b border-slate-200 bg-white shrink-0">
+                  <div className="p-3.5 border-b border-slate-200 bg-white shrink-0">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
                       1. თანამშრომლის ტიპი
                     </span>
@@ -365,7 +383,7 @@ export default function StaffChatWidget() {
                               key={group.role}
                               type="button"
                               onClick={() => setSelectedRole(group.role)}
-                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
                                 active
                                   ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
                                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -373,7 +391,7 @@ export default function StaffChatWidget() {
                             >
                               <span>{group.labelKa}</span>
                               <span
-                                className={`px-1 rounded text-[10px] ${
+                                className={`px-1.5 py-0.5 rounded text-[10px] ${
                                   active
                                     ? 'bg-white/20 text-white'
                                     : 'bg-slate-200 text-slate-700'
@@ -391,7 +409,7 @@ export default function StaffChatWidget() {
                     )}
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                  <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
                       2. თანამშრომლები ({filteredContactsByRole.length})
                     </span>
@@ -448,23 +466,23 @@ export default function StaffChatWidget() {
           ) : (
             /* Active Chat Thread */
             <div className="flex-1 flex flex-col min-h-0 bg-slate-50">
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
                 {loadingMessages ? (
-                  <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-                    <span className="material-symbols-outlined text-2xl animate-spin text-blue-600">
+                  <div className="py-14 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+                    <span className="material-symbols-outlined text-3xl animate-spin text-blue-600">
                       sync
                     </span>
                     <span>ისტორიის ჩატვირთვა...</span>
                   </div>
                 ) : activeMessages.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-400 px-4 space-y-1.5">
-                    <span className="material-symbols-outlined text-3xl text-slate-300">
+                  <div className="py-16 text-center text-slate-400 px-6 space-y-2">
+                    <span className="material-symbols-outlined text-4xl text-slate-300">
                       chat_bubble_outline
                     </span>
-                    <p className="font-medium text-slate-500">
+                    <p className="text-sm font-semibold text-slate-600">
                       საუბარი {activePeer.fullName}-თან ჯერ არ დაწყებულა.
                     </p>
-                    <p className="text-[11px]">
+                    <p className="text-xs leading-relaxed">
                       შეგიძლიათ გააგზავნოთ ტექსტი, ფაილი ან ჩასვათ სქრინშოთი (Ctrl+V).
                     </p>
                   </div>
@@ -497,7 +515,7 @@ export default function StaffChatWidget() {
                           }`}
                         >
                           <div
-                            className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-2xs text-xs space-y-2 ${
+                            className={`max-w-[85%] rounded-2xl px-4 py-2.5 shadow-2xs text-[13px] space-y-2 ${
                               isMine
                                 ? 'bg-blue-700 text-white rounded-br-xs'
                                 : 'bg-white text-slate-800 border border-slate-200 rounded-bl-xs'
@@ -513,7 +531,7 @@ export default function StaffChatWidget() {
                                 <img
                                   src={resolvedAttachment}
                                   alt={msg.attachmentName || 'Screenshot'}
-                                  className="max-h-48 w-full object-cover bg-slate-100"
+                                  className="max-h-60 w-full object-cover bg-slate-100"
                                 />
                               </button>
                             )}
@@ -574,7 +592,7 @@ export default function StaffChatWidget() {
               </div>
 
               {/* Composer */}
-              <div className="p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
+              <div className="p-3.5 bg-white border-t border-slate-200 shrink-0 space-y-2">
                 {isMonitoringMode ? (
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold text-center">
                     მონიტორინგის რეჟიმში ჩატში შეტყობინების გაგზავნა შეუძლებელია.
@@ -621,7 +639,7 @@ export default function StaffChatWidget() {
                       </div>
                     )}
 
-                    <form onSubmit={handleSend} className="flex items-end gap-1.5">
+                    <form onSubmit={handleSend} className="flex items-end gap-2">
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -638,14 +656,15 @@ export default function StaffChatWidget() {
                         onClick={() => fileInputRef.current?.click()}
                         disabled={sending}
                         title="ფაილის ან სქრინშოთის მიბმა"
-                        className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0 disabled:opacity-50"
+                        className="size-[46px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer shrink-0 flex items-center justify-center disabled:opacity-50"
                       >
-                        <span className="material-symbols-outlined text-[19px]">
+                        <span className="material-symbols-outlined text-[21px]">
                           add_photo_alternate
                         </span>
                       </button>
 
                       <textarea
+                        ref={textareaRef}
                         rows={1}
                         value={messageText}
                         onChange={(e) => handleTextChange(e.target.value)}
@@ -653,17 +672,17 @@ export default function StaffChatWidget() {
                         onKeyDown={handleKeyDown}
                         disabled={sending}
                         placeholder="მიწერეთ ან ჩასვით სქრინშოთი (Ctrl+V)..."
-                        className="flex-1 resize-none rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 max-h-24"
+                        className="flex-1 min-h-[64px] sm:min-h-[46px] max-h-[132px] resize-none overflow-hidden rounded-xl border border-slate-300 bg-slate-50 focus:bg-white px-3.5 py-3 text-[13px] leading-[20px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition-colors"
                       />
 
                       <button
                         type="submit"
                         disabled={sending || (!messageText.trim() && !pendingFile)}
                         title="გაგზავნა"
-                        className="p-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white transition shadow-xs cursor-pointer shrink-0 disabled:opacity-50"
+                        className="size-[46px] rounded-xl bg-blue-700 hover:bg-blue-800 text-white transition shadow-xs cursor-pointer shrink-0 flex items-center justify-center disabled:opacity-50"
                       >
                         <span
-                          className={`material-symbols-outlined text-[19px] ${
+                          className={`material-symbols-outlined text-[21px] ${
                             sending ? 'animate-spin' : ''
                           }`}
                         >
@@ -764,10 +783,10 @@ function ContactRow({
     <button
       type="button"
       onClick={onSelect}
-      className="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 transition flex items-center justify-between gap-2.5 shadow-2xs cursor-pointer"
+      className="w-full text-left p-3 rounded-xl bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 transition flex items-center justify-between gap-3 shadow-2xs cursor-pointer"
     >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="relative size-9 rounded-full bg-blue-50 text-blue-800 border border-blue-200 flex items-center justify-center font-bold text-xs shrink-0">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="relative size-10 rounded-full bg-blue-50 text-blue-800 border border-blue-200 flex items-center justify-center font-bold text-[13px] shrink-0">
           {contact.fullName.slice(0, 2).toUpperCase()}
           <span
             className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-white ${
@@ -778,7 +797,7 @@ function ContactRow({
 
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-xs font-bold text-slate-900 truncate">
+            <p className="text-[13px] font-bold text-slate-900 truncate">
               {contact.fullName}
             </p>
             {showRoleBadge && (
@@ -787,7 +806,7 @@ function ContactRow({
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 truncate mt-0.5">{previewText}</p>
+          <p className="text-xs text-slate-500 truncate mt-0.5">{previewText}</p>
         </div>
       </div>
 
