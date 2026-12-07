@@ -800,6 +800,72 @@ export const authService = {
     }
   },
 
+  /**
+   * Returns the active identity to use for the floating Staff Chat.
+   * When an Analyst is monitoring another employee, chat keeps using the Analyst's own session
+   * and non-impersonated JWT while keeping the employee's portal read-only.
+   */
+  getAnalystChatAuth(): {
+    isAnalystMonitoring: boolean;
+    user: AuthUser | null;
+    token: string | null;
+    refreshToken: string | null;
+    monitoredUser: AuthUser | null;
+  } {
+    if (typeof window === 'undefined') {
+      return {
+        isAnalystMonitoring: false,
+        user: null,
+        token: null,
+        refreshToken: null,
+        monitoredUser: null,
+      };
+    }
+    const stored = localStorage.getItem('debitinfo_impersonation_original');
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (parsed?.user?.role === 'ANALYST' && parsed?.tokens?.accessToken) {
+          return {
+            isAnalystMonitoring: true,
+            user: parsed.user,
+            token: parsed.tokens.accessToken,
+            refreshToken: parsed.tokens.refreshToken || null,
+            monitoredUser: parsed.targetUser || null,
+          };
+        }
+      } catch {
+        // ignore parse failure and fall back to normal session
+      }
+    }
+    return {
+      isAnalystMonitoring: false,
+      user: this.getCurrentUser(),
+      token: this.getToken(),
+      refreshToken: localStorage.getItem('debitinfo_refresh_token'),
+      monitoredUser: null,
+    };
+  },
+
+  updateAnalystMonitoringChatTokens(tokens: { accessToken: string; refreshToken?: string }) {
+    if (typeof window === 'undefined' || !tokens?.accessToken) return;
+    const stored = localStorage.getItem('debitinfo_impersonation_original');
+    if (!stored) return;
+    try {
+      const parsed = JSON.parse(stored);
+      if (parsed?.user?.role === 'ANALYST') {
+        parsed.tokens = {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken || parsed.tokens?.refreshToken || '',
+        };
+        localStorage.setItem('debitinfo_impersonation_original', JSON.stringify(parsed));
+        window.dispatchEvent(new Event('impersonation-changed'));
+      }
+    } catch {
+      // ignore
+    }
+  },
+
   async getObservationStatus(): Promise<{
     isBeingObserved: boolean;
     observer: {

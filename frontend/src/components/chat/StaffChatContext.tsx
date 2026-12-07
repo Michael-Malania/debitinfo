@@ -40,6 +40,8 @@ interface StaffChatContextValue {
   currentUser: AuthUser | null;
   isAnalyst: boolean;
   isMonitoringMode: boolean;
+  isAnalystMonitoring: boolean;
+  monitoredTargetUser: AuthUser | null;
   wsConnected: boolean;
   contacts: StaffChatContact[];
   roleGroups: StaffChatRoleGroup[];
@@ -109,6 +111,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isMonitoringMode, setIsMonitoringMode] = useState(false);
+  const [isAnalystMonitoring, setIsAnalystMonitoring] = useState(false);
+  const [monitoredTargetUser, setMonitoredTargetUser] = useState<AuthUser | null>(null);
 
   const [wsConnected, setWsConnected] = useState(false);
   const [contacts, setContacts] = useState<StaffChatContact[]>([]);
@@ -147,12 +151,13 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
 
   const syncAuth = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const t = authService.getToken();
-    const u = authService.getCurrentUser();
     const imp = authService.getImpersonationInfo();
-    setToken(t);
-    setCurrentUser(u);
-    setIsMonitoringMode(Boolean(imp?.isImpersonating));
+    const chatAuth = authService.getAnalystChatAuth();
+    setToken(chatAuth.token);
+    setCurrentUser(chatAuth.user);
+    setMonitoredTargetUser(chatAuth.monitoredUser);
+    setIsAnalystMonitoring(chatAuth.isAnalystMonitoring);
+    setIsMonitoringMode(Boolean(imp?.isImpersonating && !chatAuth.isAnalystMonitoring));
   }, []);
 
   useEffect(() => {
@@ -210,7 +215,9 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markPeerReadSilently = useCallback(async (peerId: string) => {
-    if (authService.getImpersonationInfo().isImpersonating) return;
+    const imp = authService.getImpersonationInfo();
+    const chatAuth = authService.getAnalystChatAuth();
+    if (imp.isImpersonating && !chatAuth.isAnalystMonitoring) return;
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'chat:mark_read', peerId }));
@@ -524,6 +531,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       currentUser,
       isAnalyst: currentUser?.role === 'ANALYST',
       isMonitoringMode,
+      isAnalystMonitoring,
+      monitoredTargetUser,
       wsConnected,
       contacts,
       roleGroups,
@@ -549,6 +558,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       enabled,
       currentUser,
       isMonitoringMode,
+      isAnalystMonitoring,
+      monitoredTargetUser,
       wsConnected,
       contacts,
       roleGroups,

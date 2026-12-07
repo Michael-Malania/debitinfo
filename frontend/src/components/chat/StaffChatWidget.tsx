@@ -46,6 +46,8 @@ export default function StaffChatWidget() {
     currentUser,
     isAnalyst,
     isMonitoringMode,
+    isAnalystMonitoring,
+    monitoredTargetUser,
     wsConnected,
     contacts,
     roleGroups,
@@ -77,14 +79,42 @@ export default function StaffChatWidget() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoOpenedMonitoredRef = useRef<string | null>(null);
 
-  // Sync default selected role for Analyst
+  // Sync default selected role for Analyst (prefer the monitored employee's role if monitoring)
   useEffect(() => {
     if (!isAnalyst || roleGroups.length === 0) return;
+    if (
+      isAnalystMonitoring &&
+      monitoredTargetUser?.role &&
+      roleGroups.some((g) => g.role === monitoredTargetUser.role) &&
+      autoOpenedMonitoredRef.current !== monitoredTargetUser.id
+    ) {
+      setSelectedRole(monitoredTargetUser.role);
+      return;
+    }
     if (!selectedRole || !roleGroups.some((g) => g.role === selectedRole)) {
       setSelectedRole(roleGroups[0].role);
     }
-  }, [isAnalyst, roleGroups, selectedRole]);
+  }, [isAnalyst, roleGroups, selectedRole, isAnalystMonitoring, monitoredTargetUser]);
+
+  // While Analyst monitors an employee, opening chat once pre-opens that employee's thread
+  // so Analyst can immediately Ctrl+V a screenshot & message them, with `<-` back to all staff.
+  useEffect(() => {
+    if (!isAnalystMonitoring || !monitoredTargetUser?.id) {
+      autoOpenedMonitoredRef.current = null;
+      return;
+    }
+    if (
+      isOpen &&
+      !activePeerId &&
+      autoOpenedMonitoredRef.current !== monitoredTargetUser.id &&
+      contacts.some((c) => c.id === monitoredTargetUser.id)
+    ) {
+      autoOpenedMonitoredRef.current = monitoredTargetUser.id;
+      selectPeer(monitoredTargetUser.id);
+    }
+  }, [isOpen, isAnalystMonitoring, monitoredTargetUser, activePeerId, contacts, selectPeer]);
 
   // For non-Analyst staff: if there is a single Analyst and no peer chosen yet, auto-open direct thread
   useEffect(() => {
@@ -285,14 +315,21 @@ export default function StaffChatWidget() {
                       title={activePeer.isOnline ? 'ონლაინ' : 'ოფლაინ'}
                     />
                   )}
+                  {activePeer && isAnalystMonitoring && activePeer.id === monitoredTargetUser?.id && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200 border border-amber-300/40 text-[10px] font-bold shrink-0">
+                      მონიტორინგი
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-300 truncate">
                   {activePeer
                     ? typingPeerIds[activePeer.id]
                       ? 'იწერს შეტყობინებას...'
-                      : `${activePeer.roleLabelKa} • ${
+                      : `${isAnalystMonitoring ? 'ანალიტიკოსის ჩატი • ' : ''}${activePeer.roleLabelKa} • ${
                           activePeer.isOnline ? 'აქტიურია' : 'არ არის ქსელში'
                         }`
+                    : isAnalystMonitoring
+                    ? 'ანალიტიკოსის ჩატი (მონიტორინგის რეჟიმი)'
                     : isAnalyst
                     ? 'აირჩიეთ თანამშრომლის ტიპი და მიწერეთ'
                     : 'მხოლოდ ანალიტიკოსთან რეალურ დროში ჩატი'}
@@ -331,6 +368,36 @@ export default function StaffChatWidget() {
           {/* BODY: either Contact/History Picker OR Active Conversation */}
           {!activePeer ? (
             <div className="flex-1 flex flex-col min-h-0 bg-slate-50/50">
+              {isAnalyst && isAnalystMonitoring && monitoredTargetUser && (
+                <div className="px-3.5 pt-3 bg-white border-b border-slate-100 pb-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => selectPeer(monitoredTargetUser.id)}
+                    className="w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-300 text-left transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="size-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-[18px]">visibility</span>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold text-amber-900 uppercase tracking-wider">
+                          მიმდინარე მონიტორინგი
+                        </p>
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {(monitoredTargetUser as any).fullName ||
+                            (monitoredTargetUser as any).name ||
+                            monitoredTargetUser.staffProfile?.fullName ||
+                            monitoredTargetUser.email}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-700 text-white text-[11px] font-bold shrink-0">
+                      მიწერა
+                    </span>
+                  </button>
+                </div>
+              )}
+
               {isAnalyst && (
                 <div className="px-3.5 pt-3.5 pb-2.5 bg-white border-b border-slate-200 shrink-0">
                   <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
@@ -703,7 +770,13 @@ export default function StaffChatWidget() {
         type="button"
         onClick={toggleChat}
         aria-label="თანამშრომელთა ჩატის გახსნა"
-        title={isAnalyst ? 'თანამშრომლებთან ჩატი' : 'ანალიტიკოსთან ჩატი'}
+        title={
+          isAnalystMonitoring
+            ? 'ანალიტიკოსის ჩატი (მონიტორინგის რეჟიმი)'
+            : isAnalyst
+            ? 'თანამშრომლებთან ჩატი'
+            : 'ანალიტიკოსთან ჩატი'
+        }
         className="fixed bottom-5 right-5 z-[65] size-14 rounded-full bg-gradient-to-br from-blue-700 to-slate-900 hover:from-blue-600 hover:to-slate-800 text-white shadow-2xl border-2 border-white flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
       >
         <span className="material-symbols-outlined text-[25px]">

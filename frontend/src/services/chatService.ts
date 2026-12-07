@@ -108,33 +108,119 @@ export function getChatWebSocketUrl(token: string): string {
   return `${wsBase}/ws/chat?token=${encodeURIComponent(token)}`;
 }
 
+async function tryRefreshAnalystMonitoringToken(
+  refreshToken: string | null,
+): Promise<string | null> {
+  if (!refreshToken) return null;
+  try {
+    const res = await fetch(`${BASE_URL}/api/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ refreshToken }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) return null;
+    const payload = json?.data ?? json;
+    const nextTokens = payload?.tokens;
+    if (nextTokens?.accessToken) {
+      authService.updateAnalystMonitoringChatTokens(nextTokens);
+      return nextTokens.accessToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function chatFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  const chatAuth = authService.getAnalystChatAuth();
+  if (!chatAuth.isAnalystMonitoring) {
+    return apiFetch<T>(endpoint, options);
+  }
+
+  const runRequest = async (accessToken: string | null) => {
+    const method = (options?.method || 'GET').toUpperCase();
+    const hasBody = options?.body !== undefined && options?.body !== null;
+    const finalBody =
+      ['POST', 'PUT', 'PATCH'].includes(method) && !hasBody ? JSON.stringify({}) : options?.body;
+
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      ...options,
+      method,
+      credentials: 'omit',
+      body: finalBody,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...((options?.headers as Record<string, string>) || {}),
+      },
+    });
+
+    const json = await res.json().catch(() => null);
+    return { res, json };
+  };
+
+  let { res, json } = await runRequest(chatAuth.token);
+  if (res.status === 401 && chatAuth.refreshToken) {
+    const freshToken = await tryRefreshAnalystMonitoringToken(chatAuth.refreshToken);
+    if (freshToken) {
+      const retry = await runRequest(freshToken);
+      res = retry.res;
+      json = retry.json;
+    }
+  }
+
+  if (!res.ok) {
+    const message = json?.message || json?.error || `API error: ${res.status} ${res.statusText}`;
+    throw new Error(Array.isArray(message) ? message.join(', ') : message);
+  }
+
+  if (json && typeof json === 'object' && 'data' in json && 'success' in json) {
+    return json.data as T;
+  }
+  return json as T;
+}
+
 export const chatService = {
   async getContacts(): Promise<StaffChatContactsResponse> {
-    return apiFetch<StaffChatContactsResponse>('/api/v1/chat/contacts');
+    return chatFetch<StaffChatContactsResponse>('/api/v1/chat/contacts');
   },
 
   async getConversations(): Promise<StaffChatContact[]> {
-    return apiFetch<StaffChatContact[]>('/api/v1/chat/conversations');
+    return chatFetch<StaffChatContact[]>('/api/v1/chat/conversations');
   },
 
   async getMessages(peerId: string): Promise<StaffChatMessagesResponse> {
-    return apiFetch<StaffChatMessagesResponse>(
+    return chatFetch<StaffChatMessagesResponse>(
       `/api/v1/chat/messages/${encodeURIComponent(peerId)}`,
     );
   },
 
   async uploadAttachment(file: File): Promise<UploadedChatAttachment> {
-    assertNotMonitoringWrite('POST', '/api/v1/chat/upload');
-    const token = authService.getToken();
-    const formData = new FormData();
-    formData.append('file', file, file.name || `screenshot_${Date.now()}.png`);
+    const chatAuth = authService.getAnalystChatAuth();
+    if (!chatAuth.isAnalystMonitoring) {
+      assertNotMonitoringWrite('POST', '/api/v1/chat/upload');
+    }
 
-    const res = await fetch(`${BASE_URL}/api/v1/chat/upload`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      credentials: 'include',
-      body: formData,
-    });
+    const doUpload = async (accessToken: string | null) => {
+      const formData = new FormData();
+      formData.append('file', file, file.name || `screenshot_${Date.now()}.png`);
+      return fetch(`${BASE_URL}/api/v1/chat/upload`, {
+        method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        credentials: chatAuth.isAnalystMonitoring ? 'omit' : 'include',
+        body: formData,
+      });
+    };
+
+    let res = await doUpload(chatAuth.token);
+    if (res.status === 401 && chatAuth.isAnalystMonitoring && chatAuth.refreshToken) {
+      const freshToken = await tryRefreshAnalystMonitoringToken(chatAuth.refreshToken);
+      if (freshToken) {
+        res = await doUpload(freshToken);
+      }
+    }
 
     const json = await res.json().catch(() => null);
     if (!res.ok) {
@@ -154,14 +240,14 @@ export const chatService = {
     attachmentMimeType?: string;
     attachmentSize?: string;
   }): Promise<StaffChatMessage> {
-    return apiFetch<StaffChatMessage>('/api/v1/chat/messages', {
+    return chatFetch<StaffChatMessage>('/api/v1/chat/messages', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
   async markConversationRead(peerId: string): Promise<{ updatedCount: number }> {
-    return apiFetch<{ updatedCount: number }>(
+    return chatFetch<{ updatedCount: number }>(
       `/api/v1/chat/read/${encodeURIComponent(peerId)}`,
       { method: 'PATCH' },
     );
@@ -171,7 +257,7 @@ export const chatService = {
     unreadCount: number;
     items: StaffUnreadChatNotification[];
   }> {
-    return apiFetch<{
+    return chatFetch<{
       unreadCount: number;
       items: StaffUnreadChatNotification[];
     }>('/api/v1/chat/unread-notifications');
