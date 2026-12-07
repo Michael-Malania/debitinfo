@@ -54,7 +54,7 @@ export default function StaffRegistryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [staffViewMode, setStaffViewMode] = useState<'INDIVIDUAL' | 'DEPARTMENT_LEADERBOARD'>('INDIVIDUAL');
   const [staffDetailTab, setStaffDetailTab] = useState<'analytics' | 'hourly_load' | 'activity_logs' | 'recommendations'>('analytics');
-  const [deptSubTab, setDeptSubTab] = useState<'operators' | 'lawyers' | 'visitors' | 'accountants'>('operators');
+  const [deptSubTab, setDeptSubTab] = useState<'operators' | 'lawyers' | 'visitors'>('operators');
   const [hourlyScope, setHourlyScope] = useState<'employee' | 'department'>('employee');
   const [hourlyDistribution, setHourlyDistribution] = useState<any[]>([
     { hour: '08:00', callCount: 14, promiseToPayCount: 4 },
@@ -74,9 +74,6 @@ export default function StaffRegistryPage() {
     OPERATOR: true,
     LEGAL: true,
     FIELD_OFFICER: true,
-    ACCOUNTANT: true,
-    ANALYST: true,
-    ADMIN: true,
   });
 
   // Recommendation form state
@@ -91,14 +88,18 @@ export default function StaffRegistryPage() {
   const [isImpersonatingLoading, setIsImpersonatingLoading] = useState(false);
   const [impersonationError, setImpersonationError] = useState<string | null>(null);
 
-  // Load Staff Registry Data
+  // Load Staff Registry Data (scoped to Credit Managers, Lawyers & Visitors)
   const loadRegistry = async () => {
     try {
       setLoading(true);
       const data = await analystBackendService.getStaffRegistry();
-      setStaffList(data || []);
-      if (data && data.length > 0 && !selectedStaffId) {
-        setSelectedStaffId(data[0].id);
+      const filtered = (data || []).filter(
+        (s: StaffMember) =>
+          s.role === 'OPERATOR' || s.role === 'LEGAL' || s.role === 'FIELD_OFFICER',
+      );
+      setStaffList(filtered);
+      if (filtered.length > 0 && !selectedStaffId) {
+        setSelectedStaffId(filtered[0].id);
       }
     } catch (err) {
       console.error('Failed to load staff registry:', err);
@@ -134,15 +135,12 @@ export default function StaffRegistryPage() {
     }));
   };
 
-  // Group staff members by defined roles
+  // Group staff members by active registry roles
   const groupedStaff = useMemo(() => {
     const groups: Record<string, StaffMember[]> = {
       OPERATOR: [],
       LEGAL: [],
       FIELD_OFFICER: [],
-      ACCOUNTANT: [],
-      ANALYST: [],
-      ADMIN: [],
     };
 
     const query = searchQuery.trim().toLowerCase();
@@ -156,8 +154,6 @@ export default function StaffRegistryPage() {
       if (!query || matchName || matchEmail || matchPhone || matchExt) {
         if (groups[s.role]) {
           groups[s.role].push(s);
-        } else {
-          groups.ADMIN.push(s);
         }
       }
     });
@@ -240,42 +236,18 @@ export default function StaffRegistryPage() {
           icon: 'gavel',
         };
       case 'FIELD_OFFICER':
+      default:
         return {
           title: 'ვიზიტორები',
           badge: '',
           color: 'emerald',
           icon: 'directions_walk',
         };
-      case 'ACCOUNTANT':
-        return {
-          title: 'ფინანსური განყოფილება (ბუღალტრები)',
-          badge: 'Finance & Orders',
-          color: 'amber',
-          icon: 'receipt_long',
-        };
-      case 'ANALYST':
-        return {
-          title: 'ანალიტიკური ჯგუფი (ანალიტიკოსები)',
-          badge: 'Risk & BI',
-          color: 'violet',
-          icon: 'query_stats',
-        };
-      case 'ADMIN':
-      default:
-        return {
-          title: 'HR & ადმინისტრაცია',
-          badge: 'HR & Management',
-          color: 'slate',
-          icon: 'admin_panel_settings',
-        };
     }
   };
 
   const getStaffDisplayName = (staff: any) => {
     if (!staff) return '';
-    if (staff.role === 'ADMIN' && staff.fullName === 'სისტემური ადმინისტრატორი') {
-      return 'HR მენეჯერი (ადმინისტრაცია)';
-    }
     return staff.fullName || '';
   };
 
@@ -424,7 +396,7 @@ export default function StaffRegistryPage() {
             </div>
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span className="font-semibold">6 აქტიური როლი</span>
+              <span className="font-semibold">3 აქტიური როლი</span>
             </div>
           </div>
         </div>
@@ -451,7 +423,7 @@ export default function StaffRegistryPage() {
 
             {/* Role Groups List */}
             <div className="space-y-3">
-              {(['OPERATOR', 'LEGAL', 'FIELD_OFFICER', 'ACCOUNTANT', 'ANALYST', 'ADMIN'] as const).map((roleKey) => {
+              {(['OPERATOR', 'LEGAL', 'FIELD_OFFICER'] as const).map((roleKey) => {
                 const members = groupedStaff[roleKey] || [];
                 const meta = getRoleMeta(roleKey);
                 const isExpanded = expandedRoles[roleKey];
@@ -615,19 +587,6 @@ export default function StaffRegistryPage() {
                   >
                     <span className="material-symbols-outlined text-base">directions_walk</span>
                     <span>🚶 ვიზიტორები</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDeptSubTab('accountants')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                      deptSubTab === 'accountants'
-                        ? 'bg-primary text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-base">receipt_long</span>
-                    <span>💼 ფინანსები & ბუღალტრები</span>
                   </button>
                 </div>
 
@@ -817,34 +776,6 @@ export default function StaffRegistryPage() {
                     </div>
                   </div>
                 )}
-
-                {/* 4. Accountants Department Section */}
-                {deptSubTab === 'accountants' && (
-                  <div className="space-y-5">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="bg-white p-4 rounded-xl border border-slate-200">
-                        <div className="text-xs text-slate-500 font-semibold">დამოწმებული ქვითრები</div>
-                        <div className="text-xl font-bold font-mono text-emerald-600 mt-1">64</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">საბოლოოდ დამტკიცებული</div>
-                      </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200">
-                        <div className="text-xs text-slate-500 font-semibold">დადასტურებული თანხა</div>
-                        <div className="text-xl font-bold font-mono text-slate-900 mt-1">182,400 ₾</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">საბანკო გადარიცხვები</div>
-                      </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200">
-                        <div className="text-xs text-slate-500 font-semibold">ვერიფიკაციის სისწრაფე</div>
-                        <div className="text-xl font-bold font-mono text-blue-600 mt-1">~1.4 სთ</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">საშუალო დრო</div>
-                      </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200">
-                        <div className="text-xs text-slate-500 font-semibold">უარყოფის პროცენტი</div>
-                        <div className="text-xl font-bold font-mono text-amber-600 mt-1">4.2%</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">არასწორი ქვითრები</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             ) : selectedStaff ? (
               /* ========================================================================= */
@@ -896,7 +827,7 @@ export default function StaffRegistryPage() {
                           })()}
                         </div>
                         <p className="text-xs text-slate-500 font-medium">
-                          {selectedStaff.role === 'ADMIN' ? 'HR & Management' : selectedStaff.department} • როლი: <strong>{getRoleMeta(selectedStaff.role).title}</strong>
+                          {selectedStaff.department} • როლი: <strong>{getRoleMeta(selectedStaff.role).title}</strong>
                         </p>
                         <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-400">
                           <span>ელფოსტა: <strong className="text-slate-600">{selectedStaff.email}</strong></span>
@@ -1087,56 +1018,6 @@ export default function StaffRegistryPage() {
                               {selectedStaff.metrics?.gpsVerifiedRatePct || 96}%
                             </span>
                             <span className="text-[10px] text-indigo-700">50მ რადიუსში ნამყოფი</span>
-                          </div>
-                        </>
-                      )}
-
-                      {selectedStaff.role === 'ACCOUNTANT' && (
-                        <>
-                          <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/60">
-                            <span className="text-[11px] text-emerald-900 block font-medium">დადასტურებული ორდერები</span>
-                            <span className="text-2xl font-bold font-mono text-emerald-950 mt-1 block">
-                              {selectedStaff.metrics?.verifiedOrdersCount || 28}
-                            </span>
-                            <span className="text-[10px] text-emerald-700">საბანკო ქვითრები</span>
-                          </div>
-                          <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200/60">
-                            <span className="text-[11px] text-amber-900 block font-medium">მოლოდინის რეჟიმში</span>
-                            <span className="text-2xl font-bold font-mono text-amber-950 mt-1 block">
-                              {selectedStaff.metrics?.pendingVerificationCount || 3}
-                            </span>
-                            <span className="text-[10px] text-amber-700">შესადარებელი</span>
-                          </div>
-                          <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60 sm:col-span-2">
-                            <span className="text-[11px] text-blue-900 block font-medium">დამუშავებული თანხის მოცულობა</span>
-                            <span className="text-2xl font-bold font-mono text-blue-950 mt-1 block">
-                              {Number(selectedStaff.metrics?.reconciledVolumeGel || 142500).toLocaleString()} ₾
-                            </span>
-                            <span className="text-[10px] text-blue-700">დარიცხული & გადამოწმებული</span>
-                          </div>
-                        </>
-                      )}
-
-                      {(selectedStaff.role === 'ANALYST' || selectedStaff.role === 'ADMIN') && (
-                        <>
-                          <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60">
-                            <span className="text-[11px] text-blue-900 block font-medium">სისტემური მოქმედებები</span>
-                            <span className="text-2xl font-bold font-mono text-blue-950 mt-1 block">
-                              {selectedStaff.metrics?.systemActionsCount || selectedStaff.metrics?.portfoliosDispatched || 14}
-                            </span>
-                            <span className="text-[10px] text-blue-700">აუდიტის ლოგები</span>
-                          </div>
-                          <div className="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-200/60">
-                            <span className="text-[11px] text-indigo-900 block font-medium">გადამოწმებული ჩანაწერები</span>
-                            <span className="text-2xl font-bold font-mono text-indigo-950 mt-1 block">
-                              {selectedStaff.metrics?.verifiedDebtorsCount || 45}
-                            </span>
-                            <span className="text-[10px] text-indigo-700">სინქრონიზებული</span>
-                          </div>
-                          <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/60 sm:col-span-2">
-                            <span className="text-[11px] text-emerald-900 block font-medium">სტატუსის შესაბამისობა</span>
-                            <span className="text-2xl font-bold font-mono text-emerald-950 mt-1 block">100% OK</span>
-                            <span className="text-[10px] text-emerald-700">უსაფრთხოების ნორმა</span>
                           </div>
                         </>
                       )}

@@ -107,26 +107,6 @@ const ROLE_VISUAL_STYLE: Record<
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     cardAccentClass: 'border-indigo-200 bg-indigo-50/40',
   },
-  ACCOUNTANT: {
-    icon: 'receipt_long',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    cardAccentClass: 'border-emerald-200 bg-emerald-50/40',
-  },
-  HR: {
-    icon: 'manage_accounts',
-    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
-    cardAccentClass: 'border-violet-200 bg-violet-50/40',
-  },
-  CONTENT_MANAGER: {
-    icon: 'article',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    cardAccentClass: 'border-amber-200 bg-amber-50/40',
-  },
-  ANALYST: {
-    icon: 'analytics',
-    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
-    cardAccentClass: 'border-slate-300 bg-slate-50/60',
-  },
 };
 
 const HIGHLIGHT_TONE_CLASS: Record<string, string> = {
@@ -537,9 +517,9 @@ export default function StaffWorkExecutionView() {
 
       {/* Synchronized Per-Department / Employee-Type Interactive Strip */}
       {payload?.byRoleSummary && payload.byRoleSummary.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {payload.byRoleSummary.map((r) => {
-            const style = ROLE_VISUAL_STYLE[r.role] || ROLE_VISUAL_STYLE.ANALYST;
+            const style = ROLE_VISUAL_STYLE[r.role] || ROLE_VISUAL_STYLE.OPERATOR;
             const isSelected = selectedRole === r.role;
             return (
               <button
@@ -816,10 +796,6 @@ export default function StaffWorkExecutionView() {
                 <option value="FIELD_OFFICER">ვიზიტორი</option>
                 <option value="OPERATOR">კრედიტ მენეჯერი</option>
                 <option value="LEGAL">იურისტი</option>
-                <option value="ACCOUNTANT">მთავარი ბუღალტერი</option>
-                <option value="HR">HR მენეჯერი</option>
-                <option value="CONTENT_MANAGER">კონტენტ მენეჯერი</option>
-                <option value="ANALYST">ანალიტიკოსი</option>
               </select>
             </div>
 
@@ -1026,7 +1002,7 @@ export default function StaffWorkExecutionView() {
               </tr>
             ) : (
               paginatedEmployees.map((emp) => {
-                const roleStyle = ROLE_VISUAL_STYLE[emp.role] || ROLE_VISUAL_STYLE.ANALYST;
+                const roleStyle = ROLE_VISUAL_STYLE[emp.role] || ROLE_VISUAL_STYLE.OPERATOR;
                 const hrMeta = resolveHrStatusMeta(emp);
                 const isSelected = selectedIds.includes(emp.id);
 
@@ -1285,7 +1261,7 @@ export default function StaffWorkExecutionView() {
                     </h3>
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
-                        (ROLE_VISUAL_STYLE[dossierEmployee.role] || ROLE_VISUAL_STYLE.ANALYST)
+                        (ROLE_VISUAL_STYLE[dossierEmployee.role] || ROLE_VISUAL_STYLE.OPERATOR)
                           .badgeClass
                       }`}
                     >

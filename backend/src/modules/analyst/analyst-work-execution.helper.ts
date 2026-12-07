@@ -2,7 +2,6 @@ import {
   CallDisposition,
   ClaimStatus,
   LegalCaseStatus,
-  PaymentReceiptStatus,
   UserRole,
   VisitStatus,
 } from '@prisma/client';
@@ -67,34 +66,6 @@ export const STAFF_EXECUTION_ROLE_META: Record<
     portalRoute: '/legal',
     portalLabelKa: 'იურიდიული პორტალი',
     dutyFocusKa: 'გაფრთხილებები, სარჩელები, სასამართლო და აღსრულება',
-  },
-  ACCOUNTANT: {
-    role: 'ACCOUNTANT',
-    roleTitleKa: 'მთავარი ბუღალტერი',
-    portalRoute: '/accountant',
-    portalLabelKa: 'ბუღალტრის პორტალი',
-    dutyFocusKa: 'საგადახდო ქვითრების ვერიფიკაცია და ორდერების გაცემა',
-  },
-  HR: {
-    role: 'HR',
-    roleTitleKa: 'HR მენეჯერი',
-    portalRoute: '/hr',
-    portalLabelKa: 'HR პორტალი',
-    dutyFocusKa: 'კადრების რეგისტრაცია, დოსიეები და სტატუსების მართვა',
-  },
-  CONTENT_MANAGER: {
-    role: 'CONTENT_MANAGER',
-    roleTitleKa: 'კონტენტ მენეჯერი',
-    portalRoute: '/content-manager',
-    portalLabelKa: 'კონტენტის მართვა (CMS)',
-    dutyFocusKa: 'საიტის სექციები, ბლოგის სტატიები და მედია ბიბლიოთეკა',
-  },
-  ANALYST: {
-    role: 'ANALYST',
-    roleTitleKa: 'ანალიტიკოსი',
-    portalRoute: '/analyst',
-    portalLabelKa: 'ანალიტიკოსის კონსოლი',
-    dutyFocusKa: 'დებიტორების ვერიფიკაცია, პორტფელების განაწილება და ჩამოწერა',
   },
 };
 
@@ -187,13 +158,6 @@ const SCHEDULE_STATUS_LABELS_KA: Record<string, string> = {
   REJECTED: 'უარყოფილი გრაფიკი',
 };
 
-const RECEIPT_STATUS_LABELS_KA: Record<string, string> = {
-  CONFIRMED_BY_ACCOUNTANT: 'ბუღალტერიით დადასტურებული',
-  CONFIRMED_BY_CREDITOR: 'კრედიტორით დადასტურებული',
-  PENDING_CONFIRMATION: 'დადასტურების მოლოდინში',
-  REJECTED: 'უარყოფილი / დაბრუნებული',
-};
-
 export async function buildStaffWorkExecutionReport(
   prisma: PrismaService,
   filters?: StaffExecutionFilters,
@@ -202,10 +166,6 @@ export async function buildStaffWorkExecutionReport(
     UserRole.FIELD_OFFICER,
     UserRole.OPERATOR,
     UserRole.LEGAL,
-    UserRole.ACCOUNTANT,
-    UserRole.HR,
-    UserRole.CONTENT_MANAGER,
-    UserRole.ANALYST,
   ];
 
   const { fromDate, toDate } = parseDateBounds(filters);
@@ -233,15 +193,6 @@ export async function buildStaffWorkExecutionReport(
     activeCrmPoolCount,
     allRepaymentSchedules,
     allLegalCases,
-    allPaymentReceipts,
-    allStaffForHr,
-    allBlogPosts,
-    allCmsSections,
-    allCmsMedia,
-    allPortfolios,
-    allWrittenOffDebts,
-    allRecommendations,
-    allStagedItems,
   ] = await Promise.all([
     prisma.user.findMany({
       where: whereUser,
@@ -306,69 +257,9 @@ export async function buildStaffWorkExecutionReport(
       },
       orderBy: [{ priority: 'asc' }, { updatedAt: 'desc' }],
     }),
-    prisma.paymentReceipt.findMany({
-      include: {
-        claim: { select: { caseNumber: true } },
-      },
-      orderBy: { updatedAt: 'desc' },
-    }),
-    prisma.user.findMany({
-      where: { role: { in: operationalRoles } },
-      include: { staffProfile: true },
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.blogPost.findMany({
-      orderBy: { publishedAt: 'desc' },
-    }),
-    prisma.cmsSection.findMany({
-      orderBy: { sortOrder: 'asc' },
-    }),
-    prisma.cmsMedia.findMany({
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.portfolio.findMany({
-      include: { _count: { select: { claims: true } } },
-      orderBy: { updatedAt: 'desc' },
-    }),
-    prisma.writtenOffDebt.findMany({
-      orderBy: { writtenOffDate: 'desc' },
-    }),
-    prisma.staffRecommendation.findMany({
-      include: {
-        staffUser: { include: { staffProfile: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.stagedRegistryItem.findMany({
-      select: {
-        id: true,
-        type: true,
-        name: true,
-        personalId: true,
-        amount: true,
-        status: true,
-        creditorName: true,
-        updatedAt: true,
-        createdAt: true,
-      },
-      orderBy: { updatedAt: 'desc' },
-    }),
   ]);
 
-  const roleCounts: Record<string, number> = {};
-  for (const u of staffUsers) {
-    roleCounts[u.role] = (roleCounts[u.role] || 0) + 1;
-  }
-
   const unassignedLegalCases = allLegalCases.filter((c) => !c.assignedLawyerId);
-  const pendingReceiptsQueue = allPaymentReceipts.filter(
-    (r) => r.status === PaymentReceiptStatus.PENDING_CONFIRMATION,
-  );
-  const creditorConfirmedQueue = allPaymentReceipts.filter(
-    (r) =>
-      r.status === PaymentReceiptStatus.CONFIRMED_BY_CREDITOR &&
-      !r.accountantOrderNumber,
-  );
 
   const employees = staffUsers.map((u) => {
     const fullName = resolveUserDisplayName(u);
@@ -695,387 +586,6 @@ export async function buildStaffWorkExecutionReport(
         { label: 'დადებული ყადაღები', value: `${sequestrationsCount} საქმე`, tone: 'amber' },
         { label: 'საერთო იურიდიული რიგი', value: `${unassignedLegalCases.length} საქმე`, tone: 'slate' },
       ];
-    } else if (u.role === UserRole.ACCOUNTANT) {
-      const processedByMe = allPaymentReceipts.filter(
-        (r) =>
-          (r.confirmedByUserId === u.id ||
-            r.rejectedByUserId === u.id ||
-            (r.status === PaymentReceiptStatus.CONFIRMED_BY_ACCOUNTANT &&
-              !r.confirmedByUserId &&
-              roleCounts[UserRole.ACCOUNTANT] === 1)) &&
-          isWithinDateBounds(r.confirmedAt || r.rejectedAt || r.updatedAt, fromDate, toDate),
-      );
-      const sharedPending = pendingReceiptsQueue.filter((r) =>
-        isWithinDateBounds(r.paymentDate || r.createdAt, fromDate, toDate),
-      );
-      const sharedCreditorConfirmed = creditorConfirmedQueue.filter((r) =>
-        isWithinDateBounds(r.updatedAt, fromDate, toDate),
-      );
-
-      for (const r of processedByMe) {
-        tasks.push({
-          id: r.id,
-          bucket: 'COMPLETED',
-          dutyType: 'PAYMENT_RECEIPT',
-          dutyTypeLabelKa:
-            r.status === PaymentReceiptStatus.REJECTED ? 'უარყოფილი ქვითარი' : 'დამოწმებული ორდერი',
-          title: `${r.accountantOrderNumber || r.receiptNumber} — ${r.debtorName}`,
-          referenceCode: r.accountantOrderNumber || r.receiptNumber,
-          counterparty: `${r.debtorName} → ${r.creditorName}`,
-          amountGel: Number(r.amount || 0),
-          statusCode: r.status,
-          statusLabelKa: RECEIPT_STATUS_LABELS_KA[r.status] || r.status,
-          priority: 'REGULAR',
-          timestamp: (r.confirmedAt || r.rejectedAt || r.updatedAt).toISOString(),
-          notes: r.accountantOrderNotes || r.rejectionReason,
-          isSharedQueue: false,
-        });
-      }
-
-      for (const r of sharedCreditorConfirmed) {
-        tasks.push({
-          id: `cred-${r.id}`,
-          bucket: 'IN_PROGRESS',
-          dutyType: 'CREDITOR_CONFIRMED_RECEIPT',
-          dutyTypeLabelKa: 'კრედიტორის დადასტურებული (შესადარებელი)',
-          title: `${r.receiptNumber} — ${r.debtorName}`,
-          referenceCode: r.claim?.caseNumber || r.receiptNumber,
-          counterparty: `${r.debtorName} → ${r.creditorName}`,
-          amountGel: Number(r.amount || 0),
-          statusCode: r.status,
-          statusLabelKa: RECEIPT_STATUS_LABELS_KA[r.status] || r.status,
-          priority: 'MEDIUM',
-          timestamp: r.updatedAt.toISOString(),
-          notes: 'კრედიტორმა დაადასტურა — საბოლოო საბუღალტრო შედარება',
-          isSharedQueue: true,
-        });
-      }
-
-      for (const r of sharedPending) {
-        tasks.push({
-          id: `pend-${r.id}`,
-          bucket: 'REMAINING',
-          dutyType: 'PENDING_RECEIPT',
-          dutyTypeLabelKa: 'დასადასტურებელი ქვითარი',
-          title: `${r.receiptNumber} — ${r.debtorName}`,
-          referenceCode: r.claim?.caseNumber || r.receiptNumber,
-          counterparty: `${r.debtorName} → ${r.creditorName}`,
-          amountGel: Number(r.amount || 0),
-          statusCode: r.status,
-          statusLabelKa: RECEIPT_STATUS_LABELS_KA[r.status] || r.status,
-          priority: 'HIGH',
-          timestamp: (r.paymentDate || r.createdAt).toISOString(),
-          notes: r.documentTitle || r.debtorNotes,
-          isSharedQueue: true,
-        });
-      }
-
-      const confirmedOrders = processedByMe.filter(
-        (r) => r.status === PaymentReceiptStatus.CONFIRMED_BY_ACCOUNTANT,
-      );
-      const rejectedOrders = processedByMe.filter(
-        (r) => r.status === PaymentReceiptStatus.REJECTED,
-      );
-      const reconciledVolumeGel = confirmedOrders.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-
-      roleSpecificMetrics = {
-        confirmedOrdersCount: confirmedOrders.length,
-        rejectedOrdersCount: rejectedOrders.length,
-        pendingQueueCount: sharedPending.length,
-        creditorConfirmedQueueCount: sharedCreditorConfirmed.length,
-        reconciledVolumeGel,
-        totalPortalReceipts: allPaymentReceipts.length,
-      };
-      dutyHighlights = [
-        { label: 'დამოწმებული ორდერები', value: `${confirmedOrders.length} ცალი`, tone: 'emerald' },
-        { label: 'დამოწმებული მოცულობა', value: `${reconciledVolumeGel.toLocaleString('ka-GE')} ₾`, tone: 'blue' },
-        { label: 'საბუღალტრო რიგი', value: `${sharedPending.length} მოლოდინში`, tone: 'rose' },
-      ];
-    } else if (u.role === UserRole.HR) {
-      const managedStaff = allStaffForHr.filter(
-        (s) =>
-          s.id !== u.id &&
-          isWithinDateBounds(s.updatedAt || s.createdAt, fromDate, toDate),
-      );
-      const myRegistered = managedStaff.filter(
-        (s) =>
-          s.staffProfile?.registeredByHrId === u.id ||
-          (!s.staffProfile?.registeredByHrId && roleCounts[UserRole.HR] === 1),
-      );
-
-      for (const st of myRegistered) {
-        const stName = resolveUserDisplayName(st);
-        const empStatus = st.staffProfile?.status || st.status;
-        const docsArr = Array.isArray(st.staffProfile?.documents)
-          ? (st.staffProfile?.documents as any[])
-          : [];
-        const hasDocs = Boolean(st.staffProfile?.idCardCopyUrl || docsArr.length > 0);
-
-        let bucket: WorkExecutionBucket = 'COMPLETED';
-        let statusLabelKa = 'დადასტურებული და დაკომპლექტებული';
-
-        if (st.status === 'PENDING_ADMIN_APPROVAL') {
-          bucket = 'IN_PROGRESS';
-          statusLabelKa = 'ადმინის დადასტურების მოლოდინში';
-        } else if (empStatus === 'TERMINATED' && st.status === 'ACTIVE') {
-          bucket = 'REMAINING';
-          statusLabelKa = 'გაშვებულია — წვდომა გასაუქმებელია';
-        } else if (!hasDocs) {
-          bucket = 'REMAINING';
-          statusLabelKa = 'აკლია HR დოსიეს დოკუმენტები';
-        }
-
-        tasks.push({
-          id: `hr-${st.id}`,
-          bucket,
-          dutyType: 'HR_DOSSIER',
-          dutyTypeLabelKa: 'კადრის დოსიე',
-          title: `თანამშრომელი: ${stName}`,
-          referenceCode: st.personalId,
-          counterparty: `${stName} (${STAFF_EXECUTION_ROLE_META[st.role]?.roleTitleKa || st.role})`,
-          amountGel: null,
-          statusCode: empStatus,
-          statusLabelKa,
-          priority: bucket === 'REMAINING' ? 'HIGH' : 'REGULAR',
-          timestamp: (st.staffProfile?.updatedAt || st.updatedAt || st.createdAt).toISOString(),
-          notes: `დოკუმენტები: ${docsArr.length} | წვდომის სტატუსი: ${st.status}`,
-          isSharedQueue: !st.staffProfile?.registeredByHrId,
-        });
-      }
-
-      const pendingAdmin = myRegistered.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length;
-      const missingDocs = myRegistered.filter((s) => {
-        const docsArr = Array.isArray(s.staffProfile?.documents) ? (s.staffProfile?.documents as any[]) : [];
-        return !s.staffProfile?.idCardCopyUrl && docsArr.length === 0;
-      }).length;
-      const terminatedCount = myRegistered.filter((s) => s.staffProfile?.status === 'TERMINATED').length;
-
-      roleSpecificMetrics = {
-        managedStaffCount: myRegistered.length,
-        activeStaffCount: myRegistered.filter((s) => s.status === 'ACTIVE').length,
-        pendingAdminApprovalCount: pendingAdmin,
-        missingDocsCount: missingDocs,
-        terminatedCount,
-      };
-      dutyHighlights = [
-        { label: 'მართული კადრები', value: `${myRegistered.length} თანამშრომელი`, tone: 'emerald' },
-        { label: 'ადმინის მოლოდინში', value: `${pendingAdmin} კადრი`, tone: 'amber' },
-        { label: 'დასაკომპლექტებელი დოსიე', value: `${missingDocs} ცალი`, tone: 'rose' },
-      ];
-    } else if (u.role === UserRole.CONTENT_MANAGER) {
-      const relevantPosts = allBlogPosts.filter(
-        (p) =>
-          (p.authorId === u.id || !p.authorId) &&
-          isWithinDateBounds(p.updatedAt || p.publishedAt, fromDate, toDate),
-      );
-      const relevantSections = allCmsSections.filter((s) =>
-        isWithinDateBounds(s.updatedAt, fromDate, toDate),
-      );
-      const relevantMedia = allCmsMedia.filter(
-        (m) =>
-          (m.uploadedById === u.id || !m.uploadedById) &&
-          isWithinDateBounds(m.createdAt, fromDate, toDate),
-      );
-
-      for (const p of relevantPosts) {
-        tasks.push({
-          id: `post-${p.id}`,
-          bucket: p.published ? 'COMPLETED' : 'IN_PROGRESS',
-          dutyType: 'CMS_POST',
-          dutyTypeLabelKa: 'ბლოგის სტატია',
-          title: p.title,
-          referenceCode: p.slug,
-          counterparty: p.categoryKa || p.category,
-          amountGel: null,
-          statusCode: p.published ? 'PUBLISHED' : 'DRAFT',
-          statusLabelKa: p.published ? 'გამოქვეყნებული სტატია' : 'დრაფტი (გამოსაქვეყნებელი)',
-          priority: p.published ? 'REGULAR' : 'MEDIUM',
-          timestamp: (p.updatedAt || p.publishedAt || p.createdAt).toISOString(),
-          notes: `ნახვები: ${p.viewsCount} | ავტორი: ${p.authorName}`,
-          isSharedQueue: !p.authorId,
-        });
-      }
-
-      for (const s of relevantSections) {
-        let bucket: WorkExecutionBucket = 'COMPLETED';
-        let statusLabelKa = 'აქტიური და განახლებული სექცია';
-        if (!s.isVisible) {
-          bucket = 'REMAINING';
-          statusLabelKa = 'დამალული სექცია (გასააქტიურებელი)';
-        } else if (!s.updatedById) {
-          bucket = 'REMAINING';
-          statusLabelKa = 'ნაგულისხმევი კონტენტი (განსაახლებელი)';
-        }
-        tasks.push({
-          id: `sec-${s.key}`,
-          bucket,
-          dutyType: 'CMS_SECTION',
-          dutyTypeLabelKa: 'საიტის სექცია',
-          title: `${s.pageLabel}: ${s.sectionLabel}`,
-          referenceCode: s.key,
-          counterparty: s.pageLabel,
-          amountGel: null,
-          statusCode: s.isVisible ? 'VISIBLE' : 'HIDDEN',
-          statusLabelKa,
-          priority: !s.isVisible ? 'MEDIUM' : 'REGULAR',
-          timestamp: s.updatedAt.toISOString(),
-          notes: s.updatedByName ? `განაახლა: ${s.updatedByName}` : 'საწყისი შაბლონი',
-          isSharedQueue: s.updatedById !== u.id,
-        });
-      }
-
-      for (const m of relevantMedia) {
-        tasks.push({
-          id: `media-${m.id}`,
-          bucket: 'COMPLETED',
-          dutyType: 'CMS_MEDIA',
-          dutyTypeLabelKa: 'მედია ფაილი',
-          title: m.fileName,
-          referenceCode: m.mimeType,
-          counterparty: m.altText || m.sizeFormatted,
-          amountGel: null,
-          statusCode: 'UPLOADED',
-          statusLabelKa: 'ატვირთული მედია',
-          priority: 'REGULAR',
-          timestamp: m.createdAt.toISOString(),
-          notes: m.sizeFormatted,
-          isSharedQueue: !m.uploadedById,
-        });
-      }
-
-      const publishedCount = relevantPosts.filter((p) => p.published).length;
-      const draftCount = relevantPosts.filter((p) => !p.published).length;
-      const customizedSections = relevantSections.filter((s) => Boolean(s.updatedById)).length;
-      const visibleSections = relevantSections.filter((s) => s.isVisible).length;
-
-      roleSpecificMetrics = {
-        totalPosts: relevantPosts.length,
-        publishedPosts: publishedCount,
-        draftPosts: draftCount,
-        totalSections: relevantSections.length,
-        visibleSections,
-        customizedSections,
-        mediaCount: relevantMedia.length,
-      };
-      dutyHighlights = [
-        { label: 'სტატიები (გამოქვ. / დრაფტი)', value: `${publishedCount} / ${draftCount}`, tone: 'blue' },
-        { label: 'სექციები (ხილვადი / სულ)', value: `${visibleSections} / ${relevantSections.length}`, tone: 'emerald' },
-        { label: 'მედია ბიბლიოთეკა', value: `${relevantMedia.length} ფაილი`, tone: 'indigo' },
-      ];
-    } else if (u.role === UserRole.ANALYST) {
-      const myPortfolios = allPortfolios.filter(
-        (p) => p.analystId === u.id && isWithinDateBounds(p.updatedAt, fromDate, toDate),
-      );
-      const myWriteOffs = allWrittenOffDebts.filter(
-        (w) => w.writtenOffByUserId === u.id && isWithinDateBounds(w.writtenOffDate, fromDate, toDate),
-      );
-      const myRecommendations = allRecommendations.filter(
-        (r) => r.authorId === u.id && isWithinDateBounds(r.createdAt, fromDate, toDate),
-      );
-      const sharedPendingStaged = allStagedItems.filter(
-        (item) =>
-          (item.status === 'PENDING' ||
-            item.status === 'PENDING_VERIFICATION' ||
-            item.status === 'VERIFIED' ||
-            item.status === 'MATCHED') &&
-          isWithinDateBounds(item.updatedAt, fromDate, toDate),
-      );
-
-      for (const pf of myPortfolios) {
-        const isDispatched = Boolean(pf.assignedToId) || pf.status === 'CLOSED';
-        tasks.push({
-          id: `pf-${pf.id}`,
-          bucket: isDispatched ? 'COMPLETED' : 'IN_PROGRESS',
-          dutyType: 'PORTFOLIO',
-          dutyTypeLabelKa: 'პორტფელი',
-          title: pf.title,
-          referenceCode: `ქეისი: ${pf._count?.claims || 0}`,
-          counterparty: pf.description || 'სამართავი პორტფელი',
-          amountGel: null,
-          statusCode: pf.status,
-          statusLabelKa: isDispatched ? 'განაწილებული პორტფელი' : 'განაწილების მოლოდინში',
-          priority: 'REGULAR',
-          timestamp: pf.updatedAt.toISOString(),
-          notes: `სტატუსი: ${pf.status}`,
-          isSharedQueue: false,
-        });
-      }
-
-      for (const wo of myWriteOffs) {
-        tasks.push({
-          id: `wo-${wo.id}`,
-          bucket: 'COMPLETED',
-          dutyType: 'WRITTEN_OFF',
-          dutyTypeLabelKa: 'ჩამოწერის აქტი',
-          title: `${wo.actNumber}: ${wo.debtorName}`,
-          referenceCode: wo.caseNumber,
-          counterparty: `${wo.debtorName} (${wo.creditorName})`,
-          amountGel: Number(wo.writtenOffAmount || 0),
-          statusCode: wo.status,
-          statusLabelKa: 'ჩამოწერილი დავალიანება',
-          priority: 'REGULAR',
-          timestamp: wo.writtenOffDate.toISOString(),
-          notes: wo.reasonCategory,
-          isSharedQueue: false,
-        });
-      }
-
-      for (const rec of myRecommendations) {
-        const targetName = resolveUserDisplayName(rec.staffUser || {});
-        tasks.push({
-          id: `rec-${rec.id}`,
-          bucket: 'COMPLETED',
-          dutyType: 'STAFF_RECOMMENDATION',
-          dutyTypeLabelKa: 'პერსონალის შეფასება',
-          title: rec.title || `შეფასება: ${targetName}`,
-          referenceCode: rec.rating,
-          counterparty: targetName,
-          amountGel: null,
-          statusCode: rec.rating,
-          statusLabelKa: `რეკომენდაცია (${rec.rating})`,
-          priority: 'REGULAR',
-          timestamp: rec.createdAt.toISOString(),
-          notes: rec.comment,
-          isSharedQueue: false,
-        });
-      }
-
-      for (const st of sharedPendingStaged) {
-        const isNeedsVerify = st.status === 'PENDING' || st.status === 'PENDING_VERIFICATION';
-        tasks.push({
-          id: `st-${st.id}`,
-          bucket: isNeedsVerify ? 'REMAINING' : 'IN_PROGRESS',
-          dutyType: 'STAGED_ITEM',
-          dutyTypeLabelKa: 'ატვირთული ჩანაწერი (ვერიფიკაცია)',
-          title: `${st.name} (${st.personalId})`,
-          referenceCode: st.personalId,
-          counterparty: st.creditorName || st.type,
-          amountGel: Number(st.amount || 0),
-          statusCode: st.status,
-          statusLabelKa: isNeedsVerify ? 'დასადასტურებელი ჩანაწერი' : 'ვერიფიცირებული — გასანაწილებელი',
-          priority: isNeedsVerify ? 'HIGH' : 'MEDIUM',
-          timestamp: st.updatedAt.toISOString(),
-          notes: `ტიპი: ${st.type}`,
-          isSharedQueue: true,
-        });
-      }
-
-      const pendingVerifyCount = allStagedItems.filter(
-        (i) => i.status === 'PENDING' || i.status === 'PENDING_VERIFICATION',
-      ).length;
-
-      roleSpecificMetrics = {
-        portfoliosCount: myPortfolios.length,
-        dispatchedPortfoliosCount: myPortfolios.filter((p) => Boolean(p.assignedToId)).length,
-        writeOffsCount: myWriteOffs.length,
-        recommendationsCount: myRecommendations.length,
-        pendingRegistryVerifyCount: pendingVerifyCount,
-      };
-      dutyHighlights = [
-        { label: 'პორტფელები / ჩამოწერები', value: `${myPortfolios.length} / ${myWriteOffs.length}`, tone: 'blue' },
-        { label: 'გაცემული შეფასებები', value: `${myRecommendations.length} რეკომ.`, tone: 'emerald' },
-        { label: 'დასადასტურებელი რეესტრი', value: `${pendingVerifyCount} ჩანაწერი`, tone: 'amber' },
-      ];
     }
 
     tasks.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
@@ -1160,19 +670,6 @@ export async function buildStaffWorkExecutionReport(
     } else if (role === UserRole.LEGAL) {
       const closed = allLegalCases.filter((c) => c.stage === 'CLOSED').length;
       portalLiveQueueLabel = `იურიდიული საქმეები: ${allLegalCases.length} (დასრ.: ${closed})`;
-    } else if (role === UserRole.ACCOUNTANT) {
-      portalLiveQueueLabel = `დასადასტ. ქვითარი: ${pendingReceiptsQueue.length} / სულ: ${allPaymentReceipts.length}`;
-    } else if (role === UserRole.HR) {
-      const pendingAdm = allStaffForHr.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length;
-      portalLiveQueueLabel = `შტატი: ${allStaffForHr.length} | ადმინის ლოდინში: ${pendingAdm}`;
-    } else if (role === UserRole.CONTENT_MANAGER) {
-      const pub = allBlogPosts.filter((p) => p.published).length;
-      portalLiveQueueLabel = `სტატიები: ${pub}/${allBlogPosts.length} | სექციები: ${allCmsSections.length}`;
-    } else if (role === UserRole.ANALYST) {
-      const pend = allStagedItems.filter(
-        (i) => i.status === 'PENDING' || i.status === 'PENDING_VERIFICATION',
-      ).length;
-      portalLiveQueueLabel = `ვერიფიკაციის რიგი: ${pend} | პორტფელი: ${allPortfolios.length}`;
     }
 
     return {
