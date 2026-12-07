@@ -17,6 +17,11 @@ export interface DedicatedPortalConfig {
   icon: string;
   accentGradient: string;
   buttonGradient: string;
+  demoEmail: string;
+  demoPassword: string;
+  demoDisplayName: string;
+  demoButtonLabel: string;
+  demoButtonClass: string;
 }
 
 export const DEDICATED_PORTAL_CONFIGS: Record<'accountant' | 'legal', DedicatedPortalConfig> = {
@@ -31,6 +36,12 @@ export const DEDICATED_PORTAL_CONFIGS: Record<'accountant' | 'legal', DedicatedP
     icon: 'account_balance_wallet',
     accentGradient: 'from-amber-600 to-orange-700',
     buttonGradient: 'bg-amber-600 hover:bg-amber-700',
+    demoEmail: 'accountant@debitinfo.ge',
+    demoPassword: 'Debitinfo2024!',
+    demoDisplayName: 'მარიამ წიკლაური',
+    demoButtonLabel: '💼 ბუღალტრით შესვლა',
+    demoButtonClass:
+      'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100 ring-1 ring-amber-400/40',
   },
   legal: {
     mode: 'legal',
@@ -43,6 +54,12 @@ export const DEDICATED_PORTAL_CONFIGS: Record<'accountant' | 'legal', DedicatedP
     icon: 'balance',
     accentGradient: 'from-blue-700 to-indigo-800',
     buttonGradient: 'bg-blue-700 hover:bg-blue-800',
+    demoEmail: 'lawyer@debitinfo.ge',
+    demoPassword: 'Debitinfo2024!',
+    demoDisplayName: 'გიორგი ბერიძე',
+    demoButtonLabel: '⚖️ იურისტით შესვლა',
+    demoButtonClass:
+      'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100 ring-1 ring-indigo-300/50',
   },
 };
 

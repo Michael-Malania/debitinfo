@@ -79,19 +79,18 @@ export default function DedicatedPortalLoginPage() {
     );
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performLogin = async (rawIdentifier: string, rawPassword: string) => {
     setLoginError('');
 
-    const cleanId = loginIdentifier.trim();
-    if (!cleanId || !loginPassword) {
+    const cleanId = rawIdentifier.trim();
+    if (!cleanId || !rawPassword) {
       setLoginError('გთხოვთ შეიყვანოთ ელფოსტა / პირადი ნომერი და პაროლი.');
       return;
     }
 
     setLoginLoading(true);
     try {
-      const res = await authService.login(cleanId, loginPassword);
+      const res = await authService.login(cleanId, rawPassword);
       const user = res?.user;
 
       if (!user || user.role !== portalConfig.role) {
@@ -129,6 +128,20 @@ export default function DedicatedPortalLoginPage() {
     } catch (err: any) {
       setLoginError(err?.message || 'ავტორიზაცია ვერ მოხერხდა. გადაამოწმეთ მონაცემები.');
       setLoginLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await performLogin(loginIdentifier, loginPassword);
+  };
+
+  const handleDemoPreset = async (autoSubmit: boolean) => {
+    setLoginIdentifier(portalConfig.demoEmail);
+    setLoginPassword(portalConfig.demoPassword);
+    setLoginError('');
+    if (autoSubmit) {
+      await performLogin(portalConfig.demoEmail, portalConfig.demoPassword);
     }
   };
 
@@ -259,6 +272,36 @@ export default function DedicatedPortalLoginPage() {
               </span>
               <span>{loginLoading ? 'მიმდინარეობს შესვლა...' : 'პორტალში შესვლა'}</span>
             </button>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                  სწრაფი ტესტირება (Demo Preset)
+                </span>
+                <span className="text-[11px] font-medium text-slate-500">
+                  {portalConfig.demoDisplayName}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loginLoading}
+                  onClick={() => handleDemoPreset(true)}
+                  className={`flex-1 px-3 py-2 rounded-lg border font-bold text-xs transition shadow-2xs cursor-pointer disabled:opacity-50 ${portalConfig.demoButtonClass}`}
+                >
+                  {portalConfig.demoButtonLabel}
+                </button>
+                <button
+                  type="button"
+                  disabled={loginLoading}
+                  onClick={() => handleDemoPreset(false)}
+                  title="მხოლოდ ველების შევსება"
+                  className="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  შევსება
+                </button>
+              </div>
+            </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
               <span className="material-symbols-outlined text-[16px] text-slate-400 shrink-0">
