@@ -38,7 +38,10 @@ export interface SyncedDutyItem {
   dutyTypeLabelKa: string;
   title: string;
   referenceCode: string;
+  creditorName: string;
+  debtorName: string;
   counterparty: string;
+  locationHint?: string | null;
   amountGel: number | null;
   statusCode: string;
   statusLabelKa: string;
@@ -110,14 +113,18 @@ export const STAFF_EXECUTION_ROLE_META: Record<
   },
 };
 
-function resolveDebtorName(debtor: any): string {
-  if (!debtor) return 'დებიტორი';
-  if (debtor.entityType === 'LEGAL') {
-    return debtor.companyProfile?.companyName || debtor.email || 'იურიდიული პირი';
+const PARTY_INCLUDE = {
+  include: { individualProfile: true, companyProfile: true },
+};
+
+function resolvePartyName(party: any, fallback: string): string {
+  if (!party) return fallback;
+  if (party.companyProfile?.companyName) {
+    return party.companyProfile.companyName;
   }
-  const fn = debtor.individualProfile?.firstName || '';
-  const ln = debtor.individualProfile?.lastName || '';
-  return `${fn} ${ln}`.trim() || debtor.email || 'ფიზიკური პირი';
+  const fn = party.individualProfile?.firstName || '';
+  const ln = party.individualProfile?.lastName || '';
+  return `${fn} ${ln}`.trim() || party.email || party.personalId || fallback;
 }
 
 function resolveUserDisplayName(u: any): string {
@@ -224,7 +231,9 @@ function appendStandaloneNotes(
     if (!isWithinDateBounds(ev.createdAt, fromDate, toDate)) continue;
     const text = String(ev.description || '').trim();
     if (!text) continue;
-    const debtorName = resolveDebtorName(ev.claim?.debtor);
+    const claimObj = ev.claim || ev.legalCase?.claim;
+    const creditorName = resolvePartyName(claimObj?.creditor, 'კრედიტორი');
+    const debtorName = resolvePartyName(claimObj?.debtor, 'დებიტორი');
     tasks.push({
       id: `note-${ev.id}`,
       bucket: 'COMPLETED',
@@ -235,9 +244,11 @@ function appendStandaloneNotes(
       dutyType: 'TIMELINE_COMMENT',
       dutyTypeLabelKa: 'დადებული კომენტარი',
       title: `კომენტარი: ${debtorName}`,
-      referenceCode: ev.legalCase?.caseNumber || ev.claim?.caseNumber || 'N/A',
+      referenceCode: ev.legalCase?.caseNumber || claimObj?.caseNumber || 'N/A',
+      creditorName,
+      debtorName,
       counterparty: debtorName,
-      amountGel: ev.claim?.remainingAmount ? Number(ev.claim.remainingAmount) : null,
+      amountGel: claimObj?.remainingAmount ? Number(claimObj.remainingAmount) : null,
       statusCode: ev.actionType || 'NOTE_ADDED',
       statusLabelKa: 'კომენტარი დაფიქსირებულია',
       priority: 'REGULAR',
@@ -277,7 +288,8 @@ function appendSchedulesForStaff(
       'გადახდის გრაფიკი',
       'teal',
     );
-    const debtorName = resolveDebtorName(sched.claim?.debtor);
+    const creditorName = resolvePartyName(sched.claim?.creditor, 'კრედიტორი');
+    const debtorName = resolvePartyName(sched.claim?.debtor, 'დებიტორი');
 
     tasks.push({
       id: `sched-${sched.id}`,
@@ -290,6 +302,8 @@ function appendSchedulesForStaff(
       dutyTypeLabelKa: 'გადახდის გრაფიკი',
       title: `გრაფიკი (${sched.totalMonths} თვე): ${debtorName}`,
       referenceCode: sched.claim?.caseNumber || 'N/A',
+      creditorName,
+      debtorName,
       counterparty: debtorName,
       amountGel: Number(sched.monthlyAmount || 0),
       statusCode: sched.approvalStatus,
@@ -354,7 +368,9 @@ function buildFieldOfficerTasks(
     if (isCompleted) bucket = 'COMPLETED';
     else if (isRescheduled || v.status === VisitStatus.UNREACHABLE) bucket = 'IN_PROGRESS';
 
-    const debtorName = resolveDebtorName(v.claim?.debtor);
+    const creditorName = resolvePartyName(v.claim?.creditor, 'კრედიტორი');
+    const debtorName = resolvePartyName(v.claim?.debtor, 'დებიტორი');
+    const locationHint = v.district || v.addressSnapshot || null;
     const amt = isCompleted
       ? Number(
           v.collectedAmount !== null && v.collectedAmount !== undefined
@@ -374,7 +390,10 @@ function buildFieldOfficerTasks(
       dutyTypeLabelKa: 'საველე ვიზიტი',
       title: `ვიზიტი: ${debtorName}`,
       referenceCode: v.claim?.caseNumber || 'N/A',
-      counterparty: `${debtorName}${v.addressSnapshot || v.district ? ` (${v.district || v.addressSnapshot})` : ''}`,
+      creditorName,
+      debtorName,
+      counterparty: `${debtorName}${locationHint ? ` (${locationHint})` : ''}`,
+      locationHint,
       amountGel: amt,
       statusCode: v.status,
       statusLabelKa: VISIT_STATUS_LABELS_KA[v.status] || v.status,
@@ -469,7 +488,8 @@ function buildOperatorTasks(
       }
 
       const primaryMeta = findCriterionMeta(UserRole.OPERATOR, primaryKey);
-      const debtorName = resolveDebtorName(claim.debtor);
+      const creditorName = resolvePartyName(claim.creditor, 'კრედიტორი');
+      const debtorName = resolvePartyName(claim.debtor, 'დებიტორი');
       tasks.push({
         id: `claim-${claim.id}`,
         bucket,
@@ -481,6 +501,8 @@ function buildOperatorTasks(
         dutyTypeLabelKa: 'მიბმული საქმე',
         title: `მოვალის დამუშავება: ${debtorName}`,
         referenceCode: claim.caseNumber,
+        creditorName,
+        debtorName,
         counterparty: debtorName,
         amountGel: Number(claim.remainingAmount || 0),
         statusCode: claim.status,
@@ -523,7 +545,8 @@ function buildOperatorTasks(
       : 'CALLS_MADE';
     const primaryMeta = findCriterionMeta(UserRole.OPERATOR, primaryKey);
 
-    const debtorName = resolveDebtorName(call.claim?.debtor);
+    const creditorName = resolvePartyName(call.claim?.creditor, 'კრედიტორი');
+    const debtorName = resolvePartyName(call.claim?.debtor, 'დებიტორი');
     tasks.push({
       id: `call-${call.id}`,
       bucket: isCallback ? 'IN_PROGRESS' : 'COMPLETED',
@@ -535,6 +558,8 @@ function buildOperatorTasks(
       dutyTypeLabelKa: isCallback ? 'ჩანიშნული ზარი' : 'განხორციელებული ზარი',
       title: `ზარი: ${debtorName}`,
       referenceCode: call.claim?.caseNumber || 'N/A',
+      creditorName,
+      debtorName,
       counterparty: debtorName,
       amountGel: call.promisedAmount ? Number(call.promisedAmount) : null,
       statusCode: call.disposition,
@@ -646,7 +671,9 @@ function buildLegalTasks(
       bucket = 'IN_PROGRESS';
     }
 
-    const debtorName = resolveDebtorName(lc.claim?.debtor);
+    const creditorName = resolvePartyName(lc.claim?.creditor, 'კრედიტორი');
+    const debtorName = resolvePartyName(lc.claim?.debtor, 'დებიტორი');
+    const locationHint = lc.courtInstance || null;
     const notesParts: string[] = [];
     if (lc.settlementTerms) notesParts.push(`გრაფიკი: ${lc.settlementTerms}`);
     if (lc.legalOpinion) notesParts.push(lc.legalOpinion);
@@ -662,7 +689,10 @@ function buildLegalTasks(
       dutyTypeLabelKa: isPool ? 'იურიდიული ბორდი (საერთო რიგი)' : 'იურიდიული საქმე',
       title: `${lc.caseNumber}: ${debtorName}`,
       referenceCode: lc.courtCaseNumber || lc.claim?.caseNumber || lc.caseNumber,
-      counterparty: `${debtorName}${lc.courtInstance ? ` • ${lc.courtInstance}` : ''}`,
+      creditorName,
+      debtorName,
+      counterparty: `${debtorName}${locationHint ? ` • ${locationHint}` : ''}`,
+      locationHint,
       amountGel: Number(lc.claim?.remainingAmount || 0),
       statusCode: lc.stage,
       statusLabelKa: LEGAL_STAGE_LABELS_KA[lc.stage] || lc.stage,
@@ -758,7 +788,8 @@ export async function buildStaffWorkExecutionReport(
       include: {
         claim: {
           include: {
-            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: PARTY_INCLUDE,
+            debtor: PARTY_INCLUDE,
           },
         },
       },
@@ -768,7 +799,8 @@ export async function buildStaffWorkExecutionReport(
       include: {
         claim: {
           include: {
-            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: PARTY_INCLUDE,
+            debtor: PARTY_INCLUDE,
           },
         },
       },
@@ -777,7 +809,8 @@ export async function buildStaffWorkExecutionReport(
     prisma.debtClaim.findMany({
       where: { assignedOperatorId: { not: null } },
       include: {
-        debtor: { include: { individualProfile: true, companyProfile: true } },
+        creditor: PARTY_INCLUDE,
+        debtor: PARTY_INCLUDE,
       },
       orderBy: [{ daysOverdue: 'desc' }, { remainingAmount: 'desc' }],
     }),
@@ -792,7 +825,8 @@ export async function buildStaffWorkExecutionReport(
       include: {
         claim: {
           include: {
-            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: PARTY_INCLUDE,
+            debtor: PARTY_INCLUDE,
           },
         },
       },
@@ -802,7 +836,8 @@ export async function buildStaffWorkExecutionReport(
       include: {
         claim: {
           include: {
-            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: PARTY_INCLUDE,
+            debtor: PARTY_INCLUDE,
           },
         },
       },
@@ -813,10 +848,22 @@ export async function buildStaffWorkExecutionReport(
       include: {
         claim: {
           include: {
-            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: PARTY_INCLUDE,
+            debtor: PARTY_INCLUDE,
           },
         },
-        legalCase: { select: { id: true, caseNumber: true } },
+        legalCase: {
+          select: {
+            id: true,
+            caseNumber: true,
+            claim: {
+              include: {
+                creditor: PARTY_INCLUDE,
+                debtor: PARTY_INCLUDE,
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     }),
@@ -946,6 +993,8 @@ export async function buildStaffWorkExecutionReport(
             (t) =>
               t.title.toLowerCase().includes(q) ||
               t.referenceCode.toLowerCase().includes(q) ||
+              t.creditorName.toLowerCase().includes(q) ||
+              t.debtorName.toLowerCase().includes(q) ||
               t.counterparty.toLowerCase().includes(q),
           ),
       )

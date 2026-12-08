@@ -30,7 +30,10 @@ export interface SyncedDutyItem {
   dutyTypeLabelKa: string;
   title: string;
   referenceCode: string;
+  creditorName?: string;
+  debtorName?: string;
   counterparty: string;
+  locationHint?: string | null;
   amountGel: number | null;
   statusCode: string;
   statusLabelKa: string;
@@ -347,7 +350,8 @@ export default function StaffWorkExecutionView() {
           (emp.phone || '').toLowerCase().includes(q);
         const matchTask = emp.tasks.some(
           (t) =>
-            t.title.toLowerCase().includes(q) ||
+            (t.creditorName || '').toLowerCase().includes(q) ||
+            (t.debtorName || '').toLowerCase().includes(q) ||
             t.referenceCode.toLowerCase().includes(q) ||
             t.counterparty.toLowerCase().includes(q) ||
             (t.criterionLabelKa || '').toLowerCase().includes(q),
@@ -437,7 +441,8 @@ export default function StaffWorkExecutionView() {
       }
       if (q) {
         return (
-          t.title.toLowerCase().includes(q) ||
+          (t.creditorName || '').toLowerCase().includes(q) ||
+          (t.debtorName || '').toLowerCase().includes(q) ||
           t.referenceCode.toLowerCase().includes(q) ||
           t.counterparty.toLowerCase().includes(q) ||
           t.statusLabelKa.toLowerCase().includes(q) ||
@@ -480,10 +485,10 @@ export default function StaffWorkExecutionView() {
           'თანამშრომელი': emp.fullName,
           'როლი': emp.roleTitleKa,
           'შეფასების კრიტერიუმი': task.criterionLabelKa,
-          'დავალების ტიპი': task.dutyTypeLabelKa,
-          'სათაური': task.title,
-          'კოდი / ნომერი': task.referenceCode,
-          'კონტრაგენტი / ობიექტი': task.counterparty,
+          'კრედიტორი': task.creditorName || '',
+          'დებიტორი': task.debtorName || task.counterparty || '',
+          'კოდი / საქმე №': task.referenceCode,
+          'ტიპი': task.dutyTypeLabelKa,
           'თანხა (₾)': task.amountGel ?? '',
           'დეტალური სტატუსი': task.statusLabelKa,
           'თარიღი': formatDateTimeKa(task.timestamp),
@@ -511,12 +516,12 @@ export default function StaffWorkExecutionView() {
   const handleExportSingleEmployeeDossier = (emp: StaffWorkEmployeeRow) => {
     const rows = emp.tasks.map((t) => ({
       'შეფასების კრიტერიუმი': t.criterionLabelKa,
-      'მოვალეობის ტიპი': t.dutyTypeLabelKa,
-      'დასახელება': t.title,
-      'საქმე / კოდი': t.referenceCode,
-      'ობიექტი / მხარე': t.counterparty,
+      'კრედიტორი': t.creditorName || '',
+      'დებიტორი': t.debtorName || t.counterparty || '',
+      'კოდი / საქმე №': t.referenceCode,
+      'ტიპი': t.dutyTypeLabelKa,
       'თანხა (₾)': t.amountGel ?? '',
-      'სტატუსი': t.statusLabelKa,
+      'დეტალური სტატუსი': t.statusLabelKa,
       'დეტალური აღწერა / ვიზიტის კომენტარი *':
         emp.role === 'FIELD_OFFICER'
           ? t.statusCode !== 'PENDING'
@@ -1467,9 +1472,9 @@ export default function StaffWorkExecutionView() {
                   <thead>
                     <tr className="bg-slate-100 text-text-secondary border-b border-border-subtle text-[11px] font-semibold uppercase">
                       <th className="py-2.5 px-3">შეფასების კრიტერიუმი</th>
-                      <th className="py-2.5 px-3">მოვალეობა / სათაური</th>
-                      <th className="py-2.5 px-3">კოდი</th>
-                      <th className="py-2.5 px-3">ობიექტი / მხარე</th>
+                      <th className="py-2.5 px-3">კრედიტორი</th>
+                      <th className="py-2.5 px-3">დებიტორი</th>
+                      <th className="py-2.5 px-3">კოდი / საქმე №</th>
                       <th className="py-2.5 px-3 text-right">თანხა</th>
                       <th className="py-2.5 px-3">დეტალური სტატუსი</th>
                       <th className="py-2.5 px-3 min-w-[230px]">
@@ -1536,8 +1541,29 @@ export default function StaffWorkExecutionView() {
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3">
-                              <div className="font-semibold text-text-primary">{task.title}</div>
+                            <td
+                              className="py-2.5 px-3 font-semibold text-text-primary max-w-[190px] truncate"
+                              title={task.creditorName || '—'}
+                            >
+                              {task.creditorName || '—'}
+                            </td>
+                            <td
+                              className="py-2.5 px-3 max-w-[200px]"
+                              title={task.counterparty || task.debtorName || '—'}
+                            >
+                              <div className="font-semibold text-slate-800 truncate">
+                                {task.debtorName || task.counterparty || '—'}
+                              </div>
+                              {task.locationHint && (
+                                <div className="text-[10px] text-text-muted truncate mt-0.5">
+                                  {task.locationHint}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <div className="font-mono font-bold text-slate-700">
+                                {task.referenceCode}
+                              </div>
                               <div className="flex items-center gap-1.5 text-[10px] text-text-muted mt-0.5">
                                 <span>{task.dutyTypeLabelKa}</span>
                                 {task.isSharedQueue && (
@@ -1546,15 +1572,6 @@ export default function StaffWorkExecutionView() {
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="py-2.5 px-3 font-mono font-bold text-slate-700 whitespace-nowrap">
-                              {task.referenceCode}
-                            </td>
-                            <td
-                              className="py-2.5 px-3 text-slate-700 max-w-[200px] truncate"
-                              title={task.counterparty}
-                            >
-                              {task.counterparty}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
                               {task.amountGel !== null && task.amountGel !== undefined
