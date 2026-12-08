@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { analystBackendService } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
@@ -258,6 +258,9 @@ export default function StaffWorkExecutionView() {
   const [dossierEmployeeId, setDossierEmployeeId] = useState<string | null>(null);
   const [dossierCriterionTab, setDossierCriterionTab] = useState<string>('ALL');
   const [dossierSearch, setDossierSearch] = useState<string>('');
+  const [dossierPage, setDossierPage] = useState<number>(1);
+  const [dossierPageSize, setDossierPageSize] = useState<number>(10);
+  const dossierTableScrollRef = useRef<HTMLDivElement | null>(null);
 
   const loadExecutionData = useCallback(
     async (silent = false) => {
@@ -410,6 +413,7 @@ export default function StaffWorkExecutionView() {
     setDossierEmployeeId(empId);
     setDossierCriterionTab(criterionKey);
     setDossierSearch('');
+    setDossierPage(1);
   };
 
   const dossierEmployee = useMemo(
@@ -454,6 +458,43 @@ export default function StaffWorkExecutionView() {
       return true;
     });
   }, [dossierEmployee, dossierCriterionTab, dossierSearch]);
+
+  useEffect(() => {
+    setDossierPage(1);
+  }, [dossierEmployeeId, dossierCriterionTab, dossierSearch]);
+
+  const dossierTotalPages = Math.max(
+    1,
+    Math.ceil(filteredDossierTasks.length / dossierPageSize),
+  );
+  const safeDossierPage = Math.min(dossierPage, dossierTotalPages);
+
+  const paginatedDossierTasks = useMemo(() => {
+    const start = (safeDossierPage - 1) * dossierPageSize;
+    return filteredDossierTasks.slice(start, start + dossierPageSize);
+  }, [filteredDossierTasks, safeDossierPage, dossierPageSize]);
+
+  const dossierPageNumbers = useMemo(() => {
+    const pages: (number | 'ellipsis-start' | 'ellipsis-end')[] = [];
+    if (dossierTotalPages <= 7) {
+      for (let i = 1; i <= dossierTotalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (safeDossierPage > 3) pages.push('ellipsis-start');
+      const start = Math.max(2, safeDossierPage - 1);
+      const end = Math.min(dossierTotalPages - 1, safeDossierPage + 1);
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (safeDossierPage < dossierTotalPages - 2) pages.push('ellipsis-end');
+      pages.push(dossierTotalPages);
+    }
+    return pages;
+  }, [safeDossierPage, dossierTotalPages]);
+
+  const goToDossierPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(dossierTotalPages, nextPage));
+    setDossierPage(clamped);
+    dossierTableScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleExportExcel = () => {
     const rowsSource =
@@ -1467,7 +1508,10 @@ export default function StaffWorkExecutionView() {
               </div>
 
               {/* Synced Case Card Tasks Table */}
-              <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-border-subtle bg-white">
+              <div
+                ref={dossierTableScrollRef}
+                className="flex-1 min-h-0 overflow-auto rounded-xl border border-border-subtle bg-white"
+              >
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead className="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                     <tr className="text-text-secondary text-xs font-semibold">
@@ -1493,7 +1537,7 @@ export default function StaffWorkExecutionView() {
                         </td>
                       </tr>
                     ) : (
-                      filteredDossierTasks.map((task) => {
+                      paginatedDossierTasks.map((task) => {
                         const activeTabCriterion =
                           dossierCriterionTab !== 'ALL'
                             ? dossierCriteria.find((c) => c.key === dossierCriterionTab)
@@ -1604,6 +1648,85 @@ export default function StaffWorkExecutionView() {
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Case Card Table Pagination Footer */}
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-text-muted">
+                <div>
+                  ნაჩვენებია{' '}
+                  <strong className="text-text-primary font-mono">
+                    {filteredDossierTasks.length === 0
+                      ? 0
+                      : (safeDossierPage - 1) * dossierPageSize + 1}
+                    –
+                    {Math.min(
+                      safeDossierPage * dossierPageSize,
+                      filteredDossierTasks.length,
+                    )}
+                  </strong>{' '}
+                  სულ{' '}
+                  <strong className="text-text-primary font-mono">
+                    {filteredDossierTasks.length}
+                  </strong>{' '}
+                  ჩანაწერიდან
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={dossierPageSize}
+                    onChange={(e) => {
+                      setDossierPageSize(Number(e.target.value));
+                      setDossierPage(1);
+                      dossierTableScrollRef.current?.scrollTo({ top: 0 });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white text-xs text-text-primary cursor-pointer"
+                  >
+                    <option value={10}>10 / გვერდზე</option>
+                    <option value={20}>20 / გვერდზე</option>
+                    <option value={50}>50 / გვერდზე</option>
+                  </select>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safeDossierPage <= 1}
+                      onClick={() => goToDossierPage(safeDossierPage - 1)}
+                      className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium text-text-primary"
+                    >
+                      წინა
+                    </button>
+
+                    {dossierPageNumbers.map((item) =>
+                      typeof item === 'number' ? (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => goToDossierPage(item)}
+                          className={`min-w-[30px] px-2 py-1.5 rounded-lg border text-xs font-mono font-bold transition cursor-pointer ${
+                            safeDossierPage === item
+                              ? 'bg-primary text-white border-primary shadow-2xs'
+                              : 'bg-white text-slate-700 border-border-subtle hover:bg-slate-50'
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      ) : (
+                        <span key={item} className="px-1 text-slate-400 select-none">
+                          ...
+                        </span>
+                      ),
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={safeDossierPage >= dossierTotalPages}
+                      onClick={() => goToDossierPage(safeDossierPage + 1)}
+                      className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium text-text-primary"
+                    >
+                      შემდეგი
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
