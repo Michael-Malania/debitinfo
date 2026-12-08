@@ -1326,15 +1326,15 @@ export default function StaffWorkExecutionView() {
       {/* Synchronized Employee Case Card Modal ("საქმის ბარათი") */}
       {dossierEmployee && (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
           onClick={() => setDossierEmployeeId(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-border-subtle shadow-2xl w-full max-w-6xl overflow-hidden animate-fadeIn"
+            className="bg-white rounded-2xl border border-border-subtle shadow-2xl w-[96vw] max-w-[1720px] h-[92vh] max-h-[94vh] flex flex-col overflow-hidden animate-fadeIn"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-slate-50 border-b border-border-subtle flex flex-wrap items-center justify-between gap-4">
+            <div className="shrink-0 px-6 py-4 bg-slate-50 border-b border-border-subtle flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <HrStaffAvatar
                   photoUrl={dossierEmployee.photoUrl}
@@ -1386,9 +1386,9 @@ export default function StaffWorkExecutionView() {
             </div>
 
             {/* Role-Specific Evaluation Criteria KPI Cards & Filter Tabs inside Case Card */}
-            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            <div className="p-5 space-y-4 flex-1 min-h-0 flex flex-col overflow-hidden">
               <div
-                className={`grid gap-2.5 ${
+                className={`shrink-0 grid gap-2.5 ${
                   dossierCriteria.length >= 7
                     ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
                     : dossierCriteria.length === 6
@@ -1423,7 +1423,7 @@ export default function StaffWorkExecutionView() {
               </div>
 
               {/* Filter Tabs by Role Criterion & Search inside Case Card */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 p-2 rounded-xl border border-slate-200">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 p-2 rounded-xl border border-slate-200">
                 <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
@@ -1467,28 +1467,28 @@ export default function StaffWorkExecutionView() {
               </div>
 
               {/* Synced Case Card Tasks Table */}
-              <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 text-text-secondary border-b border-border-subtle text-[11px] font-semibold uppercase">
-                      <th className="py-2.5 px-3">შეფასების კრიტერიუმი</th>
-                      <th className="py-2.5 px-3">კრედიტორი</th>
-                      <th className="py-2.5 px-3">დებიტორი</th>
-                      <th className="py-2.5 px-3">კოდი / საქმე №</th>
-                      <th className="py-2.5 px-3 text-right">თანხა</th>
-                      <th className="py-2.5 px-3">დეტალური სტატუსი</th>
-                      <th className="py-2.5 px-3 min-w-[230px]">
+              <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-border-subtle bg-white">
+                <table className="w-full text-left border-collapse text-[13px]">
+                  <thead className="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                    <tr className="text-text-secondary text-xs font-semibold">
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[190px]">შეფასების კრიტერიუმი</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[175px]">კრედიტორი</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[190px]">დებიტორი</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[155px]">კოდი / საქმე №</th>
+                      <th className="py-3 px-3.5 text-right whitespace-nowrap min-w-[105px]">თანხა</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[165px]">დეტალური სტატუსი</th>
+                      <th className="py-3 px-3.5 min-w-[300px]">
                         {dossierEmployee.role === 'FIELD_OFFICER'
                           ? 'დეტალური აღწერა / ვიზიტის კომენტარი *'
                           : 'დეტალური აღწერა / კომენტარი'}
                       </th>
-                      <th className="py-2.5 px-3">თარიღი</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[130px]">თარიღი</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle bg-white">
                     {filteredDossierTasks.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-text-muted">
+                        <td colSpan={8} className="py-16 text-center text-text-muted text-sm">
                           ამ კრიტერიუმში ჩანაწერები არ ფიქსირდება
                         </td>
                       </tr>
@@ -1514,10 +1514,10 @@ export default function StaffWorkExecutionView() {
                             : task.notes || null;
 
                         return (
-                          <tr key={task.id} className="hover:bg-slate-50/70">
-                            <td className="py-2.5 px-3">
+                          <tr key={task.id} className="hover:bg-slate-50/70 align-top">
+                            <td className="py-3 px-3.5">
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${
                                   TONE_BADGE_CLASS[badgeTone] || TONE_BADGE_CLASS.slate
                                 }`}
                               >
@@ -1529,11 +1529,11 @@ export default function StaffWorkExecutionView() {
                                 {badgeLabel}
                               </span>
                               {secondaryCriteria.length > 0 && (
-                                <div className="flex flex-wrap gap-1 mt-1">
+                                <div className="flex flex-wrap gap-1 mt-1.5">
                                   {secondaryCriteria.map((sc) => (
                                     <span
                                       key={sc.key}
-                                      className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-semibold whitespace-nowrap"
+                                      className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold whitespace-nowrap"
                                     >
                                       + {sc.labelKa}
                                     </span>
@@ -1542,29 +1542,29 @@ export default function StaffWorkExecutionView() {
                               )}
                             </td>
                             <td
-                              className="py-2.5 px-3 font-semibold text-text-primary max-w-[190px] truncate"
+                              className="py-3 px-3.5 font-semibold text-text-primary min-w-[175px] max-w-[240px] whitespace-normal break-words leading-snug"
                               title={task.creditorName || '—'}
                             >
                               {task.creditorName || '—'}
                             </td>
                             <td
-                              className="py-2.5 px-3 max-w-[200px]"
+                              className="py-3 px-3.5 min-w-[190px] max-w-[260px]"
                               title={task.counterparty || task.debtorName || '—'}
                             >
-                              <div className="font-semibold text-slate-800 truncate">
+                              <div className="font-semibold text-slate-800 whitespace-normal break-words leading-snug">
                                 {task.debtorName || task.counterparty || '—'}
                               </div>
                               {task.locationHint && (
-                                <div className="text-[10px] text-text-muted truncate mt-0.5">
+                                <div className="text-[11px] text-text-muted whitespace-normal break-words mt-0.5">
                                   {task.locationHint}
                                 </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
+                            <td className="py-3 px-3.5 whitespace-nowrap">
                               <div className="font-mono font-bold text-slate-700">
                                 {task.referenceCode}
                               </div>
-                              <div className="flex items-center gap-1.5 text-[10px] text-text-muted mt-0.5">
+                              <div className="flex items-center gap-1.5 text-[11px] text-text-muted mt-0.5">
                                 <span>{task.dutyTypeLabelKa}</span>
                                 {task.isSharedQueue && (
                                   <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
@@ -1573,20 +1573,20 @@ export default function StaffWorkExecutionView() {
                                 )}
                               </div>
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                            <td className="py-3 px-3.5 text-right font-mono font-bold whitespace-nowrap">
                               {task.amountGel !== null && task.amountGel !== undefined
                                 ? `${task.amountGel.toLocaleString('ka-GE')} ₾`
                                 : '—'}
                             </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-medium">
+                            <td className="py-3 px-3.5 whitespace-nowrap">
+                              <span className="inline-block px-2.5 py-1 rounded bg-slate-100 text-slate-800 border border-slate-200 text-xs font-medium">
                                 {task.statusLabelKa}
                               </span>
                             </td>
-                            <td className="py-2.5 px-3 max-w-[280px]">
+                            <td className="py-3 px-3.5 min-w-[300px] max-w-[460px]">
                               {commentText ? (
                                 <div
-                                  className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-700 leading-relaxed whitespace-normal break-words"
+                                  className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-700 leading-relaxed whitespace-normal break-words"
                                   title={commentText}
                                 >
                                   {commentText}
@@ -1595,7 +1595,7 @@ export default function StaffWorkExecutionView() {
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            <td className="py-3 px-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
                               {formatDateTimeKa(task.timestamp)}
                             </td>
                           </tr>
