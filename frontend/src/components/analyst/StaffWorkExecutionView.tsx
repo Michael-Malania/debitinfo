@@ -532,7 +532,7 @@ export default function StaffWorkExecutionView() {
           'ტიპი': task.dutyTypeLabelKa,
           'თანხა (₾)': task.amountGel ?? '',
           'დეტალური სტატუსი': task.statusLabelKa,
-          'თარიღი': formatDateTimeKa(task.timestamp),
+          'ბოლო აქტივობა': formatDateTimeKa(task.timestamp),
           'დეტალური აღწერა / ვიზიტის კომენტარი *':
             emp.role === 'FIELD_OFFICER'
               ? task.statusCode !== 'PENDING'
@@ -569,7 +569,7 @@ export default function StaffWorkExecutionView() {
             ? t.visitComment || ''
             : ''
           : t.notes || '',
-      'თარიღი': formatDateTimeKa(t.timestamp),
+      'ბოლო აქტივობა': formatDateTimeKa(t.timestamp),
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'საქმის ბარათი');
@@ -1509,7 +1509,7 @@ export default function StaffWorkExecutionView() {
                           ? 'დეტალური აღწერა / ვიზიტის კომენტარი *'
                           : 'დეტალური აღწერა / კომენტარი'}
                       </th>
-                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[130px]">თარიღი</th>
+                      <th className="py-3 px-3.5 whitespace-nowrap min-w-[155px]">ბოლო აქტივობა</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle bg-white">
@@ -1622,7 +1622,10 @@ export default function StaffWorkExecutionView() {
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
-                            <td className="py-3 px-3.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                            <td
+                              className="py-3 px-3.5 font-mono text-xs text-slate-500 whitespace-nowrap"
+                              title="ბოლო აქტივობის / განახლების დრო"
+                            >
                               {formatDateTimeKa(task.timestamp)}
                             </td>
                           </tr>
