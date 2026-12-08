@@ -2,14 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { analystBackendService, authService } from '@/services';
+import { analystBackendService } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
 import {
   formatHrDate,
   resolveHrStatusMeta,
   ROLE_TITLES_KA,
 } from '@/components/hr/hrStaffHelpers';
-import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 
 export interface CriterionDefinition {
   key: string;
@@ -231,7 +230,6 @@ function getCriteriaForRole(
 }
 
 export default function StaffWorkExecutionView() {
-  const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [payload, setPayload] = useState<StaffWorkExecutionPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -257,7 +255,6 @@ export default function StaffWorkExecutionView() {
   const [dossierEmployeeId, setDossierEmployeeId] = useState<string | null>(null);
   const [dossierCriterionTab, setDossierCriterionTab] = useState<string>('ALL');
   const [dossierSearch, setDossierSearch] = useState<string>('');
-  const [isImpersonating, setIsImpersonating] = useState<boolean>(false);
 
   const loadExecutionData = useCallback(
     async (silent = false) => {
@@ -452,27 +449,6 @@ export default function StaffWorkExecutionView() {
       return true;
     });
   }, [dossierEmployee, dossierCriterionTab, dossierSearch]);
-
-  const handleOpenLivePortal = async (emp: StaffWorkEmployeeRow) => {
-    setIsImpersonating(true);
-    setErrorMsg(null);
-    try {
-      const res = await analystBackendService.impersonateStaff(emp.id);
-      if (res && res.tokens && res.user) {
-        authService.startImpersonation(res.user, res.tokens, '/analyst?view=staff-work');
-        window.dispatchEvent(new Event('impersonation-changed'));
-        const targetRoute =
-          res.redirectUrl || authService.getPortalRouteForRole(emp.role) || emp.portalRoute;
-        window.location.href = targetRoute;
-      } else {
-        setErrorMsg('პორტალზე გადასვლისთვის საჭირო ტოკენი ვერ დაბრუნდა.');
-      }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'თანამშრომლის პორტალში შესვლა ვერ მოხერხდა.');
-    } finally {
-      setIsImpersonating(false);
-    }
-  };
 
   const handleExportExcel = () => {
     const rowsSource =
@@ -1270,26 +1246,15 @@ export default function StaffWorkExecutionView() {
                       className="py-3 px-4 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEmployeeDossier(emp.id, 'ALL')}
-                          className="px-2.5 py-1.5 text-[11px] font-semibold text-primary bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                          title="საქმის ბარათის ნახვა"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">badge</span>
-                          <span>საქმის ბარათი ({emp.totalCount})</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenLivePortal(emp)}
-                          disabled={isImpersonating || isMonitoringMode}
-                          className="px-2 py-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 transition cursor-pointer inline-flex items-center gap-1 shadow-2xs disabled:opacity-45 disabled:cursor-not-allowed"
-                          title={disabledTitle || `${emp.portalLabelKa} — პორტალის გახსნა`}
-                        >
-                          <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openEmployeeDossier(emp.id, 'ALL')}
+                        className="px-2.5 py-1.5 text-[11px] font-semibold text-primary bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition cursor-pointer inline-flex items-center gap-1 shadow-2xs"
+                        title="საქმის ბარათის ნახვა"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">badge</span>
+                        <span>საქმის ბარათი ({emp.totalCount})</span>
+                      </button>
                     </td>
                   </tr>
                 );
