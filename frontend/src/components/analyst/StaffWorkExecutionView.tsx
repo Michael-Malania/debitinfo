@@ -1407,7 +1407,19 @@ export default function StaffWorkExecutionView() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-2.5 top-2 text-slate-400 text-[16px]">
+                    search
+                  </span>
+                  <input
+                    type="text"
+                    value={dossierSearch}
+                    onChange={(e) => setDossierSearch(e.target.value)}
+                    placeholder="ფილტრი ჩანაწერებში..."
+                    className="pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary w-56 sm:w-64"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={() => handleExportSingleEmployeeDossier(dossierEmployee)}
@@ -1426,17 +1438,32 @@ export default function StaffWorkExecutionView() {
               </div>
             </div>
 
-            {/* Role-Specific Evaluation Criteria KPI Cards & Filter Tabs inside Case Card */}
+            {/* Role-Specific Evaluation Criteria Filter Cards inside Case Card */}
             <div className="p-5 space-y-4 flex-1 min-h-0 flex flex-col overflow-hidden">
               <div
                 className={`shrink-0 grid gap-2.5 ${
                   dossierCriteria.length >= 7
-                    ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
+                    ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-8'
                     : dossierCriteria.length === 6
-                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
-                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                    ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
+                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
                 }`}
               >
+                <button
+                  type="button"
+                  onClick={() => setDossierCriterionTab('ALL')}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    TONE_KPI_CARD_CLASS.slate.box
+                  } ${dossierCriterionTab === 'ALL' ? 'ring-2 ring-primary shadow-xs' : ''}`}
+                >
+                  <div className={`text-[11px] font-semibold leading-snug ${TONE_KPI_CARD_CLASS.slate.label}`}>
+                    ყველა
+                  </div>
+                  <div className={`text-xl font-bold font-mono mt-1 ${TONE_KPI_CARD_CLASS.slate.value}`}>
+                    {dossierEmployee.totalCount}
+                  </div>
+                </button>
+
                 {dossierCriteria.map((c) => {
                   const toneStyle =
                     TONE_KPI_CARD_CLASS[c.tone] || TONE_KPI_CARD_CLASS.slate;
@@ -1461,50 +1488,6 @@ export default function StaffWorkExecutionView() {
                     </button>
                   );
                 })}
-              </div>
-
-              {/* Filter Tabs by Role Criterion & Search inside Case Card */}
-              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 p-2 rounded-xl border border-slate-200">
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setDossierCriterionTab('ALL')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      dossierCriterionTab === 'ALL'
-                        ? 'bg-primary text-white shadow-xs'
-                        : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-                    }`}
-                  >
-                    ყველა ({dossierEmployee.totalCount})
-                  </button>
-                  {dossierCriteria.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => setDossierCriterionTab(c.key)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        dossierCriterionTab === c.key
-                          ? 'bg-primary text-white shadow-xs'
-                          : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-                      }`}
-                    >
-                      {c.labelKa} ({c.count})
-                    </button>
-                  ))}
-                </div>
-
-                <div className="relative">
-                  <span className="material-symbols-outlined absolute left-2.5 top-1.5 text-slate-400 text-[16px]">
-                    search
-                  </span>
-                  <input
-                    type="text"
-                    value={dossierSearch}
-                    onChange={(e) => setDossierSearch(e.target.value)}
-                    placeholder="ფილტრი ჩანაწერებში..."
-                    className="pl-8 pr-3 py-1 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary w-52"
-                  />
-                </div>
               </div>
 
               {/* Synced Case Card Tasks Table */}
