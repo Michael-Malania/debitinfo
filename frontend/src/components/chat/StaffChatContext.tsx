@@ -17,6 +17,7 @@ import {
   StaffChatContact,
   StaffChatMessage,
   StaffChatRoleGroup,
+  StaffChatThread,
   StaffUnreadChatNotification,
 } from '@/services/chatService';
 import {
@@ -52,16 +53,25 @@ interface StaffChatContextValue {
   unreadItems: StaffUnreadChatNotification[];
   isOpen: boolean;
   activePeerId: string | null;
+  activePeerThreads: StaffChatThread[];
+  activeThreadId: string | null;
+  activeThreadTitle: string;
   activeMessages: StaffChatMessage[];
   loadingContacts: boolean;
+  loadingThreads: boolean;
   loadingMessages: boolean;
   setIsOpen: (open: boolean) => void;
   toggleChat: () => void;
-  openChatWithPeer: (peerId: string) => Promise<void>;
+  openChatWithPeer: (peerId: string, threadId?: string | null) => Promise<void>;
   selectPeer: (peerId: string | null) => Promise<void>;
+  selectThread: (peerId: string, threadId: string, title?: string) => Promise<void>;
+  startNewThread: (peerId?: string) => void;
+  closeThread: () => Promise<void>;
   refreshChatData: () => Promise<void>;
   sendMessage: (payload: {
     recipientId: string;
+    threadId?: string;
+    threadTitle?: string;
     content?: string;
     attachmentUrl?: string;
     attachmentName?: string;
@@ -69,6 +79,75 @@ interface StaffChatContextValue {
     attachmentSize?: string;
   }) => Promise<StaffChatMessage>;
   sendTyping: (recipientId: string, isTyping: boolean) => void;
+}
+
+function generateClientThreadId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `thr_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function deriveClientThreadTitle(msg: StaffChatMessage): string {
+  if (msg.threadTitle && msg.threadTitle.trim()) return msg.threadTitle.trim();
+  if (msg.content && msg.content.trim()) {
+    const clean = msg.content.trim().replace(/\s+/g, ' ');
+    return clean.length > 44 ? `${clean.slice(0, 44)}...` : clean;
+  }
+  if (msg.attachmentUrl) return `📷 ${msg.attachmentName || 'მიბმული ფაილი'}`;
+  return 'ახალი მიმოწერა';
+}
+
+function upsertThreadListFromMessage(
+  prev: StaffChatThread[],
+  msg: StaffChatMessage,
+  myUserId: string,
+  viewingThisThread: boolean,
+): StaffChatThread[] {
+  const thrId = msg.threadId || 'legacy';
+  const lastMsg = {
+    id: msg.id,
+    senderId: msg.senderId,
+    content: msg.content,
+    hasAttachment: Boolean(msg.attachmentUrl),
+    attachmentName: msg.attachmentName || null,
+    createdAt: msg.createdAt,
+  };
+  const isIncomingUnread = msg.recipientId === myUserId && !viewingThisThread;
+  const existing = prev.find((t) => t.threadId === thrId);
+
+  let updated: StaffChatThread[];
+  if (existing) {
+    updated = prev.map((t) =>
+      t.threadId === thrId
+        ? {
+            ...t,
+            title: msg.threadTitle?.trim() || t.title,
+            messageCount: t.messageCount + 1,
+            unreadCount: isIncomingUnread ? t.unreadCount + 1 : 0,
+            updatedAt: msg.createdAt,
+            lastMessage: lastMsg,
+          }
+        : t,
+    );
+  } else {
+    updated = [
+      {
+        threadId: thrId,
+        title: deriveClientThreadTitle(msg),
+        messageCount: 1,
+        unreadCount: isIncomingUnread ? 1 : 0,
+        createdAt: msg.createdAt,
+        updatedAt: msg.createdAt,
+        lastMessage: lastMsg,
+      },
+      ...prev,
+    ];
+  }
+
+  return [...updated].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  );
 }
 
 const StaffChatContext = createContext<StaffChatContextValue | null>(null);
@@ -124,8 +203,12 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
 
   const [isOpen, setIsOpen] = useState(false);
   const [activePeerId, setActivePeerId] = useState<string | null>(null);
+  const [activePeerThreads, setActivePeerThreads] = useState<StaffChatThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeThreadTitle, setActiveThreadTitle] = useState<string>('');
   const [activeMessages, setActiveMessages] = useState<StaffChatMessage[]>([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
+  const [loadingThreads, setLoadingThreads] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -135,6 +218,7 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
 
   const isOpenRef = useRef(isOpen);
   const activePeerIdRef = useRef(activePeerId);
+  const activeThreadIdRef = useRef(activeThreadId);
   const userRef = useRef(currentUser);
 
   useEffect(() => {
@@ -144,6 +228,10 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     activePeerIdRef.current = activePeerId;
   }, [activePeerId]);
+
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
 
   useEffect(() => {
     userRef.current = currentUser;
@@ -200,6 +288,9 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       setRoleGroups([]);
       setUnreadCount(0);
       setUnreadItems([]);
+      setActivePeerThreads([]);
+      setActiveThreadId(null);
+      setActiveThreadTitle('');
       setActiveMessages([]);
       setActivePeerId(null);
       setIsOpen(false);
@@ -214,33 +305,63 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
     setContacts((prev) => prev.map((c) => ({ ...c, isOnline: idSet.has(c.id) })));
   }, []);
 
-  const markPeerReadSilently = useCallback(async (peerId: string) => {
-    const imp = authService.getImpersonationInfo();
-    const chatAuth = authService.getAnalystChatAuth();
-    if (imp.isImpersonating && !chatAuth.isAnalystMonitoring) return;
-    const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'chat:mark_read', peerId }));
-    } else {
-      try {
-        await chatService.markConversationRead(peerId);
-      } catch {
-        // ignore transient error
-      }
-    }
+  const markPeerReadSilently = useCallback(
+    async (peerId: string, threadId?: string | null) => {
+      const imp = authService.getImpersonationInfo();
+      const chatAuth = authService.getAnalystChatAuth();
+      if (imp.isImpersonating && !chatAuth.isAnalystMonitoring) return;
 
-    setContacts((prev) =>
-      prev.map((c) => (c.id === peerId ? { ...c, unreadCount: 0 } : c)),
-    );
-    setUnreadItems((prev) => {
-      const remaining = prev.filter((item) => item.senderId !== peerId);
-      const removedCount = prev.length - remaining.length;
-      if (removedCount > 0) {
-        setUnreadCount((cnt) => Math.max(0, cnt - removedCount));
+      const cleanThread = threadId || undefined;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'chat:mark_read',
+            peerId,
+            ...(cleanThread ? { threadId: cleanThread } : {}),
+          }),
+        );
+      } else {
+        try {
+          await chatService.markConversationRead(peerId, cleanThread);
+        } catch {
+          // ignore transient error
+        }
       }
-      return remaining;
-    });
-  }, []);
+
+      if (cleanThread) {
+        setActivePeerThreads((prev) =>
+          prev.map((t) =>
+            t.threadId === cleanThread ? { ...t, unreadCount: 0 } : t,
+          ),
+        );
+      }
+
+      let remainingForPeer = 0;
+      setUnreadItems((prev) => {
+        const remaining = prev.filter((item) => {
+          if (item.senderId !== peerId) return true;
+          if (!cleanThread) return false;
+          return (item.threadId || 'legacy') !== cleanThread;
+        });
+        remainingForPeer = remaining.filter((i) => i.senderId === peerId).length;
+        const removedCount = prev.length - remaining.length;
+        if (removedCount > 0) {
+          setUnreadCount((cnt) => Math.max(0, cnt - removedCount));
+        }
+        return remaining;
+      });
+
+      setContacts((prev) =>
+        prev.map((c) =>
+          c.id === peerId
+            ? { ...c, unreadCount: cleanThread ? remainingForPeer : 0 }
+            : c,
+        ),
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!enabled || !token || isMonitoringMode) {
@@ -303,14 +424,22 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
               if (!msg || !me) return;
 
               const peerId = msg.senderId === me.id ? msg.recipientId : msg.senderId;
+              const msgThreadId = msg.threadId || 'legacy';
               const isIncoming = msg.recipientId === me.id;
               const viewingThisPeer =
                 isOpenRef.current && activePeerIdRef.current === peerId;
+              const viewingThisThread =
+                viewingThisPeer && activeThreadIdRef.current === msgThreadId;
 
               if (activePeerIdRef.current === peerId) {
-                setActiveMessages((prev) =>
-                  prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
+                setActivePeerThreads((prev) =>
+                  upsertThreadListFromMessage(prev, msg, me.id, viewingThisThread),
                 );
+                if (activeThreadIdRef.current === msgThreadId) {
+                  setActiveMessages((prev) =>
+                    prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
+                  );
+                }
               }
 
               setContacts((prev) => {
@@ -333,14 +462,14 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
                     ...c,
                     lastMessage: nextLast,
                     unreadCount:
-                      isIncoming && !viewingThisPeer ? c.unreadCount + 1 : 0,
+                      isIncoming && !viewingThisThread ? c.unreadCount + 1 : c.unreadCount,
                   };
                 });
               });
 
               if (isIncoming) {
-                if (viewingThisPeer) {
-                  markPeerReadSilently(peerId);
+                if (viewingThisThread) {
+                  markPeerReadSilently(peerId, msgThreadId);
                 } else {
                   setUnreadCount((cnt) => cnt + 1);
                   setUnreadItems((prev) => {
@@ -348,6 +477,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
                     return [
                       {
                         id: msg.id,
+                        threadId: msgThreadId,
+                        threadTitle: msg.threadTitle || null,
                         senderId: msg.senderId,
                         senderName: msg.senderName,
                         senderRole: msg.senderRole,
@@ -366,23 +497,39 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
             }
 
             if (event.type === 'chat:read') {
-              const { readerId, peerId, readAt } = event.data || {};
+              const { readerId, peerId, threadId: readThreadId, readAt } = event.data || {};
               const me = userRef.current;
               if (!me || !readerId || !peerId) return;
 
               if (readerId === me.id) {
-                setContacts((prev) =>
-                  prev.map((c) => (c.id === peerId ? { ...c, unreadCount: 0 } : c)),
-                );
+                if (readThreadId) {
+                  setActivePeerThreads((prev) =>
+                    prev.map((t) =>
+                      t.threadId === readThreadId ? { ...t, unreadCount: 0 } : t,
+                    ),
+                  );
+                }
                 setUnreadItems((prev) => {
-                  const next = prev.filter((item) => item.senderId !== peerId);
+                  const next = prev.filter((item) => {
+                    if (item.senderId !== peerId) return true;
+                    if (!readThreadId) return false;
+                    return (item.threadId || 'legacy') !== readThreadId;
+                  });
+                  const remainingPeerCount = next.filter((i) => i.senderId === peerId).length;
+                  setContacts((cPrev) =>
+                    cPrev.map((c) =>
+                      c.id === peerId ? { ...c, unreadCount: remainingPeerCount } : c,
+                    ),
+                  );
                   setUnreadCount(next.length);
                   return next;
                 });
               } else if (activePeerIdRef.current === readerId) {
                 setActiveMessages((prev) =>
                   prev.map((m) =>
-                    m.senderId === me.id && !m.isRead
+                    m.senderId === me.id &&
+                    !m.isRead &&
+                    (!readThreadId || (m.threadId || 'legacy') === readThreadId)
                       ? { ...m, isRead: true, readAt: readAt || new Date().toISOString() }
                       : m,
                   ),
@@ -429,20 +576,42 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
     };
   }, [enabled, token, isMonitoringMode, applyOnlinePresence, markPeerReadSilently, refreshChatData]);
 
-  const selectPeer = useCallback(
-    async (peerId: string | null) => {
+  const selectPeer = useCallback(async (peerId: string | null) => {
+    setActivePeerId(peerId);
+    setActiveThreadId(null);
+    setActiveThreadTitle('');
+    setActiveMessages([]);
+    if (!peerId) {
+      setActivePeerThreads([]);
+      return;
+    }
+    setLoadingThreads(true);
+    try {
+      const res = await chatService.getThreads(peerId);
+      setActivePeerThreads(res.threads || []);
+    } catch (err) {
+      console.warn('Failed to fetch peer threads:', err);
+      setActivePeerThreads([]);
+    } finally {
+      setLoadingThreads(false);
+    }
+  }, []);
+
+  const selectThread = useCallback(
+    async (peerId: string, threadId: string, title?: string) => {
       setActivePeerId(peerId);
-      if (!peerId) {
-        setActiveMessages([]);
-        return;
-      }
+      setActiveThreadId(threadId);
+      setActiveThreadTitle(title || '');
       setLoadingMessages(true);
       try {
-        const res = await chatService.getMessages(peerId);
+        const res = await chatService.getMessages(peerId, threadId);
         setActiveMessages(res.messages || []);
-        await markPeerReadSilently(peerId);
+        if (!title && res.threadTitle) {
+          setActiveThreadTitle(res.threadTitle);
+        }
+        await markPeerReadSilently(peerId, threadId);
       } catch (err) {
-        console.warn('Failed to fetch chat history:', err);
+        console.warn('Failed to fetch thread messages:', err);
       } finally {
         setLoadingMessages(false);
       }
@@ -450,12 +619,46 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
     [markPeerReadSilently],
   );
 
+  const startNewThread = useCallback((peerId?: string) => {
+    if (peerId) {
+      setActivePeerId(peerId);
+    }
+    setActiveThreadId(generateClientThreadId());
+    setActiveThreadTitle('');
+    setActiveMessages([]);
+  }, []);
+
+  const closeThread = useCallback(async () => {
+    setActiveThreadId(null);
+    setActiveThreadTitle('');
+    setActiveMessages([]);
+    const peerId = activePeerIdRef.current;
+    if (!peerId) return;
+    setLoadingThreads(true);
+    try {
+      const res = await chatService.getThreads(peerId);
+      setActivePeerThreads(res.threads || []);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingThreads(false);
+    }
+  }, []);
+
   const openChatWithPeer = useCallback(
-    async (peerId: string) => {
+    async (peerId: string, threadId?: string | null) => {
       setIsOpen(true);
+      if (threadId) {
+        chatService
+          .getThreads(peerId)
+          .then((res) => setActivePeerThreads(res.threads || []))
+          .catch(() => {});
+        await selectThread(peerId, threadId);
+        return;
+      }
       await selectPeer(peerId);
     },
-    [selectPeer],
+    [selectPeer, selectThread],
   );
 
   const toggleChat = useCallback(() => {
@@ -463,8 +666,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       const next = !prev;
       if (next) {
         refreshChatData();
-        if (activePeerIdRef.current) {
-          markPeerReadSilently(activePeerIdRef.current);
+        if (activePeerIdRef.current && activeThreadIdRef.current) {
+          markPeerReadSilently(activePeerIdRef.current, activeThreadIdRef.current);
         }
       }
       return next;
@@ -474,6 +677,8 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
   const sendMessage = useCallback(
     async (payload: {
       recipientId: string;
+      threadId?: string;
+      threadTitle?: string;
       content?: string;
       attachmentUrl?: string;
       attachmentName?: string;
@@ -481,9 +686,20 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       attachmentSize?: string;
     }) => {
       const created = await chatService.sendMessage(payload);
+      const createdThreadId = created.threadId || 'legacy';
+      setActiveThreadId(createdThreadId);
+      if (created.threadTitle) {
+        setActiveThreadTitle(created.threadTitle);
+      }
       setActiveMessages((prev) =>
         prev.some((m) => m.id === created.id) ? prev : [...prev, created],
       );
+      const me = userRef.current;
+      if (me) {
+        setActivePeerThreads((prev) =>
+          upsertThreadListFromMessage(prev, created, me.id, true),
+        );
+      }
       setContacts((prev) =>
         prev.map((c) =>
           c.id === payload.recipientId
@@ -543,13 +759,20 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       unreadItems,
       isOpen,
       activePeerId,
+      activePeerThreads,
+      activeThreadId,
+      activeThreadTitle,
       activeMessages,
       loadingContacts,
+      loadingThreads,
       loadingMessages,
       setIsOpen,
       toggleChat,
       openChatWithPeer,
       selectPeer,
+      selectThread,
+      startNewThread,
+      closeThread,
       refreshChatData,
       sendMessage,
       sendTyping,
@@ -570,12 +793,19 @@ export function StaffChatProvider({ children }: { children: React.ReactNode }) {
       unreadItems,
       isOpen,
       activePeerId,
+      activePeerThreads,
+      activeThreadId,
+      activeThreadTitle,
       activeMessages,
       loadingContacts,
+      loadingThreads,
       loadingMessages,
       toggleChat,
       openChatWithPeer,
       selectPeer,
+      selectThread,
+      startNewThread,
+      closeThread,
       refreshChatData,
       sendMessage,
       sendTyping,

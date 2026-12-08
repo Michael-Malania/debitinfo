@@ -6,6 +6,7 @@ import {
   chatService,
   resolveChatMediaUrl,
   StaffChatContact,
+  StaffChatThread,
 } from '@/services/chatService';
 
 const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|gif|bmp|svg)(\?|$)/i;
@@ -56,18 +57,26 @@ export default function StaffChatWidget() {
     unreadCount,
     isOpen,
     activePeerId,
+    activePeerThreads,
+    activeThreadId,
+    activeThreadTitle,
     activeMessages,
     loadingContacts,
+    loadingThreads,
     loadingMessages,
     setIsOpen,
     toggleChat,
     selectPeer,
+    selectThread,
+    startNewThread,
+    closeThread,
     sendMessage,
     sendTyping,
   } = useStaffChat();
 
   const [analystTab, setAnalystTab] = useState<'roles' | 'history'>('roles');
   const [selectedRole, setSelectedRole] = useState<string>('');
+  const [draftTitle, setDraftTitle] = useState('');
   const [messageText, setMessageText] = useState('');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
@@ -124,6 +133,12 @@ export default function StaffChatWidget() {
     }
   }, [isOpen, isAnalyst, activePeerId, contacts, selectPeer]);
 
+  // Reset draft title & text when changing threads or peers cleanly
+  useEffect(() => {
+    setDraftTitle('');
+    setSendError('');
+  }, [activePeerId, activeThreadId]);
+
   // Preview object URL lifecycle for pasted/selected screenshots
   useEffect(() => {
     if (!pendingFile) {
@@ -140,10 +155,10 @@ export default function StaffChatWidget() {
 
   // Auto-scroll thread on new messages
   useEffect(() => {
-    if (isOpen && activePeerId) {
+    if (isOpen && activePeerId && activeThreadId) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [isOpen, activePeerId, activeMessages.length]);
+  }, [isOpen, activePeerId, activeThreadId, activeMessages.length]);
 
   // Smooth auto-resize textarea without showing cramped tiny scroll arrows
   useEffect(() => {
@@ -160,7 +175,7 @@ export default function StaffChatWidget() {
     const nextH = Math.min(el.scrollHeight + 2, maxH);
     el.style.height = `${Math.max(minH, nextH)}px`;
     el.style.overflowY = el.scrollHeight + 2 > maxH ? 'auto' : 'hidden';
-  }, [messageText, activePeerId, isOpen]);
+  }, [messageText, activePeerId, activeThreadId, isOpen]);
 
   const activePeer: StaffChatContact | null = useMemo(
     () => contacts.find((c) => c.id === activePeerId) || null,
@@ -236,11 +251,17 @@ export default function StaffChatWidget() {
 
       await sendMessage({
         recipientId: activePeerId,
+        threadId: activeThreadId || undefined,
+        threadTitle:
+          activeMessages.length === 0 && draftTitle.trim()
+            ? draftTitle.trim()
+            : undefined,
         content: cleanText,
         ...uploadedMeta,
       });
 
       setMessageText('');
+      setDraftTitle('');
       setPendingFile(null);
       sendTyping(activePeerId, false);
     } catch (err: any) {
@@ -269,7 +290,17 @@ export default function StaffChatWidget() {
     }
   };
 
-  const showBackButton = Boolean(activePeer && (isAnalyst || contacts.length > 1));
+  const showBackButton = Boolean(
+    activePeer && (activeThreadId || isAnalyst || contacts.length > 1),
+  );
+
+  const handleBack = () => {
+    if (activeThreadId) {
+      closeThread();
+      return;
+    }
+    selectPeer(null);
+  };
 
   return (
     <>
@@ -286,9 +317,9 @@ export default function StaffChatWidget() {
               {showBackButton ? (
                 <button
                   type="button"
-                  onClick={() => selectPeer(null)}
+                  onClick={handleBack}
                   className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer shrink-0"
-                  title="უკან სიაში"
+                  title={activeThreadId ? 'მიმოწერების ისტორიაში დაბრუნება' : 'უკან სიაში'}
                 >
                   <span className="material-symbols-outlined text-[19px]">arrow_back</span>
                 </button>
@@ -338,6 +369,18 @@ export default function StaffChatWidget() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {activePeer && activeThreadId && (
+                <button
+                  type="button"
+                  onClick={() => startNewThread(activePeer.id)}
+                  className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                  title="ახალი შეტყობინების დაწყება"
+                >
+                  <span className="material-symbols-outlined text-[14px]">add</span>
+                  <span className="hidden sm:inline">ახალი</span>
+                </button>
+              )}
+
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
                   wsConnected
@@ -530,9 +573,87 @@ export default function StaffChatWidget() {
                 </div>
               )}
             </div>
+          ) : !activeThreadId ? (
+            /* Screen 2: Selected Person's Conversation Hub — Start New Message + Thread History */
+            <div className="flex-1 flex flex-col min-h-0 bg-slate-50/70">
+              <div className="p-3.5 bg-white border-b border-slate-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startNewThread(activePeer.id)}
+                  className="w-full py-3 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-[13px] shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[20px]">add_comment</span>
+                  <span>ახალი შეტყობინების დაწყება</span>
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    მიმოწერების ისტორია ({activePeerThreads.length})
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    აირჩიეთ ძველი საუბარი ან დაიწყეთ ახალი
+                  </span>
+                </div>
+
+                {loadingThreads ? (
+                  <div className="py-12 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+                    <span className="material-symbols-outlined text-2xl animate-spin text-blue-600">
+                      sync
+                    </span>
+                    <span>მიმოწერების ისტორია იტვირთება...</span>
+                  </div>
+                ) : activePeerThreads.length === 0 ? (
+                  <div className="py-12 text-center text-slate-400 px-5 space-y-2 bg-white rounded-2xl border border-dashed border-slate-200">
+                    <span className="material-symbols-outlined text-3xl text-slate-300">
+                      history
+                    </span>
+                    <p className="text-xs font-semibold text-slate-600">
+                      {activePeer.fullName}-თან მიმოწერების ისტორია ჯერ ცარიელია.
+                    </p>
+                    <p className="text-[11px] leading-relaxed">
+                      დააჭირეთ ზემოთ მოცემულ „ახალი შეტყობინების დაწყება“ ღილაკს და მიწერეთ ან ჩასვით სქრინშოთი (Ctrl+V).
+                    </p>
+                  </div>
+                ) : (
+                  activePeerThreads.map((thread) => (
+                    <ThreadRow
+                      key={thread.threadId}
+                      thread={thread}
+                      myUserId={currentUser?.id}
+                      onSelect={() =>
+                        selectThread(activePeer.id, thread.threadId, thread.title)
+                      }
+                    />
+                  ))
+                )}
+              </div>
+            </div>
           ) : (
-            /* Active Chat Thread */
+            /* Screen 3: Active Chat Thread (New or Selected from History) */
             <div className="flex-1 flex flex-col min-h-0 bg-slate-50">
+              {activeMessages.length === 0 && activeThreadId !== 'legacy' ? (
+                <div className="px-3.5 pt-3 pb-2.5 bg-white border-b border-slate-200 shrink-0">
+                  <input
+                    type="text"
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    disabled={sending}
+                    maxLength={120}
+                    placeholder="მიმოწერის თემა / სათაური (არასავალდებულო)..."
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+              ) : activeThreadTitle ? (
+                <div className="px-4 py-2 bg-blue-50/70 border-b border-blue-100 text-[11px] font-semibold text-blue-900 flex items-center gap-1.5 shrink-0 truncate">
+                  <span className="material-symbols-outlined text-[15px] text-blue-700 shrink-0">
+                    topic
+                  </span>
+                  <span className="truncate">{activeThreadTitle}</span>
+                </div>
+              ) : null}
+
               <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
                 {loadingMessages ? (
                   <div className="py-14 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
@@ -542,15 +663,15 @@ export default function StaffChatWidget() {
                     <span>ისტორიის ჩატვირთვა...</span>
                   </div>
                 ) : activeMessages.length === 0 ? (
-                  <div className="py-16 text-center text-slate-400 px-6 space-y-2">
-                    <span className="material-symbols-outlined text-4xl text-slate-300">
-                      chat_bubble_outline
+                  <div className="py-14 text-center text-slate-400 px-6 space-y-2">
+                    <span className="material-symbols-outlined text-4xl text-blue-300">
+                      add_comment
                     </span>
-                    <p className="text-sm font-semibold text-slate-600">
-                      საუბარი {activePeer.fullName}-თან ჯერ არ დაწყებულა.
+                    <p className="text-sm font-semibold text-slate-700">
+                      ახალი მიმოწერა {activePeer.fullName}-თან
                     </p>
                     <p className="text-xs leading-relaxed">
-                      შეგიძლიათ გააგზავნოთ ტექსტი, ფაილი ან ჩასვათ სქრინშოთი (Ctrl+V).
+                      დაწერეთ შეტყობინება, მიაბით ფაილი ან ჩასვით სქრინშოთი (Ctrl+V).
                     </p>
                   </div>
                 ) : (
@@ -836,6 +957,84 @@ export default function StaffChatWidget() {
   );
 }
 
+function formatLastMessagePreview(
+  lastMessage:
+    | {
+        content?: string | null;
+        hasAttachment?: boolean;
+        attachmentName?: string | null;
+      }
+    | null
+    | undefined,
+  fallbackText: string,
+): string {
+  if (!lastMessage) return fallbackText;
+  if (lastMessage.content && lastMessage.content.trim()) {
+    return lastMessage.content;
+  }
+  if (lastMessage.hasAttachment) {
+    return `📷 ${lastMessage.attachmentName || 'მიბმული ფაილი'}`;
+  }
+  return fallbackText;
+}
+
+function ThreadRow({
+  thread,
+  myUserId,
+  onSelect,
+}: {
+  thread: StaffChatThread;
+  myUserId?: string;
+  onSelect: () => void;
+}) {
+  const preview = formatLastMessagePreview(thread.lastMessage, 'მიმოწერა');
+  const sentByMe = thread.lastMessage?.senderId === myUserId;
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="w-full text-left p-3 rounded-xl bg-white hover:bg-blue-50/70 border border-slate-200 hover:border-blue-300 transition flex items-center justify-between gap-3 shadow-2xs cursor-pointer"
+    >
+      <div className="flex items-start gap-2.5 min-w-0">
+        <div className="size-9 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+          <span className="material-symbols-outlined text-[18px]">forum</span>
+        </div>
+
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="text-[13px] font-bold text-slate-900 truncate">
+              {thread.title}
+            </p>
+            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold shrink-0">
+              {thread.messageCount}
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 truncate mt-0.5">
+            {sentByMe ? 'თქვენ: ' : ''}
+            {preview}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-col items-end gap-1 shrink-0">
+        <span className="text-[10px] text-slate-400 font-mono">
+          {formatShortDate(thread.updatedAt)} • {formatMessageTime(thread.updatedAt)}
+        </span>
+        {thread.unreadCount > 0 ? (
+          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+            {thread.unreadCount}
+          </span>
+        ) : (
+          <span className="material-symbols-outlined text-[16px] text-slate-300">
+            chevron_right
+          </span>
+        )}
+      </div>
+    </button>
+  );
+}
+
 function ContactRow({
   contact,
   showRoleBadge = false,
@@ -845,12 +1044,7 @@ function ContactRow({
   showRoleBadge?: boolean;
   onSelect: () => void;
 }) {
-  const previewText = contact.lastMessage
-    ? contact.lastMessage.content ||
-      (contact.lastMessage.hasAttachment
-        ? `📷 ${contact.lastMessage.attachmentName || 'მიბმული ფაილი'}`
-        : '')
-    : contact.email;
+  const previewText = formatLastMessagePreview(contact.lastMessage, contact.email);
 
   return (
     <button

@@ -97,7 +97,7 @@ export default function StaffNotificationBell() {
                   type="button"
                   onClick={() => {
                     setOpen(false);
-                    openChatWithPeer(item.senderId);
+                    openChatWithPeer(item.senderId, item.threadId);
                   }}
                   className="w-full text-left p-3.5 hover:bg-blue-50/50 transition flex gap-3 cursor-pointer bg-blue-50/30"
                 >
@@ -117,8 +117,9 @@ export default function StaffNotificationBell() {
                         {formatNotifTime(item.createdAt)}
                       </span>
                     </div>
-                    <span className="text-[10px] font-semibold text-blue-700 block">
+                    <span className="text-[10px] font-semibold text-blue-700 block truncate">
                       {item.senderRoleLabel}
+                      {item.threadTitle ? ` • ${item.threadTitle}` : ''}
                     </span>
                     <p className="text-[11px] text-slate-600 mt-1 line-clamp-2">
                       {item.content ||

@@ -29,6 +29,8 @@ interface SocketMetadata {
 
 export interface ChatBroadcastMessage {
   id: string;
+  threadId: string;
+  threadTitle: string | null;
   senderId: string;
   senderName: string;
   senderRole: string;
@@ -177,7 +179,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private async handleClientFrame(client: WebSocket, meta: SocketMetadata, rawText: string) {
     if (!rawText) return;
-    let frame: { type?: string; peerId?: string; recipientId?: string; isTyping?: boolean };
+    let frame: {
+      type?: string;
+      peerId?: string;
+      threadId?: string;
+      recipientId?: string;
+      isTyping?: boolean;
+    };
     try {
       frame = JSON.parse(rawText);
     } catch {
@@ -202,11 +210,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     if (frame.type === 'chat:mark_read' && frame.peerId) {
       const now = new Date();
+      const threadFilter = frame.threadId
+        ? frame.threadId === 'legacy'
+          ? { threadId: null }
+          : { threadId: frame.threadId }
+        : {};
+
       const updated = await this.prisma.staffChatMessage.updateMany({
         where: {
           senderId: frame.peerId,
           recipientId: meta.userId,
           isRead: false,
+          ...threadFilter,
         },
         data: {
           isRead: true,
@@ -217,6 +232,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         this.emitMessagesRead({
           readerId: meta.userId,
           peerId: frame.peerId,
+          threadId: frame.threadId || null,
           readAt: now.toISOString(),
         });
       }
@@ -243,7 +259,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  emitMessagesRead(payload: { readerId: string; peerId: string; readAt: string }) {
+  emitMessagesRead(payload: {
+    readerId: string;
+    peerId: string;
+    threadId?: string | null;
+    readAt: string;
+  }) {
     const event = {
       type: 'chat:read',
       data: payload,

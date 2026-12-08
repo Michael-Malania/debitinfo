@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -33,9 +33,18 @@ export class ChatController {
     return this.chatService.getUnreadNotifications(user);
   }
 
+  @Get('threads/:peerId')
+  async getPeerThreads(@CurrentUser() user: any, @Param('peerId') peerId: string) {
+    return this.chatService.getPeerThreads(user, peerId);
+  }
+
   @Get('messages/:peerId')
-  async getMessages(@CurrentUser() user: any, @Param('peerId') peerId: string) {
-    return this.chatService.getMessages(user, peerId);
+  async getMessages(
+    @CurrentUser() user: any,
+    @Param('peerId') peerId: string,
+    @Query('threadId') threadId?: string,
+  ) {
+    return this.chatService.getMessages(user, peerId, threadId);
   }
 
   @Post('upload')
@@ -49,7 +58,11 @@ export class ChatController {
   }
 
   @Patch('read/:peerId')
-  async markConversationRead(@CurrentUser() user: any, @Param('peerId') peerId: string) {
-    return this.chatService.markConversationRead(user, peerId);
+  async markConversationRead(
+    @CurrentUser() user: any,
+    @Param('peerId') peerId: string,
+    @Query('threadId') threadId?: string,
+  ) {
+    return this.chatService.markConversationRead(user, peerId, threadId);
   }
 }

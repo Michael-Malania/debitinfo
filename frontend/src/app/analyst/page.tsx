@@ -2648,7 +2648,7 @@ export default function AnalystPage() {
                     type="button"
                     onClick={() => {
                       setIsNotificationsOpen(false);
-                      openChatWithPeer(chatItem.senderId);
+                      openChatWithPeer(chatItem.senderId, chatItem.threadId);
                     }}
                     className="w-full text-left p-3.5 hover:bg-blue-50/70 transition cursor-pointer flex gap-3 bg-blue-50/40"
                   >

@@ -41,6 +41,8 @@ export interface StaffChatContactsResponse {
 
 export interface StaffChatMessage {
   id: string;
+  threadId: string;
+  threadTitle?: string | null;
   senderId: string;
   senderName: string;
   senderRole: string;
@@ -59,6 +61,28 @@ export interface StaffChatMessage {
   createdAt: string;
 }
 
+export interface StaffChatThread {
+  threadId: string;
+  title: string;
+  messageCount: number;
+  unreadCount: number;
+  createdAt: string;
+  updatedAt: string;
+  lastMessage: StaffChatContactLastMessage | null;
+}
+
+export interface StaffChatThreadsResponse {
+  peer: {
+    id: string;
+    email: string;
+    role: string;
+    roleLabelKa: string;
+    fullName: string;
+    isOnline: boolean;
+  };
+  threads: StaffChatThread[];
+}
+
 export interface StaffChatMessagesResponse {
   peer: {
     id: string;
@@ -68,11 +92,15 @@ export interface StaffChatMessagesResponse {
     fullName: string;
     isOnline: boolean;
   };
+  threadId?: string | null;
+  threadTitle?: string | null;
   messages: StaffChatMessage[];
 }
 
 export interface StaffUnreadChatNotification {
   id: string;
+  threadId?: string | null;
+  threadTitle?: string | null;
   senderId: string;
   senderName: string;
   senderRole: string;
@@ -191,9 +219,21 @@ export const chatService = {
     return chatFetch<StaffChatContact[]>('/api/v1/chat/conversations');
   },
 
-  async getMessages(peerId: string): Promise<StaffChatMessagesResponse> {
+  async getThreads(peerId: string): Promise<StaffChatThreadsResponse> {
+    return chatFetch<StaffChatThreadsResponse>(
+      `/api/v1/chat/threads/${encodeURIComponent(peerId)}`,
+    );
+  },
+
+  async getMessages(
+    peerId: string,
+    threadId?: string | null,
+  ): Promise<StaffChatMessagesResponse> {
+    const query = threadId
+      ? `?threadId=${encodeURIComponent(threadId)}`
+      : '';
     return chatFetch<StaffChatMessagesResponse>(
-      `/api/v1/chat/messages/${encodeURIComponent(peerId)}`,
+      `/api/v1/chat/messages/${encodeURIComponent(peerId)}${query}`,
     );
   },
 
@@ -234,6 +274,8 @@ export const chatService = {
 
   async sendMessage(payload: {
     recipientId: string;
+    threadId?: string;
+    threadTitle?: string;
     content?: string;
     attachmentUrl?: string;
     attachmentName?: string;
@@ -246,9 +288,15 @@ export const chatService = {
     });
   },
 
-  async markConversationRead(peerId: string): Promise<{ updatedCount: number }> {
+  async markConversationRead(
+    peerId: string,
+    threadId?: string | null,
+  ): Promise<{ updatedCount: number }> {
+    const query = threadId
+      ? `?threadId=${encodeURIComponent(threadId)}`
+      : '';
     return chatFetch<{ updatedCount: number }>(
-      `/api/v1/chat/read/${encodeURIComponent(peerId)}`,
+      `/api/v1/chat/read/${encodeURIComponent(peerId)}${query}`,
       { method: 'PATCH' },
     );
   },

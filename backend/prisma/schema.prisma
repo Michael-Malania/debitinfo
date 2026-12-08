@@ -848,6 +848,8 @@ model CmsMedia {
 
 model StaffChatMessage {
   id                 String    @id @default(uuid())
+  threadId           String?
+  threadTitle        String?
   senderId           String
   sender             User      @relation("SentStaffMessages", fields: [senderId], references: [id], onDelete: Cascade)
   recipientId        String
@@ -863,6 +865,7 @@ model StaffChatMessage {
 
   @@index([senderId, recipientId, createdAt])
   @@index([recipientId, isRead, createdAt])
+  @@index([threadId, createdAt])
   @@index([createdAt])
 }
 

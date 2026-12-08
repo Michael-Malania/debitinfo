@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -15,6 +16,8 @@ import {
 
 export interface SendStaffMessageDto {
   recipientId: string;
+  threadId?: string;
+  threadTitle?: string;
   content?: string;
   attachmentUrl?: string;
   attachmentName?: string;
@@ -96,6 +99,8 @@ export class ChatService {
   private formatMessage(row: any): ChatBroadcastMessage {
     return {
       id: row.id,
+      threadId: row.threadId || 'legacy',
+      threadTitle: row.threadTitle || null,
       senderId: row.senderId,
       senderName: this.resolveDisplayName(row.sender),
       senderRole: row.sender?.role || '',
@@ -230,7 +235,7 @@ export class ChatService {
       });
   }
 
-  async getMessages(user: any, peerId: string) {
+  private async getAuthorizedPeer(user: any, peerId: string) {
     if (!peerId || peerId === user.id) {
       throw new BadRequestException('თანამოსაუბრე არასწორია');
     }
@@ -252,12 +257,113 @@ export class ChatService {
     }
 
     this.assertCanMessagePair(user.role, peer.role, peer.status);
+    return peer;
+  }
+
+  private buildPeerSummary(peer: any) {
+    return {
+      id: peer.id,
+      email: peer.email,
+      role: peer.role,
+      roleLabelKa: CHAT_ROLE_LABELS_KA[peer.role] || peer.role,
+      fullName: this.resolveDisplayName(peer),
+      isOnline: this.chatGateway.isUserOnline(peer.id),
+    };
+  }
+
+  private deriveThreadTitle(messages: any[], fallbackKey: string): string {
+    const explicit = messages.find((m) => m.threadTitle && m.threadTitle.trim());
+    if (explicit) return explicit.threadTitle.trim();
+
+    const first = messages[0];
+    if (first?.content && first.content.trim()) {
+      const clean = first.content.trim().replace(/\s+/g, ' ');
+      return clean.length > 44 ? `${clean.slice(0, 44)}...` : clean;
+    }
+    if (first?.attachmentUrl) {
+      return `📷 ${first.attachmentName || 'მიბმული ფაილი'}`;
+    }
+    return fallbackKey === 'legacy' ? 'ძირითადი მიმოწერა' : 'ახალი მიმოწერა';
+  }
+
+  async getPeerThreads(user: any, peerId: string) {
+    const peer = await this.getAuthorizedPeer(user, peerId);
 
     const rows = await this.prisma.staffChatMessage.findMany({
       where: {
         OR: [
           { senderId: user.id, recipientId: peer.id },
           { senderId: peer.id, recipientId: user.id },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const grouped = new Map<string, any[]>();
+    for (const row of rows) {
+      const key = row.threadId || 'legacy';
+      const bucket = grouped.get(key);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        grouped.set(key, [row]);
+      }
+    }
+
+    const threads = Array.from(grouped.entries())
+      .map(([threadId, items]) => {
+        const last = items[items.length - 1];
+        const unreadCount = items.filter(
+          (m) => m.recipientId === user.id && !m.isRead,
+        ).length;
+
+        return {
+          threadId,
+          title: this.deriveThreadTitle(items, threadId),
+          messageCount: items.length,
+          unreadCount,
+          createdAt: items[0].createdAt.toISOString(),
+          updatedAt: last.createdAt.toISOString(),
+          lastMessage: {
+            id: last.id,
+            senderId: last.senderId,
+            content: last.content,
+            hasAttachment: Boolean(last.attachmentUrl),
+            attachmentName: last.attachmentName || null,
+            createdAt: last.createdAt.toISOString(),
+          },
+        };
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+
+    return {
+      peer: this.buildPeerSummary(peer),
+      threads,
+    };
+  }
+
+  async getMessages(user: any, peerId: string, threadId?: string) {
+    const peer = await this.getAuthorizedPeer(user, peerId);
+    const cleanThreadId = threadId ? String(threadId).trim() : '';
+    const threadFilter = cleanThreadId
+      ? cleanThreadId === 'legacy'
+        ? { threadId: null }
+        : { threadId: cleanThreadId }
+      : {};
+
+    const rows = await this.prisma.staffChatMessage.findMany({
+      where: {
+        AND: [
+          {
+            OR: [
+              { senderId: user.id, recipientId: peer.id },
+              { senderId: peer.id, recipientId: user.id },
+            ],
+          },
+          threadFilter,
         ],
       },
       include: {
@@ -284,15 +390,14 @@ export class ChatService {
       take: 250,
     });
 
+    const explicitTitle =
+      rows.find((r) => r.threadTitle && r.threadTitle.trim())?.threadTitle ||
+      null;
+
     return {
-      peer: {
-        id: peer.id,
-        email: peer.email,
-        role: peer.role,
-        roleLabelKa: CHAT_ROLE_LABELS_KA[peer.role] || peer.role,
-        fullName: this.resolveDisplayName(peer),
-        isOnline: this.chatGateway.isUserOnline(peer.id),
-      },
+      peer: this.buildPeerSummary(peer),
+      threadId: cleanThreadId || null,
+      threadTitle: explicitTitle,
       messages: rows.map((row) => this.formatMessage(row)),
     };
   }
@@ -346,8 +451,20 @@ export class ChatService {
 
     this.assertCanMessagePair(user.role, recipient.role, recipient.status);
 
+    const rawThreadId = dto?.threadId ? String(dto.threadId).trim() : '';
+    const storedThreadId =
+      rawThreadId === 'legacy'
+        ? null
+        : rawThreadId
+        ? rawThreadId.slice(0, 80)
+        : randomUUID();
+    const rawTitle = dto?.threadTitle ? String(dto.threadTitle).trim() : '';
+    const storedThreadTitle = rawTitle ? rawTitle.slice(0, 120) : null;
+
     const created = await this.prisma.staffChatMessage.create({
       data: {
+        threadId: storedThreadId,
+        threadTitle: storedThreadTitle,
         senderId: user.id,
         recipientId: recipient.id,
         content,
@@ -383,10 +500,17 @@ export class ChatService {
     return formatted;
   }
 
-  async markConversationRead(user: any, peerId: string) {
+  async markConversationRead(user: any, peerId: string, threadId?: string) {
     if (!peerId || peerId === user.id) {
       return { updatedCount: 0 };
     }
+
+    const cleanThreadId = threadId ? String(threadId).trim() : '';
+    const threadFilter = cleanThreadId
+      ? cleanThreadId === 'legacy'
+        ? { threadId: null }
+        : { threadId: cleanThreadId }
+      : {};
 
     const now = new Date();
     const res = await this.prisma.staffChatMessage.updateMany({
@@ -394,6 +518,7 @@ export class ChatService {
         senderId: peerId,
         recipientId: user.id,
         isRead: false,
+        ...threadFilter,
       },
       data: {
         isRead: true,
@@ -405,6 +530,7 @@ export class ChatService {
       this.chatGateway.emitMessagesRead({
         readerId: user.id,
         peerId,
+        threadId: cleanThreadId || null,
         readAt: now.toISOString(),
       });
     }
@@ -444,6 +570,8 @@ export class ChatService {
       unreadCount: totalUnread,
       items: unreadRows.map((row) => ({
         id: row.id,
+        threadId: row.threadId || 'legacy',
+        threadTitle: row.threadTitle || null,
         senderId: row.senderId,
         senderName: this.resolveDisplayName(row.sender),
         senderRole: row.sender?.role || '',
