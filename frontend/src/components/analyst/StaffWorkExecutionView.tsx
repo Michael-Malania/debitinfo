@@ -11,11 +11,22 @@ import {
 } from '@/components/hr/hrStaffHelpers';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 
-export type WorkExecutionBucket = 'COMPLETED' | 'IN_PROGRESS' | 'REMAINING';
+export interface CriterionDefinition {
+  key: string;
+  labelKa: string;
+  tone: string;
+}
+
+export interface CriterionCountItem extends CriterionDefinition {
+  count: number;
+}
 
 export interface SyncedDutyItem {
   id: string;
-  bucket: WorkExecutionBucket;
+  criterionKey: string;
+  criterionLabelKa: string;
+  criterionTone: string;
+  criteriaKeys: string[];
   dutyType: string;
   dutyTypeLabelKa: string;
   title: string;
@@ -49,14 +60,12 @@ export interface StaffWorkEmployeeRow {
   systemStatus: string;
   employmentStatus: string;
   joinedDate: string;
-  completedCount: number;
-  inProgressCount: number;
-  remainingCount: number;
   urgentCount: number;
   totalCount: number;
-  completionRatePct: number;
   lastActivityAt?: string | null;
-  dutyHighlights: Array<{ label: string; value: string; tone?: string }>;
+  criteriaCounts: Record<string, number>;
+  criteriaItems: CriterionCountItem[];
+  dutyHighlights: Array<{ key?: string; label: string; value: string; tone?: string }>;
   roleSpecificMetrics: Record<string, any>;
   tasks: SyncedDutyItem[];
 }
@@ -68,25 +77,48 @@ export interface RoleExecutionSummary {
   portalLabelKa: string;
   dutyFocusKa: string;
   employeesCount: number;
-  completedCount: number;
-  inProgressCount: number;
-  remainingCount: number;
-  completionRatePct: number;
   portalLiveQueueLabel: string;
+  criteriaDefinitions?: CriterionDefinition[];
+  criteriaTotals?: CriterionCountItem[];
 }
 
 export interface StaffWorkExecutionPayload {
   syncedAt: string;
+  roleCriteriaDefinitions?: Record<string, CriterionDefinition[]>;
   totals: {
     employeesCount: number;
-    completedCount: number;
-    inProgressCount: number;
-    remainingCount: number;
     urgentCount: number;
   };
   byRoleSummary: RoleExecutionSummary[];
   employees: StaffWorkEmployeeRow[];
 }
+
+const FALLBACK_ROLE_CRITERIA: Record<string, CriterionDefinition[]> = {
+  OPERATOR: [
+    { key: 'SCHEDULED_CALL', labelKa: 'ჩანიშნული ზარი', tone: 'sky' },
+    { key: 'CALLS_MADE', labelKa: 'განხორციელებული ზარები', tone: 'blue' },
+    { key: 'AGREEMENT_REACHED', labelKa: 'მიღწეული შეთანხმება', tone: 'emerald' },
+    { key: 'SCHEDULE_CREATED', labelKa: 'შედგენილი გრაფიკი', tone: 'teal' },
+    { key: 'PROMISE', labelKa: 'დაპირება', tone: 'indigo' },
+    { key: 'COMMENT_ADDED', labelKa: 'დადებული კომენტარი', tone: 'amber' },
+  ],
+  FIELD_OFFICER: [
+    { key: 'SCHEDULED_VISITS', labelKa: 'ჩანიშნული ვიზიტები', tone: 'sky' },
+    { key: 'EXECUTED_VISITS', labelKa: 'განხორციელებული ვიზიტები', tone: 'blue' },
+    { key: 'VISIT', labelKa: 'ვიზიტი', tone: 'slate' },
+    { key: 'AGREEMENT_REACHED', labelKa: 'მიღწეული შეთანხმება', tone: 'emerald' },
+    { key: 'SCHEDULE_CREATED', labelKa: 'შედგენილი გრაფიკი', tone: 'teal' },
+    { key: 'PROMISE', labelKa: 'დაპირება', tone: 'indigo' },
+    { key: 'COMMENT_ADDED', labelKa: 'დადებული კომენტარი', tone: 'amber' },
+  ],
+  LEGAL: [
+    { key: 'LAWSUIT_FILED', labelKa: 'შეტანილი სარჩელი', tone: 'blue' },
+    { key: 'AGREEMENT_REACHED', labelKa: 'მიღწეული შეთანხმება', tone: 'emerald' },
+    { key: 'WON_DISPUTE', labelKa: 'მოგებული დავა', tone: 'teal' },
+    { key: 'SCHEDULE_APPLIED', labelKa: 'დადებული გრაფიკი', tone: 'indigo' },
+    { key: 'ENFORCEMENT', labelKa: 'სააღსრულებო წარმოება', tone: 'amber' },
+  ],
+};
 
 const ROLE_VISUAL_STYLE: Record<
   string,
@@ -109,34 +141,69 @@ const ROLE_VISUAL_STYLE: Record<
   },
 };
 
-const HIGHLIGHT_TONE_CLASS: Record<string, string> = {
+const TONE_BADGE_CLASS: Record<string, string> = {
   emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  teal: 'bg-teal-50 text-teal-800 border-teal-200',
   blue: 'bg-blue-50 text-blue-800 border-blue-200',
+  sky: 'bg-sky-50 text-sky-800 border-sky-200',
   indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   amber: 'bg-amber-50 text-amber-800 border-amber-200',
   rose: 'bg-rose-50 text-rose-800 border-rose-200',
   slate: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-const BUCKET_META: Record<
-  WorkExecutionBucket,
-  { labelKa: string; badgeClass: string; dotClass: string }
-> = {
-  COMPLETED: {
-    labelKa: 'შესრულებული',
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    dotClass: 'bg-emerald-500',
+const TONE_KPI_CARD_CLASS: Record<string, { box: string; label: string; value: string }> = {
+  emerald: {
+    box: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/70',
+    label: 'text-emerald-700',
+    value: 'text-emerald-950',
   },
-  IN_PROGRESS: {
-    labelKa: 'მიმდინარე',
-    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
-    dotClass: 'bg-sky-500',
+  teal: {
+    box: 'bg-teal-50 border-teal-200 hover:bg-teal-100/70',
+    label: 'text-teal-700',
+    value: 'text-teal-950',
   },
-  REMAINING: {
-    labelKa: 'დარჩენილი',
-    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
-    dotClass: 'bg-rose-500',
+  blue: {
+    box: 'bg-blue-50 border-blue-200 hover:bg-blue-100/70',
+    label: 'text-blue-700',
+    value: 'text-blue-950',
   },
+  sky: {
+    box: 'bg-sky-50 border-sky-200 hover:bg-sky-100/70',
+    label: 'text-sky-700',
+    value: 'text-sky-950',
+  },
+  indigo: {
+    box: 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100/70',
+    label: 'text-indigo-700',
+    value: 'text-indigo-950',
+  },
+  amber: {
+    box: 'bg-amber-50 border-amber-200 hover:bg-amber-100/70',
+    label: 'text-amber-800',
+    value: 'text-amber-950',
+  },
+  rose: {
+    box: 'bg-rose-50 border-rose-200 hover:bg-rose-100/70',
+    label: 'text-rose-700',
+    value: 'text-rose-950',
+  },
+  slate: {
+    box: 'bg-slate-100 border-slate-200 hover:bg-slate-200/70',
+    label: 'text-slate-700',
+    value: 'text-slate-900',
+  },
+};
+
+const TONE_DOT_CLASS: Record<string, string> = {
+  emerald: 'bg-emerald-500',
+  teal: 'bg-teal-500',
+  blue: 'bg-blue-500',
+  sky: 'bg-sky-500',
+  indigo: 'bg-indigo-500',
+  amber: 'bg-amber-500',
+  rose: 'bg-rose-500',
+  slate: 'bg-slate-500',
 };
 
 function formatDateTimeKa(iso?: string | null): string {
@@ -152,21 +219,31 @@ function formatDateTimeKa(iso?: string | null): string {
   });
 }
 
+function getCriteriaForRole(
+  role: string,
+  payload?: StaffWorkExecutionPayload | null,
+): CriterionDefinition[] {
+  return (
+    payload?.roleCriteriaDefinitions?.[role] ||
+    FALLBACK_ROLE_CRITERIA[role] ||
+    []
+  );
+}
+
 export default function StaffWorkExecutionView() {
   const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [payload, setPayload] = useState<StaffWorkExecutionPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Role tab & search
+  // Role tab & role-specific evaluation criterion filter
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
+  const [criterionFilter, setCriterionFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Expandable filters (identical pattern to Analyst Main Console tables)
+  // Expandable filters
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
-  const [executionStatusFilter, setExecutionStatusFilter] = useState<string>('ALL');
   const [hrStatusFilter, setHrStatusFilter] = useState<string>('ALL');
-  const [minCompletionPct, setMinCompletionPct] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
@@ -176,9 +253,9 @@ export default function StaffWorkExecutionView() {
   const [pageSize, setPageSize] = useState<number>(15);
   const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(true);
 
-  // Duty Dossier modal
+  // Duty Case Card (Dossier) modal
   const [dossierEmployeeId, setDossierEmployeeId] = useState<string | null>(null);
-  const [dossierBucketTab, setDossierBucketTab] = useState<'ALL' | WorkExecutionBucket>('ALL');
+  const [dossierCriterionTab, setDossierCriterionTab] = useState<string>('ALL');
   const [dossierSearch, setDossierSearch] = useState<string>('');
   const [isImpersonating, setIsImpersonating] = useState<boolean>(false);
 
@@ -194,7 +271,7 @@ export default function StaffWorkExecutionView() {
         setPayload(res);
       } catch (err: any) {
         setErrorMsg(
-          err?.message || 'თანამშრომელთა შესრულებული სამუშაოების ჩატვირთვა ვერ მოხერხდა.',
+          err?.message || 'თანამშრომელთა საქმიანობის ჩატვირთვა ვერ მოხერხდა.',
         );
       } finally {
         if (!silent) setLoading(false);
@@ -207,7 +284,6 @@ export default function StaffWorkExecutionView() {
     loadExecutionData(false);
   }, [loadExecutionData]);
 
-  // Keep analyst view live-synchronized with all employee portals every 30s
   useEffect(() => {
     if (!autoSyncEnabled) return;
     const timer = setInterval(() => {
@@ -216,23 +292,32 @@ export default function StaffWorkExecutionView() {
     return () => clearInterval(timer);
   }, [autoSyncEnabled, loadExecutionData]);
 
+  const handleSelectRole = (nextRole: string) => {
+    setSelectedRole(nextRole);
+    setCriterionFilter('ALL');
+    setSelectedIds([]);
+  };
+
+  const selectedRoleCriteria = useMemo(() => {
+    if (selectedRole === 'ALL') return [];
+    return getCriteriaForRole(selectedRole, payload);
+  }, [selectedRole, payload]);
+
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (selectedRole !== 'ALL') count++;
-    if (executionStatusFilter !== 'ALL') count++;
+    if (criterionFilter !== 'ALL') count++;
     if (hrStatusFilter !== 'ALL') count++;
-    if (minCompletionPct !== 'ALL') count++;
     if (dateFrom) count++;
     if (dateTo) count++;
     return count;
-  }, [selectedRole, executionStatusFilter, hrStatusFilter, minCompletionPct, dateFrom, dateTo]);
+  }, [selectedRole, criterionFilter, hrStatusFilter, dateFrom, dateTo]);
 
   const resetAllFilters = () => {
     setSelectedRole('ALL');
+    setCriterionFilter('ALL');
     setSearchQuery('');
-    setExecutionStatusFilter('ALL');
     setHrStatusFilter('ALL');
-    setMinCompletionPct('ALL');
     setDateFrom('');
     setDateTo('');
     setSelectedIds([]);
@@ -243,22 +328,17 @@ export default function StaffWorkExecutionView() {
 
   const filteredEmployees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const minPct = minCompletionPct !== 'ALL' ? Number(minCompletionPct) : null;
 
     return allEmployees.filter((emp) => {
       if (selectedRole !== 'ALL' && emp.role !== selectedRole) return false;
       if (hrStatusFilter !== 'ALL' && emp.employmentStatus !== hrStatusFilter) return false;
-      if (minPct !== null && emp.completionRatePct < minPct) return false;
 
-      if (executionStatusFilter === 'HAS_REMAINING' && emp.remainingCount === 0) return false;
-      if (executionStatusFilter === 'HAS_IN_PROGRESS' && emp.inProgressCount === 0) return false;
-      if (executionStatusFilter === 'HAS_COMPLETED' && emp.completedCount === 0) return false;
-      if (executionStatusFilter === 'HAS_URGENT' && emp.urgentCount === 0) return false;
-      if (
-        executionStatusFilter === 'COMPLETED_100' &&
-        (emp.totalCount === 0 || emp.completionRatePct < 100)
-      ) {
-        return false;
+      if (criterionFilter !== 'ALL') {
+        if (criterionFilter === 'HAS_ACTIVITY') {
+          if (emp.totalCount === 0) return false;
+        } else if ((emp.criteriaCounts?.[criterionFilter] || 0) === 0) {
+          return false;
+        }
       }
 
       if (q) {
@@ -272,25 +352,18 @@ export default function StaffWorkExecutionView() {
           (t) =>
             t.title.toLowerCase().includes(q) ||
             t.referenceCode.toLowerCase().includes(q) ||
-            t.counterparty.toLowerCase().includes(q),
+            t.counterparty.toLowerCase().includes(q) ||
+            (t.criterionLabelKa || '').toLowerCase().includes(q),
         );
         if (!matchEmp && !matchTask) return false;
       }
       return true;
     });
-  }, [
-    allEmployees,
-    selectedRole,
-    hrStatusFilter,
-    minCompletionPct,
-    executionStatusFilter,
-    searchQuery,
-  ]);
+  }, [allEmployees, selectedRole, hrStatusFilter, criterionFilter, searchQuery]);
 
-  // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedRole, hrStatusFilter, minCompletionPct, executionStatusFilter, searchQuery]);
+  }, [selectedRole, hrStatusFilter, criterionFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredEmployees.length / pageSize));
   const paginatedEmployees = useMemo(() => {
@@ -298,15 +371,17 @@ export default function StaffWorkExecutionView() {
     return filteredEmployees.slice(start, start + pageSize);
   }, [filteredEmployees, currentPage, pageSize]);
 
-  const filteredTotals = useMemo(() => {
-    return {
-      employees: filteredEmployees.length,
-      completed: filteredEmployees.reduce((s, e) => s + e.completedCount, 0),
-      inProgress: filteredEmployees.reduce((s, e) => s + e.inProgressCount, 0),
-      remaining: filteredEmployees.reduce((s, e) => s + e.remainingCount, 0),
-      urgent: filteredEmployees.reduce((s, e) => s + e.urgentCount, 0),
-    };
-  }, [filteredEmployees]);
+  // Role-specific header summary totals across filtered employees
+  const selectedRoleHeaderTotals = useMemo(() => {
+    if (selectedRole === 'ALL') return [];
+    return selectedRoleCriteria.map((c) => ({
+      ...c,
+      count: filteredEmployees.reduce(
+        (sum, emp) => sum + (emp.criteriaCounts?.[c.key] || 0),
+        0,
+      ),
+    }));
+  }, [selectedRole, selectedRoleCriteria, filteredEmployees]);
 
   const selectedEmployeesList = useMemo(
     () => filteredEmployees.filter((e) => selectedIds.includes(e.id)),
@@ -321,7 +396,8 @@ export default function StaffWorkExecutionView() {
 
   const toggleSelectAllPage = () => {
     const pageIds = paginatedEmployees.map((e) => e.id);
-    const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+    const allPageSelected =
+      pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
     if (allPageSelected) {
       setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
     } else {
@@ -329,12 +405,9 @@ export default function StaffWorkExecutionView() {
     }
   };
 
-  const openEmployeeDossier = (
-    empId: string,
-    bucket: 'ALL' | WorkExecutionBucket = 'ALL',
-  ) => {
+  const openEmployeeDossier = (empId: string, criterionKey = 'ALL') => {
     setDossierEmployeeId(empId);
-    setDossierBucketTab(bucket);
+    setDossierCriterionTab(criterionKey);
     setDossierSearch('');
   };
 
@@ -343,24 +416,42 @@ export default function StaffWorkExecutionView() {
     [allEmployees, dossierEmployeeId],
   );
 
+  const dossierCriteria = useMemo<CriterionCountItem[]>(() => {
+    if (!dossierEmployee) return [];
+    if (dossierEmployee.criteriaItems && dossierEmployee.criteriaItems.length > 0) {
+      return dossierEmployee.criteriaItems;
+    }
+    const defs = getCriteriaForRole(dossierEmployee.role, payload);
+    return defs.map((def) => ({
+      ...def,
+      count: dossierEmployee.tasks.filter((t) => t.criteriaKeys?.includes(def.key)).length,
+    }));
+  }, [dossierEmployee, payload]);
+
   const filteredDossierTasks = useMemo(() => {
     if (!dossierEmployee) return [];
     const q = dossierSearch.trim().toLowerCase();
     return dossierEmployee.tasks.filter((t) => {
-      if (dossierBucketTab !== 'ALL' && t.bucket !== dossierBucketTab) return false;
+      if (dossierCriterionTab !== 'ALL') {
+        const matchesTab =
+          (t.criteriaKeys || []).includes(dossierCriterionTab) ||
+          t.criterionKey === dossierCriterionTab;
+        if (!matchesTab) return false;
+      }
       if (q) {
         return (
           t.title.toLowerCase().includes(q) ||
           t.referenceCode.toLowerCase().includes(q) ||
           t.counterparty.toLowerCase().includes(q) ||
           t.statusLabelKa.toLowerCase().includes(q) ||
+          (t.criterionLabelKa || '').toLowerCase().includes(q) ||
           (t.visitComment || '').toLowerCase().includes(q) ||
           (t.notes || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [dossierEmployee, dossierBucketTab, dossierSearch]);
+  }, [dossierEmployee, dossierCriterionTab, dossierSearch]);
 
   const handleOpenLivePortal = async (emp: StaffWorkEmployeeRow) => {
     setIsImpersonating(true);
@@ -391,20 +482,20 @@ export default function StaffWorkExecutionView() {
       return;
     }
 
-    const summarySheetRows = rowsSource.map((e) => ({
-      'პირადი №': e.personalId,
-      'თანამშრომელი': e.fullName,
-      'პოზიცია / როლი': e.roleTitleKa || ROLE_TITLES_KA[e.role] || e.role,
-      'პორტალი': e.portalLabelKa,
-      'შესრულებული': e.completedCount,
-      'მიმდინარე': e.inProgressCount,
-      'დარჩენილი': e.remainingCount,
-      'სასწრაფო / პრიორიტეტული': e.urgentCount,
-      'სულ დავალება': e.totalCount,
-      'შესრულების %': `${e.completionRatePct}%`,
-      'მთავარი მაჩვენებლები': e.dutyHighlights.map((h) => `${h.label}: ${h.value}`).join(' | '),
-      'ბოლო აქტივობა': formatDateTimeKa(e.lastActivityAt),
-    }));
+    const summarySheetRows = rowsSource.map((e) => {
+      const base: Record<string, any> = {
+        'პირადი №': e.personalId,
+        'თანამშრომელი': e.fullName,
+        'პოზიცია / როლი': e.roleTitleKa || ROLE_TITLES_KA[e.role] || e.role,
+        'პორტალი': e.portalLabelKa,
+      };
+      for (const c of e.criteriaItems || []) {
+        base[c.labelKa] = c.count;
+      }
+      base['სულ ჩანაწერი'] = e.totalCount;
+      base['ბოლო აქტივობა'] = formatDateTimeKa(e.lastActivityAt);
+      return base;
+    });
 
     const detailSheetRows: any[] = [];
     for (const emp of rowsSource) {
@@ -412,14 +503,13 @@ export default function StaffWorkExecutionView() {
         detailSheetRows.push({
           'თანამშრომელი': emp.fullName,
           'როლი': emp.roleTitleKa,
-          'სტატუსის ჯგუფი': BUCKET_META[task.bucket]?.labelKa || task.bucket,
+          'შეფასების კრიტერიუმი': task.criterionLabelKa,
           'დავალების ტიპი': task.dutyTypeLabelKa,
           'სათაური': task.title,
           'კოდი / ნომერი': task.referenceCode,
           'კონტრაგენტი / ობიექტი': task.counterparty,
           'თანხა (₾)': task.amountGel ?? '',
           'დეტალური სტატუსი': task.statusLabelKa,
-          'წყარო': task.isSharedQueue ? 'საერთო პორტალის რიგი' : 'ინდივიდუალური',
           'თარიღი': formatDateTimeKa(task.timestamp),
           'დეტალური აღწერა / ვიზიტის კომენტარი *':
             emp.role === 'FIELD_OFFICER'
@@ -433,18 +523,18 @@ export default function StaffWorkExecutionView() {
 
     const wb = XLSX.utils.book_new();
     const ws1 = XLSX.utils.json_to_sheet(summarySheetRows);
-    XLSX.utils.book_append_sheet(wb, ws1, 'თანამშრომლების შეჯამება');
+    XLSX.utils.book_append_sheet(wb, ws1, 'თანამშრომლების შეფასება');
     if (detailSheetRows.length > 0) {
       const ws2 = XLSX.utils.json_to_sheet(detailSheetRows);
       XLSX.utils.book_append_sheet(wb, ws2, 'საქმის ბარათი - დეტალები');
     }
     const stamp = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(wb, `staff_work_execution_${stamp}.xlsx`);
+    XLSX.writeFile(wb, `staff_evaluation_${stamp}.xlsx`);
   };
 
   const handleExportSingleEmployeeDossier = (emp: StaffWorkEmployeeRow) => {
     const rows = emp.tasks.map((t) => ({
-      'ჯგუფი': BUCKET_META[t.bucket]?.labelKa || t.bucket,
+      'შეფასების კრიტერიუმი': t.criterionLabelKa,
       'მოვალეობის ტიპი': t.dutyTypeLabelKa,
       'დასახელება': t.title,
       'საქმე / კოდი': t.referenceCode,
@@ -457,7 +547,6 @@ export default function StaffWorkExecutionView() {
             ? t.visitComment || ''
             : ''
           : t.notes || '',
-      'პრიორიტეტი': t.priority,
       'თარიღი': formatDateTimeKa(t.timestamp),
     }));
     const wb = XLSX.utils.book_new();
@@ -473,10 +562,10 @@ export default function StaffWorkExecutionView() {
 
   return (
     <section className="bg-surface-card rounded-xl border border-border-subtle p-6 shadow-sm space-y-5">
-      {/* Header (Aligned identically to Debtors / Creditors Registry) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
+      {/* Header */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-teal-600 flex items-center justify-center text-white shadow-sm shrink-0">
             <span className="material-symbols-outlined text-2xl">work_history</span>
           </div>
           <div>
@@ -485,7 +574,7 @@ export default function StaffWorkExecutionView() {
                 თანამშრომელთა მოვალეობები &amp; შესრულებული სამუშაოები
               </h2>
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-mono text-xs font-bold">
-                {filteredTotals.employees} თანამშრომელი
+                {filteredEmployees.length} თანამშრომელი
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-mono text-[11px] font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
@@ -493,94 +582,123 @@ export default function StaffWorkExecutionView() {
               </span>
             </div>
             <p className="text-body-sm font-body-sm text-text-muted mt-0.5">
-              თითოეული ტიპის თანამშრომლის შესრულებული, მიმდინარე და დარჩენილი დავალებების სინქრონიზებული კონტროლი მათივე პორტალების ბაზიდან
+              თითოეული პოზიციის შეფასების კრიტერიუმების სინქრონიზებული კონტროლი — აირჩიეთ თანამშრომლის ტიპი დეტალური კრიტერიუმების სანახავად
             </p>
           </div>
         </div>
 
-        {/* Live Counter Summary Pills */}
+        {/* Role-Specific Criteria Summary Pills (or Department Breakdown in ALL view) */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-            <span className="material-symbols-outlined text-sm">task_alt</span>
-            <span>შესრულებული: {filteredTotals.completed}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-            <span className="material-symbols-outlined text-sm">pending_actions</span>
-            <span>მიმდინარე: {filteredTotals.inProgress}</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
-            <span className="material-symbols-outlined text-sm">schedule</span>
-            <span>დარჩენილი: {filteredTotals.remaining}</span>
-          </span>
+          {selectedRole !== 'ALL' ? (
+            selectedRoleHeaderTotals.map((c) => {
+              const active = criterionFilter === c.key;
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() =>
+                    setCriterionFilter((prev) => (prev === c.key ? 'ALL' : c.key))
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : TONE_BADGE_CLASS[c.tone] || TONE_BADGE_CLASS.slate
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      active ? 'bg-white' : TONE_DOT_CLASS[c.tone] || TONE_DOT_CLASS.slate
+                    }`}
+                  />
+                  <span>
+                    {c.labelKa}: {c.count}
+                  </span>
+                </button>
+              );
+            })
+          ) : (
+            (payload?.byRoleSummary || []).map((r) => {
+              const style = ROLE_VISUAL_STYLE[r.role] || ROLE_VISUAL_STYLE.OPERATOR;
+              return (
+                <button
+                  key={r.role}
+                  type="button"
+                  onClick={() => handleSelectRole(r.role)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-semibold transition cursor-pointer hover:opacity-90 ${style.badgeClass}`}
+                >
+                  <span className="material-symbols-outlined text-[15px]">{style.icon}</span>
+                  <span>
+                    {r.roleTitleKa}: {r.employeesCount}
+                  </span>
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
-      {/* Synchronized Per-Department / Employee-Type Interactive Strip */}
+      {/* Interactive Employee-Type Cards Showing Role-Specific Evaluation Criteria */}
       {payload?.byRoleSummary && payload.byRoleSummary.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {payload.byRoleSummary.map((r) => {
             const style = ROLE_VISUAL_STYLE[r.role] || ROLE_VISUAL_STYLE.OPERATOR;
             const isSelected = selectedRole === r.role;
+            const roleCriteriaTotals = r.criteriaTotals || [];
             return (
               <button
                 key={r.role}
                 type="button"
-                onClick={() => {
-                  setSelectedRole((prev) => (prev === r.role ? 'ALL' : r.role));
-                  setSelectedIds([]);
-                }}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer group ${
+                onClick={() => handleSelectRole(isSelected ? 'ALL' : r.role)}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer group ${
                   isSelected
                     ? 'bg-teal-600 text-white border-teal-600 shadow-md ring-2 ring-teal-500/25'
-                    : `bg-white hover:border-teal-300 border-slate-200 hover:shadow-xs`
+                    : 'bg-white hover:border-teal-300 border-slate-200 hover:shadow-xs'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs shrink-0 ${
+                        isSelected ? 'bg-white/20 text-white' : style.badgeClass
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">{style.icon}</span>
+                    </span>
+                    <div
+                      className={`text-xs font-bold truncate ${
+                        isSelected ? 'text-white' : 'text-text-primary'
+                      }`}
+                    >
+                      {r.roleTitleKa}
+                    </div>
+                  </div>
                   <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs ${
-                      isSelected ? 'bg-white/20 text-white' : style.badgeClass
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[16px]">{style.icon}</span>
-                  </span>
-                  <span
-                    className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                    className={`font-mono text-[11px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                       isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
                     {r.employeesCount} კადრი
                   </span>
                 </div>
-                <div
-                  className={`text-xs font-bold truncate ${
-                    isSelected ? 'text-white' : 'text-text-primary'
-                  }`}
-                >
-                  {r.roleTitleKa}
+
+                {/* Role-Specific Criteria Micro-Summary inside each Role Card */}
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {roleCriteriaTotals.map((c) => (
+                    <span
+                      key={c.key}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                        isSelected
+                          ? 'bg-white/15 text-white border-white/25'
+                          : 'bg-slate-50 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {c.labelKa}: <strong className="font-mono">{c.count}</strong>
+                    </span>
+                  ))}
                 </div>
+
                 <div
-                  className={`mt-1.5 flex items-center justify-between text-[11px] font-mono ${
-                    isSelected ? 'text-teal-50' : 'text-text-muted'
-                  }`}
-                >
-                  <span>✓ {r.completedCount}</span>
-                  <span>⋯ {r.inProgressCount}</span>
-                  <span>⏳ {r.remainingCount}</span>
-                </div>
-                <div
-                  className={`mt-1.5 w-full h-1.5 rounded-full overflow-hidden ${
-                    isSelected ? 'bg-white/25' : 'bg-slate-100'
-                  }`}
-                >
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      isSelected ? 'bg-white' : 'bg-teal-500'
-                    }`}
-                    style={{ width: `${Math.min(100, r.completionRatePct)}%` }}
-                  />
-                </div>
-                <div
-                  className={`mt-1 text-[10px] truncate ${
+                  className={`mt-2 text-[10px] truncate ${
                     isSelected ? 'text-teal-100' : 'text-slate-500'
                   }`}
                   title={r.portalLiveQueueLabel}
@@ -593,7 +711,7 @@ export default function StaffWorkExecutionView() {
         </div>
       )}
 
-      {/* Selected Role Focus Banner when an Employee Type is chosen */}
+      {/* Selected Role Focus Banner */}
       {selectedRoleMeta && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-teal-50/80 border border-teal-200 text-teal-950 text-xs">
           <div className="flex items-center gap-2.5">
@@ -606,15 +724,11 @@ export default function StaffWorkExecutionView() {
               </span>
               <span className="mx-2 text-teal-400">•</span>
               <span className="text-teal-800">{selectedRoleMeta.dutyFocusKa}</span>
-              <span className="mx-2 text-teal-400">•</span>
-              <span className="font-mono font-semibold text-teal-900">
-                პორტალის ცოცხალი მდგომარეობა: {selectedRoleMeta.portalLiveQueueLabel}
-              </span>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setSelectedRole('ALL')}
+            onClick={() => handleSelectRole('ALL')}
             className="px-2.5 py-1 rounded-lg bg-white hover:bg-teal-100 text-teal-800 border border-teal-200 font-semibold cursor-pointer"
           >
             ყველა პოზიციის ჩვენება
@@ -622,16 +736,12 @@ export default function StaffWorkExecutionView() {
         </div>
       )}
 
-      {/* Toolbar: Role Type Selector on Left & Search/Filter/Refresh/Excel on Right */}
+      {/* Toolbar */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200">
-        {/* Quick Role Tabs */}
         <div className="flex flex-wrap items-center p-1 bg-white rounded-xl shadow-xs border border-slate-200/80 gap-1">
           <button
             type="button"
-            onClick={() => {
-              setSelectedRole('ALL');
-              setSelectedIds([]);
-            }}
+            onClick={() => handleSelectRole('ALL')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               selectedRole === 'ALL'
                 ? 'bg-primary text-white shadow-sm'
@@ -651,10 +761,7 @@ export default function StaffWorkExecutionView() {
             <button
               key={r.role}
               type="button"
-              onClick={() => {
-                setSelectedRole(r.role);
-                setSelectedIds([]);
-              }}
+              onClick={() => handleSelectRole(r.role)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 selectedRole === r.role
                   ? 'bg-primary text-white shadow-sm'
@@ -729,7 +836,11 @@ export default function StaffWorkExecutionView() {
             }`}
             title="ავტომატური 30 წამიანი სინქრონიზაცია პორტალებთან"
           >
-            <span className={`w-2 h-2 rounded-full ${autoSyncEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+            <span
+              className={`w-2 h-2 rounded-full ${
+                autoSyncEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+              }`}
+            />
             <span>Auto</span>
           </button>
 
@@ -739,7 +850,11 @@ export default function StaffWorkExecutionView() {
             disabled={loading}
             className="px-3 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-50 text-xs text-text-primary font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
           >
-            <span className={`material-symbols-outlined text-[16px] ${loading ? 'animate-spin' : ''}`}>
+            <span
+              className={`material-symbols-outlined text-[16px] ${
+                loading ? 'animate-spin' : ''
+              }`}
+            >
               refresh
             </span>
             <span>განახლება</span>
@@ -761,13 +876,13 @@ export default function StaffWorkExecutionView() {
         </div>
       </div>
 
-      {/* Expandable Detailed Filter Panel */}
+      {/* Expandable Filter Panel */}
       {isFilterPanelOpen && (
         <div className="p-4 rounded-xl bg-slate-50/90 border border-slate-200 space-y-3 animate-fadeIn">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
               <span className="material-symbols-outlined text-primary text-[18px]">filter_list</span>
-              <span>დეტალური ფილტრაცია — თანამშრომელთა ტიპები და შესრულების სტატუსი</span>
+              <span>დეტალური ფილტრაცია — თანამშრომლის პოზიცია და შეფასების კრიტერიუმები</span>
             </div>
             <button
               type="button"
@@ -778,7 +893,7 @@ export default function StaffWorkExecutionView() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             {/* 1. Role Filter */}
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
@@ -786,10 +901,7 @@ export default function StaffWorkExecutionView() {
               </label>
               <select
                 value={selectedRole}
-                onChange={(e) => {
-                  setSelectedRole(e.target.value);
-                  setSelectedIds([]);
-                }}
+                onChange={(e) => handleSelectRole(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
               >
                 <option value="ALL">ყველა თანამშრომელი</option>
@@ -799,43 +911,27 @@ export default function StaffWorkExecutionView() {
               </select>
             </div>
 
-            {/* 2. Execution Status Filter */}
+            {/* 2. Role-Specific Evaluation Criterion Filter */}
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
-                დავალებების მდგომარეობა:
+                შეფასების კრიტერიუმი:
               </label>
               <select
-                value={executionStatusFilter}
-                onChange={(e) => setExecutionStatusFilter(e.target.value)}
+                value={criterionFilter}
+                onChange={(e) => setCriterionFilter(e.target.value)}
                 className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
               >
-                <option value="ALL">ყველა</option>
-                <option value="HAS_REMAINING">აქვს დარჩენილი დავალებები</option>
-                <option value="HAS_IN_PROGRESS">მიმდინარე პროცესში აქვს</option>
-                <option value="HAS_URGENT">აქვს სასწრაფო / პრიორიტეტული</option>
-                <option value="HAS_COMPLETED">აქვს შესრულებული (≥ 1)</option>
-                <option value="COMPLETED_100">100% შესრულებული</option>
+                <option value="ALL">ყველა მაჩვენებელი</option>
+                <option value="HAS_ACTIVITY">მხოლოდ აქტიური ჩანაწერების მქონე</option>
+                {selectedRoleCriteria.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    აქვს: {c.labelKa} (≥ 1)
+                  </option>
+                ))}
               </select>
             </div>
 
-            {/* 3. Minimum Completion % */}
-            <div>
-              <label className="block text-slate-600 font-semibold mb-1">
-                შესრულების მაჩვენებელი (%):
-              </label>
-              <select
-                value={minCompletionPct}
-                onChange={(e) => setMinCompletionPct(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
-              >
-                <option value="ALL">ნებისმიერი %</option>
-                <option value="25">≥ 25% შესრულებული</option>
-                <option value="50">≥ 50% შესრულებული</option>
-                <option value="75">≥ 75% შესრულებული</option>
-              </select>
-            </div>
-
-            {/* 4. HR / System Status */}
+            {/* 3. HR / System Status */}
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
                 სტატუსი კომპანიაში (HR):
@@ -854,7 +950,7 @@ export default function StaffWorkExecutionView() {
               </select>
             </div>
 
-            {/* 5. Synced Period Date Range */}
+            {/* 4. Period Date Range */}
             <div>
               <label className="block text-slate-600 font-semibold mb-1">
                 სამუშაოების პერიოდი:
@@ -896,7 +992,7 @@ export default function StaffWorkExecutionView() {
         </div>
       )}
 
-      {/* Active Selection Action Banner (Matches Debtors / Creditors Registry) */}
+      {/* Selection Banner */}
       {selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-950 text-xs font-medium animate-fadeIn">
           <div className="flex items-center gap-2">
@@ -942,11 +1038,11 @@ export default function StaffWorkExecutionView() {
         </div>
       )}
 
-      {/* Main Standardized Execution Table */}
+      {/* Main Dynamic Evaluation Table */}
       <div className="overflow-x-auto rounded-xl border border-border-subtle shadow-2xs">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-slate-100/90 text-text-secondary border-b border-border-subtle font-semibold uppercase tracking-wider text-[11px] whitespace-nowrap">
+            <tr className="bg-slate-100/90 text-text-secondary border-b border-border-subtle font-semibold uppercase tracking-wider text-[11px]">
               <th className="py-3 px-3 text-center w-10">
                 <input
                   type="checkbox"
@@ -959,21 +1055,34 @@ export default function StaffWorkExecutionView() {
                   title="მიმდინარე გვერდის მონიშვნა"
                 />
               </th>
-              <th className="py-3 px-4">თანამშრომელი</th>
-              <th className="py-3 px-4">პოზიცია / პორტალი</th>
-              <th className="py-3 px-4">მოვალეობები &amp; სინქრონიზაცია</th>
-              <th className="py-3 px-4 text-center">შესრულებული</th>
-              <th className="py-3 px-4 text-center">მიმდინარე</th>
-              <th className="py-3 px-4 text-center">დარჩენილი</th>
-              <th className="py-3 px-4">შესრულების %</th>
-              <th className="py-3 px-4">ბოლო აქტივობა</th>
-              <th className="py-3 px-4 text-right">მოქმედებები</th>
+              <th className="py-3 px-4 whitespace-nowrap">თანამშრომელი</th>
+              {selectedRole === 'ALL' ? (
+                <>
+                  <th className="py-3 px-4 whitespace-nowrap">პოზიცია / პორტალი</th>
+                  <th className="py-3 px-4">შეფასების კრიტერიუმები (პოზიციის მიხედვით)</th>
+                  <th className="py-3 px-4 text-center whitespace-nowrap">სულ ჩანაწერი</th>
+                </>
+              ) : (
+                selectedRoleCriteria.map((criterion) => (
+                  <th
+                    key={criterion.key}
+                    className="py-2.5 px-2.5 text-center leading-tight min-w-[96px] max-w-[130px]"
+                  >
+                    {criterion.labelKa}
+                  </th>
+                ))
+              )}
+              <th className="py-3 px-4 whitespace-nowrap">ბოლო აქტივობა</th>
+              <th className="py-3 px-4 text-right whitespace-nowrap">მოქმედებები</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
             {loading && !payload ? (
               <tr>
-                <td colSpan={10} className="py-12 text-center text-text-muted">
+                <td
+                  colSpan={selectedRole === 'ALL' ? 7 : selectedRoleCriteria.length + 4}
+                  className="py-12 text-center text-text-muted"
+                >
                   <div className="inline-flex items-center gap-2 text-sm">
                     <span className="w-5 h-5 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
                     <span>პორტალებიდან ცოცხალი მონაცემების სინქრონიზაცია...</span>
@@ -982,7 +1091,10 @@ export default function StaffWorkExecutionView() {
               </tr>
             ) : paginatedEmployees.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-12 text-center text-text-muted">
+                <td
+                  colSpan={selectedRole === 'ALL' ? 7 : selectedRoleCriteria.length + 4}
+                  className="py-12 text-center text-text-muted"
+                >
                   <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">
                     work_off
                   </span>
@@ -1005,6 +1117,7 @@ export default function StaffWorkExecutionView() {
                 const roleStyle = ROLE_VISUAL_STYLE[emp.role] || ROLE_VISUAL_STYLE.OPERATOR;
                 const hrMeta = resolveHrStatusMeta(emp);
                 const isSelected = selectedIds.includes(emp.id);
+                const rowCriteria = emp.criteriaItems || [];
 
                 return (
                   <tr
@@ -1028,9 +1141,16 @@ export default function StaffWorkExecutionView() {
                     {/* Employee Info */}
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
-                        <HrStaffAvatar photoUrl={emp.photoUrl} name={emp.fullName} size="md" rounded="xl" />
+                        <HrStaffAvatar
+                          photoUrl={emp.photoUrl}
+                          name={emp.fullName}
+                          size="md"
+                          rounded="xl"
+                        />
                         <div>
-                          <div className="font-bold text-text-primary text-[13px]">{emp.fullName}</div>
+                          <div className="font-bold text-text-primary text-[13px]">
+                            {emp.fullName}
+                          </div>
                           <div className="flex items-center gap-1.5 text-[11px] font-mono text-text-muted mt-0.5">
                             <span>{emp.personalId}</span>
                             <span
@@ -1043,115 +1163,113 @@ export default function StaffWorkExecutionView() {
                       </div>
                     </td>
 
-                    {/* Role & Portal */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold text-[11px] ${roleStyle.badgeClass}`}
-                      >
-                        <span className="material-symbols-outlined text-[15px]">{roleStyle.icon}</span>
-                        <span>{emp.roleTitleKa || ROLE_TITLES_KA[emp.role] || emp.role}</span>
-                      </span>
-                      <div className="text-[11px] text-text-muted mt-1">{emp.portalLabelKa}</div>
-                    </td>
-
-                    {/* Synchronized Role Highlights / Duties */}
-                    <td className="py-3 px-4 min-w-[270px]">
-                      <div className="flex flex-wrap gap-1.5">
-                        {emp.dutyHighlights.map((h, idx) => (
-                          <div
-                            key={idx}
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] ${
-                              HIGHLIGHT_TONE_CLASS[h.tone || 'slate'] || HIGHLIGHT_TONE_CLASS.slate
-                            }`}
+                    {selectedRole === 'ALL' ? (
+                      <>
+                        {/* Role & Portal */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectRole(emp.role);
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold text-[11px] cursor-pointer hover:opacity-85 ${roleStyle.badgeClass}`}
+                            title={`${emp.roleTitleKa}-ის კრიტერიუმებზე გადართვა`}
                           >
-                            <span className="opacity-80">{h.label}:</span>
-                            <span className="font-mono font-bold">{h.value}</span>
+                            <span className="material-symbols-outlined text-[15px]">
+                              {roleStyle.icon}
+                            </span>
+                            <span>
+                              {emp.roleTitleKa || ROLE_TITLES_KA[emp.role] || emp.role}
+                            </span>
+                          </button>
+                          <div className="text-[11px] text-text-muted mt-1">
+                            {emp.portalLabelKa}
                           </div>
-                        ))}
-                      </div>
-                    </td>
+                        </td>
 
-                    {/* Completed */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => openEmployeeDossier(emp.id, 'COMPLETED')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-mono font-bold text-xs transition cursor-pointer"
-                        title="შესრულებული დავალებების სია"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span>{emp.completedCount}</span>
-                      </button>
-                    </td>
+                        {/* Role-Specific Criteria Chips (clickable -> Case Card filtered to that criterion) */}
+                        <td
+                          className="py-3 px-4 min-w-[320px]"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex flex-wrap gap-1.5">
+                            {rowCriteria.map((c) => (
+                              <button
+                                key={c.key}
+                                type="button"
+                                onClick={() => openEmployeeDossier(emp.id, c.key)}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] transition hover:opacity-85 cursor-pointer ${
+                                  TONE_BADGE_CLASS[c.tone] || TONE_BADGE_CLASS.slate
+                                }`}
+                                title={`საქმის ბარათში ნახვა: ${c.labelKa}`}
+                              >
+                                <span>{c.labelKa}:</span>
+                                <span className="font-mono font-bold">{c.count}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </td>
 
-                    {/* In Progress */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => openEmployeeDossier(emp.id, 'IN_PROGRESS')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-mono font-bold text-xs transition cursor-pointer"
-                        title="მიმდინარე დავალებების სია"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                        <span>{emp.inProgressCount}</span>
-                      </button>
-                    </td>
-
-                    {/* Remaining */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => openEmployeeDossier(emp.id, 'REMAINING')}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-mono font-bold text-xs transition cursor-pointer ${
-                          emp.remainingCount > 0
-                            ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-200'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}
-                        title="დარჩენილი დავალებების სია"
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            emp.remainingCount > 0 ? 'bg-rose-500' : 'bg-slate-400'
-                          }`}
-                        />
-                        <span>{emp.remainingCount}</span>
-                        {emp.urgentCount > 0 && (
-                          <span className="ml-0.5 px-1 py-0.2 rounded bg-rose-600 text-white text-[9px]">
-                            !{emp.urgentCount}
-                          </span>
-                        )}
-                      </button>
-                    </td>
-
-                    {/* Completion Progress Bar */}
-                    <td className="py-3 px-4 whitespace-nowrap min-w-[130px]">
-                      <div className="flex items-center justify-between text-[11px] font-mono mb-1">
-                        <span className="font-bold text-text-primary">{emp.completionRatePct}%</span>
-                        <span className="text-text-muted">
-                          {emp.completedCount}/{emp.totalCount}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200/70">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            emp.completionRatePct >= 75
-                              ? 'bg-emerald-500'
-                              : emp.completionRatePct >= 40
-                              ? 'bg-sky-500'
-                              : 'bg-amber-500'
-                          }`}
-                          style={{ width: `${Math.min(100, emp.completionRatePct)}%` }}
-                        />
-                      </div>
-                    </td>
+                        {/* Total Synced Items */}
+                        <td
+                          className="py-3 px-4 text-center whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openEmployeeDossier(emp.id, 'ALL')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-mono font-bold text-xs transition cursor-pointer"
+                          >
+                            {emp.totalCount}
+                          </button>
+                        </td>
+                      </>
+                    ) : (
+                      selectedRoleCriteria.map((criterion) => {
+                        const val = emp.criteriaCounts?.[criterion.key] || 0;
+                        const badgeCls =
+                          val > 0
+                            ? TONE_BADGE_CLASS[criterion.tone] || TONE_BADGE_CLASS.slate
+                            : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100';
+                        return (
+                          <td
+                            key={criterion.key}
+                            className="py-3 px-2.5 text-center whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openEmployeeDossier(emp.id, criterion.key)}
+                              className={`inline-flex items-center justify-center min-w-[40px] gap-1 px-2.5 py-1 rounded-lg border font-mono font-bold text-xs transition cursor-pointer hover:opacity-85 ${badgeCls}`}
+                              title={`${emp.fullName} — ${criterion.labelKa}: ${val}`}
+                            >
+                              {val > 0 && (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    TONE_DOT_CLASS[criterion.tone] || TONE_DOT_CLASS.slate
+                                  }`}
+                                />
+                              )}
+                              <span>{val}</span>
+                            </button>
+                          </td>
+                        );
+                      })
+                    )}
 
                     {/* Last Activity */}
                     <td className="py-3 px-4 whitespace-nowrap font-mono text-[11px] text-slate-600">
-                      {emp.lastActivityAt ? formatDateTimeKa(emp.lastActivityAt) : formatHrDate(emp.joinedDate)}
+                      {emp.lastActivityAt
+                        ? formatDateTimeKa(emp.lastActivityAt)
+                        : formatHrDate(emp.joinedDate)}
                     </td>
 
                     {/* Row Actions */}
-                    <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td
+                      className="py-3 px-4 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
@@ -1181,7 +1299,7 @@ export default function StaffWorkExecutionView() {
         </table>
       </div>
 
-      {/* Pagination & Sync Timestamp Footer */}
+      {/* Pagination Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-text-muted">
         <div className="flex items-center gap-2">
           <span>
@@ -1235,7 +1353,7 @@ export default function StaffWorkExecutionView() {
         </div>
       </div>
 
-      {/* Synchronized Employee Duty Dossier Modal */}
+      {/* Synchronized Employee Case Card Modal ("საქმის ბარათი") */}
       {dossierEmployee && (
         <div
           className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
@@ -1297,67 +1415,69 @@ export default function StaffWorkExecutionView() {
               </div>
             </div>
 
-            {/* Modal Summary & Highlight Metrics */}
+            {/* Role-Specific Evaluation Criteria KPI Cards & Filter Tabs inside Case Card */}
             <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div className="text-[11px] text-emerald-700 font-semibold">შესრულებული</div>
-                  <div className="text-xl font-bold font-mono text-emerald-900 mt-0.5">
-                    {dossierEmployee.completedCount}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
-                  <div className="text-[11px] text-sky-700 font-semibold">მიმდინარე</div>
-                  <div className="text-xl font-bold font-mono text-sky-900 mt-0.5">
-                    {dossierEmployee.inProgressCount}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                  <div className="text-[11px] text-rose-700 font-semibold">დარჩენილი</div>
-                  <div className="text-xl font-bold font-mono text-rose-900 mt-0.5">
-                    {dossierEmployee.remainingCount}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
-                  <div className="text-[11px] text-slate-600 font-semibold">შესრულების %</div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                    {dossierEmployee.completionRatePct}%
-                  </div>
-                </div>
+              <div
+                className={`grid gap-2.5 ${
+                  dossierCriteria.length >= 7
+                    ? 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'
+                    : dossierCriteria.length === 6
+                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+                    : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                }`}
+              >
+                {dossierCriteria.map((c) => {
+                  const toneStyle =
+                    TONE_KPI_CARD_CLASS[c.tone] || TONE_KPI_CARD_CLASS.slate;
+                  const isActive = dossierCriterionTab === c.key;
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() =>
+                        setDossierCriterionTab((prev) => (prev === c.key ? 'ALL' : c.key))
+                      }
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        toneStyle.box
+                      } ${isActive ? 'ring-2 ring-primary shadow-xs' : ''}`}
+                    >
+                      <div className={`text-[11px] font-semibold leading-snug ${toneStyle.label}`}>
+                        {c.labelKa}
+                      </div>
+                      <div className={`text-xl font-bold font-mono mt-1 ${toneStyle.value}`}>
+                        {c.count}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Filter Tabs & Search inside Dossier */}
+              {/* Filter Tabs by Role Criterion & Search inside Case Card */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100/80 p-2 rounded-xl border border-slate-200">
                 <div className="flex flex-wrap items-center gap-1">
-                  {[
-                    {
-                      key: 'ALL' as const,
-                      label: `ყველა (${dossierEmployee.totalCount})`,
-                    },
-                    {
-                      key: 'COMPLETED' as const,
-                      label: `შესრულებული (${dossierEmployee.completedCount})`,
-                    },
-                    {
-                      key: 'IN_PROGRESS' as const,
-                      label: `მიმდინარე (${dossierEmployee.inProgressCount})`,
-                    },
-                    {
-                      key: 'REMAINING' as const,
-                      label: `დარჩენილი (${dossierEmployee.remainingCount})`,
-                    },
-                  ].map((tab) => (
+                  <button
+                    type="button"
+                    onClick={() => setDossierCriterionTab('ALL')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      dossierCriterionTab === 'ALL'
+                        ? 'bg-primary text-white shadow-xs'
+                        : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+                    }`}
+                  >
+                    ყველა ({dossierEmployee.totalCount})
+                  </button>
+                  {dossierCriteria.map((c) => (
                     <button
-                      key={tab.key}
+                      key={c.key}
                       type="button"
-                      onClick={() => setDossierBucketTab(tab.key)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        dossierBucketTab === tab.key
+                      onClick={() => setDossierCriterionTab(c.key)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        dossierCriterionTab === c.key
                           ? 'bg-primary text-white shadow-xs'
                           : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
                       }`}
                     >
-                      {tab.label}
+                      {c.labelKa} ({c.count})
                     </button>
                   ))}
                 </div>
@@ -1370,7 +1490,7 @@ export default function StaffWorkExecutionView() {
                     type="text"
                     value={dossierSearch}
                     onChange={(e) => setDossierSearch(e.target.value)}
-                    placeholder="ფილტრი დავალებებში..."
+                    placeholder="ფილტრი ჩანაწერებში..."
                     className="pl-8 pr-3 py-1 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary w-52"
                   />
                 </div>
@@ -1381,7 +1501,7 @@ export default function StaffWorkExecutionView() {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-100 text-text-secondary border-b border-border-subtle text-[11px] font-semibold uppercase">
-                      <th className="py-2.5 px-3">მდგომარეობა</th>
+                      <th className="py-2.5 px-3">შეფასების კრიტერიუმი</th>
                       <th className="py-2.5 px-3">მოვალეობა / სათაური</th>
                       <th className="py-2.5 px-3">კოდი</th>
                       <th className="py-2.5 px-3">ობიექტი / მხარე</th>
@@ -1399,27 +1519,57 @@ export default function StaffWorkExecutionView() {
                     {filteredDossierTasks.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="py-8 text-center text-text-muted">
-                          ამ კატეგორიაში დავალებები არ ფიქსირდება
+                          ამ კრიტერიუმში ჩანაწერები არ ფიქსირდება
                         </td>
                       </tr>
                     ) : (
                       filteredDossierTasks.map((task) => {
-                        const bMeta = BUCKET_META[task.bucket];
+                        const activeTabCriterion =
+                          dossierCriterionTab !== 'ALL'
+                            ? dossierCriteria.find((c) => c.key === dossierCriterionTab)
+                            : null;
+                        const badgeLabel = activeTabCriterion?.labelKa || task.criterionLabelKa;
+                        const badgeTone = activeTabCriterion?.tone || task.criterionTone || 'slate';
+                        const secondaryCriteria = dossierCriteria.filter(
+                          (c) =>
+                            (task.criteriaKeys || []).includes(c.key) &&
+                            c.labelKa !== badgeLabel,
+                        );
+
                         const commentText =
                           dossierEmployee.role === 'FIELD_OFFICER'
                             ? task.statusCode !== 'PENDING'
                               ? task.visitComment || null
                               : null
                             : task.notes || null;
+
                         return (
                           <tr key={task.id} className="hover:bg-slate-50/70">
-                            <td className="py-2.5 px-3 whitespace-nowrap">
+                            <td className="py-2.5 px-3">
                               <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${bMeta.badgeClass}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${
+                                  TONE_BADGE_CLASS[badgeTone] || TONE_BADGE_CLASS.slate
+                                }`}
                               >
-                                <span className={`w-1.5 h-1.5 rounded-full ${bMeta.dotClass}`} />
-                                {bMeta.labelKa}
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    TONE_DOT_CLASS[badgeTone] || TONE_DOT_CLASS.slate
+                                  }`}
+                                />
+                                {badgeLabel}
                               </span>
+                              {secondaryCriteria.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {secondaryCriteria.map((sc) => (
+                                    <span
+                                      key={sc.key}
+                                      className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-semibold whitespace-nowrap"
+                                    >
+                                      + {sc.labelKa}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </td>
                             <td className="py-2.5 px-3">
                               <div className="font-semibold text-text-primary">{task.title}</div>
@@ -1435,7 +1585,10 @@ export default function StaffWorkExecutionView() {
                             <td className="py-2.5 px-3 font-mono font-bold text-slate-700 whitespace-nowrap">
                               {task.referenceCode}
                             </td>
-                            <td className="py-2.5 px-3 text-slate-700 max-w-[200px] truncate" title={task.counterparty}>
+                            <td
+                              className="py-2.5 px-3 text-slate-700 max-w-[200px] truncate"
+                              title={task.counterparty}
+                            >
                               {task.counterparty}
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
