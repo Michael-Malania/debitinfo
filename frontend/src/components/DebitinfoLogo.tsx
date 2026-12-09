@@ -144,8 +144,8 @@ export default function DebitinfoLogo({
 
   // Widen viewBox gracefully for extended suffixes such as ".Finance"
   const extraWidth = Math.max(0, (domainSuffix.length - 3) * 26);
-  const viewBoxWidth = 336 + extraWidth;
-  const dotCx = 316 + extraWidth;
+  const viewBoxWidth = 362 + extraWidth;
+  const dotCx = 344 + extraWidth;
 
   const lockupHeightClass = subtitle ? 'h-9 w-auto' : LOCKUP_HEIGHT_CLASS[size];
   const wordColor = dark ? '#FFFFFF' : '#0F172A';
@@ -163,14 +163,14 @@ export default function DebitinfoLogo({
       viewBox={`0 2 ${viewBoxWidth} 98`}
       fill="none"
       aria-label={`Debitinfo${domainSuffix}`}
-      className={`${lockupHeightClass} transition-transform duration-150 group-hover:scale-[1.02] shrink-0 overflow-visible`}
+      className={`${lockupHeightClass} transition-transform duration-150 group-hover:scale-[1.02] shrink-0`}
     >
       {defs}
       <g transform="translate(-14, 2) scale(0.84)">
         <BrandEmblemPaths dGradId={dGradId} infGradId={infGradId} dark={dark} />
       </g>
       <text
-        x="74"
+        x="76"
         y="69"
         fontSize="50"
         fontWeight="600"
@@ -187,13 +187,13 @@ export default function DebitinfoLogo({
         <>
           <circle
             cx={dotCx}
-            cy="37"
+            cy="40"
             r="6"
             fill="#0DFCC4"
             className="animate-ping opacity-60"
             style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
           />
-          <circle cx={dotCx} cy="37" r="4.5" fill="#0DFCC4" />
+          <circle cx={dotCx} cy="40" r="4.5" fill="#0DFCC4" />
         </>
       )}
     </svg>

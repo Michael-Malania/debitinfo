@@ -26,9 +26,9 @@ export default function ContactPage() {
 <div>
   {/* ================= TOP NAVIGATION BAR (SHARED COMPONENT) ================= */}
   <header className="bg-surface-card dark:bg-inverse-surface docked full-width top-0 sticky z-50 shadow-sm border-b border-border-subtle dark:border-outline">
-    <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
+    <div className="w-full px-4 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-8 lg:gap-14 h-16">
       {/* Brand Logo */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <Link className="flex items-center group" href="/">
           <DebitinfoLogo size="md" />
         </Link>
@@ -37,7 +37,7 @@ export default function ContactPage() {
         </span>
       </div>
       {/* Navigation Links (Desktop) */}
-      <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
+      <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 xl:space-x-7 whitespace-nowrap">
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/">მთავარი გვერდი</Link>
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/about">ჩვენს შესახებ</Link>
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/#services">სერვისები</Link>
@@ -47,7 +47,7 @@ export default function ContactPage() {
         <Link className="text-primary dark:text-inverse-primary font-label-md text-label-md border-b-2 border-primary dark:border-inverse-primary pb-1 font-semibold" href="/contact">კონტაქტი</Link>
       </nav>
       {/* Trailing Action Cluster */}
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center space-x-3 shrink-0">
         {/* Language Switcher */}
         <button className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-text-muted hover:text-primary hover:bg-surface-bg transition-colors active:scale-95 text-label-md font-label-md">
           <span className="material-symbols-outlined text-base" data-icon="language">language</span>

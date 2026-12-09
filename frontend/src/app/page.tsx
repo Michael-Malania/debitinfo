@@ -88,13 +88,13 @@ export default function LandingPage() {
 <div>
   {/* 1. Header (Navbar) */}
   <header className="bg-surface-card sticky top-0 z-50 shadow-sm border-b border-border-subtle">
-    <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
+    <div className="w-full px-4 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-8 lg:gap-14 h-16">
       {/* Brand Logo */}
-      <Link className="flex items-center group" href={currentUser ? "/dashboard" : "/"}>
+      <Link className="flex items-center group shrink-0" href={currentUser ? "/dashboard" : "/"}>
         <DebitinfoLogo size="md" />
       </Link>
       {/* Desktop Navigation Menu */}
-      <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
+      <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 xl:space-x-7 whitespace-nowrap">
         <Link className="text-primary-container border-b-2 border-primary-container pb-1 font-label-md text-label-md" href="/">მთავარი გვერდი</Link>
         <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/about">ჩვენს შესახებ</Link>
         <a className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="#services">სერვისები</a>
@@ -103,7 +103,7 @@ export default function LandingPage() {
         <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/contact">კონტაქტი</Link>
       </nav>
       {/* Right Side Actions & Language Switcher */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         {/* Language Switcher */}
         <div className="hidden sm:flex items-center p-1 bg-surface-bg rounded-lg border border-border-subtle text-body-sm font-label-md">
           <button className="px-2 py-0.5 rounded bg-surface-card text-primary-container font-semibold shadow-xs" type="button">GE</button>

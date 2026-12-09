@@ -66,14 +66,14 @@ export default function LoginPage() {
     <div className="min-h-screen flex flex-col font-body-md text-text-primary bg-surface-bg antialiased selection:bg-primary selection:text-white" suppressHydrationWarning>
       {/* TopNavBar */}
       <header className="bg-surface-card sticky top-0 z-50 border-b border-border-subtle shadow-sm">
-        <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
+        <div className="w-full px-4 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-8 lg:gap-14 h-16">
           {/* Brand Logo */}
-          <Link className="flex items-center group" href="/">
+          <Link className="flex items-center group shrink-0" href="/">
             <DebitinfoLogo size="md" subtitle="Fintech Registry" />
           </Link>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 xl:space-x-7 whitespace-nowrap">
             <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/">
               მთავარი გვერდი
             </Link>

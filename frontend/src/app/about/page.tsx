@@ -114,12 +114,12 @@ export default function AboutPage() {
     <div className="bg-surface-bg text-text-primary antialiased min-h-screen flex flex-col selection:bg-primary selection:text-white">
       {/* ================= TOP NAVIGATION BAR ================= */}
       <header className="bg-surface-card sticky top-0 z-50 shadow-sm border-b border-border-subtle">
-        <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
-          <Link className="flex items-center group" href={currentUser ? '/dashboard' : '/'}>
+        <div className="w-full px-4 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-8 lg:gap-14 h-16">
+          <Link className="flex items-center group shrink-0" href={currentUser ? '/dashboard' : '/'}>
             <DebitinfoLogo size="md" />
           </Link>
 
-          <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 xl:space-x-7 whitespace-nowrap">
             <Link
               className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md"
               href="/"
@@ -158,7 +158,7 @@ export default function AboutPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <div className="hidden sm:flex items-center p-1 bg-surface-bg rounded-lg border border-border-subtle text-body-sm font-label-md">
               <button
                 className="px-2 py-0.5 rounded bg-surface-card text-primary-container font-semibold shadow-xs"

@@ -95,14 +95,14 @@ export default function RegisterPage() {
     <div className="min-h-screen flex flex-col font-body-md text-text-primary bg-surface-bg antialiased selection:bg-primary selection:text-white" suppressHydrationWarning>
       {/* TopNavBar */}
       <header className="bg-surface-card docked full-width top-0 sticky z-50 border-b border-border-subtle shadow-sm">
-        <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
+        <div className="w-full px-4 lg:px-8 max-w-[1440px] mx-auto flex items-center justify-between gap-8 lg:gap-14 h-16">
           {/* Brand Logo */}
-          <Link className="flex items-center group" href="/">
+          <Link className="flex items-center group shrink-0" href="/">
             <DebitinfoLogo size="md" subtitle="Fintech Registry" />
           </Link>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex items-center space-x-6">
+          <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 xl:space-x-7 whitespace-nowrap">
             <Link className="text-text-muted font-label-md text-label-md hover:text-primary transition-colors duration-150" href="/">მთავარი გვერდი</Link>
             <Link className="text-text-muted font-label-md text-label-md hover:text-primary transition-colors duration-150" href="/about">ჩვენს შესახებ</Link>
             <Link className="text-text-muted font-label-md text-label-md hover:text-primary transition-colors duration-150" href="/#services">სერვისები</Link>
@@ -112,7 +112,7 @@ export default function RegisterPage() {
           </nav>
 
           {/* Trailing Actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <Link className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-label-md font-label-md text-primary hover:bg-slate-100 rounded-lg transition active:scale-95 duration-100" href="/login">
               შესვლა
             </Link>

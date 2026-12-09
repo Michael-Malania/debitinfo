@@ -30,14 +30,14 @@ export default function Header() {
 
   return (
     <header className="bg-white sticky top-9 z-40 shadow-xs border-b border-border-subtle transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8 lg:gap-14 h-16">
         {/* Brand Logo */}
-        <Link href="/" className="flex items-center group">
+        <Link href="/" className="flex items-center group shrink-0">
           <DebitinfoLogo size="md" subtitle="დებიტორთა ეროვნული რეესტრი" />
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center space-x-1 lg:space-x-6 text-sm font-medium">
+        <nav className="hidden md:flex items-center space-x-2 lg:space-x-5 text-sm font-medium whitespace-nowrap">
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
