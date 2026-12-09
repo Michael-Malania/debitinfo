@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import {
   DedicatedPortalMode,
   resolveBrowserPortalMode,
@@ -87,8 +88,8 @@ export default function PortalSwitcher() {
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 text-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-accent-mint" />
+              <div className="flex items-center gap-2.5">
+                <DebitinfoLogo variant="mark" size="xs" theme="dark" />
                 <h3 className="font-bold text-sm text-white">Debitinfo.GE სისტემის პორტალები</h3>
               </div>
               <button

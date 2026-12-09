@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import OpsPage from './ops/page';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { authService, AuthUser, blogService, INITIAL_BLOG_POSTS, cmsService, resolveMediaUrl } from '@/services';
 import { BlogPost } from '@/types';
 
@@ -89,18 +90,13 @@ export default function LandingPage() {
   <header className="bg-surface-card sticky top-0 z-50 shadow-sm border-b border-border-subtle">
     <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
       {/* Brand Logo */}
-      <Link className="flex items-center gap-2 group" href={currentUser ? "/dashboard" : "/"}>
-        <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary font-bold shadow-sm">
-          <span className="material-symbols-outlined text-lg">assured_workload</span>
-        </div>
-        <span className="text-headline-sm font-headline-sm text-text-primary tracking-tight font-bold">
-          Debitinfo<span className="text-primary-container">.GE</span>
-        </span>
-        <span className="w-2 h-2 rounded-full bg-accent-mint animate-pulse ml-0.5" />
+      <Link className="flex items-center group" href={currentUser ? "/dashboard" : "/"}>
+        <DebitinfoLogo size="md" />
       </Link>
       {/* Desktop Navigation Menu */}
       <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
         <Link className="text-primary-container border-b-2 border-primary-container pb-1 font-label-md text-label-md" href="/">მთავარი გვერდი</Link>
+        <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/about">ჩვენს შესახებ</Link>
         <a className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="#services">სერვისები</a>
         <a className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="#pricing">ტარიფები</a>
         <a className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="#blog">ბლოგი &amp; სიახლეები</a>
@@ -732,14 +728,9 @@ export default function LandingPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-12">
         {/* Col 1: Brand & Credo */}
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded bg-primary-container flex items-center justify-center text-on-primary font-bold">
-              <span className="material-symbols-outlined text-base">assured_workload</span>
-            </div>
-            <span className="text-headline-sm font-headline-sm font-bold text-text-primary tracking-tight">
-              Debitinfo<span className="text-primary-container">.GE</span>
-            </span>
-          </div>
+          <Link href="/" className="inline-flex items-center group w-fit">
+            <DebitinfoLogo size="sm" showPulse={false} />
+          </Link>
           <p className="text-body-sm font-body-sm text-text-muted leading-relaxed">
             {fC.brandDescription || 'საქართველოს წამყვანი ციფრული პლატფორმა საკრედიტო რისკების მონიტორინგისა და დებიტორული დავალიანებების საჯარო გამჭვირვალობისთვის.'}
           </p>
@@ -755,6 +746,7 @@ export default function LandingPage() {
           </h4>
           <ul className="space-y-2 text-body-sm font-body-sm text-text-muted">
             <li><Link className="hover:text-primary-container transition-colors" href="/">მთავარი გვერდი</Link></li>
+            <li><Link className="hover:text-primary-container transition-colors" href="/about">ჩვენს შესახებ</Link></li>
             <li><a className="hover:text-primary-container transition-colors" href="#services">საკრედიტო მონიტორინგი</a></li>
             <li><a className="hover:text-primary-container transition-colors" href="#">API დოკუმენტაცია</a></li>
             <li><a className="hover:text-primary-container transition-colors" href="#pricing">ტარიფები და პაკეტები</a></li>

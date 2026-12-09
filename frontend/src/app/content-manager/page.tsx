@@ -13,6 +13,7 @@ import {
 } from '@/services';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 
 type CmsTab = 'overview' | 'pages' | 'posts' | 'media';
@@ -431,19 +432,11 @@ export default function ContentManagerPage() {
                 {isSidebarOpen ? 'menu_open' : 'menu'}
               </span>
             </button>
-            <Link href="/content-manager" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-violet-600 text-white flex items-center justify-center shadow-sm">
-                <span className="material-symbols-outlined text-[20px]">edit_document</span>
-              </div>
-              <div>
-                <div className="flex items-baseline gap-1">
-                  <span className="font-bold text-headline-sm text-primary">Debitinfo</span>
-                  <span className="font-bold text-headline-sm text-secondary-container">.GE</span>
-                  <span className="ml-2 px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-bold uppercase tracking-wider">
-                    CMS Studio
-                  </span>
-                </div>
-              </div>
+            <Link href="/content-manager" className="flex items-center gap-2.5 group">
+              <DebitinfoLogo size="md" />
+              <span className="px-2 py-0.5 rounded-md bg-violet-50 border border-violet-200 text-violet-700 text-[11px] font-bold uppercase tracking-wider">
+                CMS Studio
+              </span>
             </Link>
           </div>
 

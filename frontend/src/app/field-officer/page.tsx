@@ -8,6 +8,7 @@ import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentS
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 export default function FieldOfficerPage() {
   const router = useRouter();
@@ -156,12 +157,9 @@ export default function FieldOfficerPage() {
           <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
             {/* Brand & Module Badge */}
             <div className="flex items-center gap-3">
-              <a className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight flex items-center gap-2" href="/">
-                <span className="w-8 h-8 rounded-lg bg-primary-container text-white flex items-center justify-center font-bold text-sm shadow-sm">
-                  DI
-                </span>
-                <span>Debitinfo.GE</span>
-              </a>
+              <Link className="flex items-center group" href="/">
+                <DebitinfoLogo size="md" />
+              </Link>
               <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-border-subtle">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-primary/10 text-primary uppercase tracking-wider font-semibold">
                   ვიზიტორი
@@ -920,7 +918,7 @@ export default function FieldOfficerPage() {
         <footer className="bg-surface-card border-t border-border-subtle mt-auto">
           <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-4 text-body-sm font-body-sm text-text-muted">
             <div className="flex items-center gap-3">
-              <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo.GE</span>
+              <DebitinfoLogo size="xs" showPulse={false} />
               <span className="text-border-subtle">|</span>
               <span>საველე ოპერაციების მართვის სისტემა (Live PostgreSQL)</span>
             </div>

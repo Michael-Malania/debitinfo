@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <defs>
+    <linearGradient id="v-d-grad" x1="28" y1="12" x2="96" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#001159" />
+    </linearGradient>
+    <linearGradient id="v-inf-grad" x1="12" y1="63" x2="108" y2="63" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0032C6" />
+      <stop offset="42%" stop-color="#0D45FC" />
+      <stop offset="75%" stop-color="#12BDFD" />
+      <stop offset="100%" stop-color="#0DFCC4" />
+    </linearGradient>
+    <style>
+      .brand-title {
+        font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+      }
+    </style>
+  </defs>
+  <g transform="translate(36, 12) scale(1.4)">
+    <path d="M 30.5 44.0 L 30.5 23.5 C 27.6 19.2, 27.4 13.0, 29.8 8.0 C 35.8 14.0, 44.5 14.2, 55.5 14.8 C 74.5 15.8, 88.8 25.0, 97.1 40.1 A 25.8 25.8 0 0 0 85.3 37.4 C 79.0 29.8, 70.5 26.8, 61.0 27.5 C 53.0 28.1, 46.5 30.2, 38.5 28.4 L 38.5 44.0 Z" fill="url(#v-d-grad)" stroke="none" />
+    <path d="M 30.5 82.0 L 30.5 111.5 L 53.5 111.5 C 73.5 111.5, 88.5 102.0, 97.1 86.2 A 25.8 25.8 0 0 1 85.3 88.8 C 77.8 98.0, 67.5 103.5, 53.5 103.5 L 38.5 103.5 L 38.5 82.0 Z" fill="url(#v-d-grad)" stroke="none" />
+    <path d="M 26.2 66.2 L 34.5 47.8 L 42.8 66.2" fill="none" stroke="#0032C6" stroke-width="2.5" stroke-linejoin="miter" stroke-linecap="butt" />
+    <path d="M 24.7 65.5 H 44.3 A 9.8 8.5 0 0 1 24.7 65.5 Z" fill="#0032C6" stroke="none" />
+    <path d="M 77.2 66.2 L 85.5 47.8 L 93.8 66.2" fill="none" stroke="#0D45FC" stroke-width="2.5" stroke-linejoin="miter" stroke-linecap="butt" />
+    <path d="M 75.7 65.5 H 95.3 A 9.8 8.5 0 0 1 75.7 65.5 Z" fill="#0D45FC" stroke="none" />
+    <path d="M 55.0 58.0 L 47.23 50.27 A 18 18 0 1 0 47.23 75.73 L 72.77 50.27 A 18 18 0 1 1 72.77 75.73 L 65.0 68.0" fill="none" stroke="url(#v-inf-grad)" stroke-width="7.4" stroke-linecap="butt" stroke-linejoin="round" />
+  </g>
+  <text x="116" y="216" text-anchor="middle" font-size="28" class="brand-title">
+    <tspan fill="#0F172A">Debitinfo</tspan><tspan fill="#0D45FC">.ge</tspan>
+  </text>
+  <circle cx="204" cy="197" r="4.5" fill="#0DFCC4" stroke="none" />
+</svg>

@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 interface LegalHeaderProps {
   activeNav: 'registry' | 'bonuses';
@@ -23,18 +24,8 @@ export default function LegalHeader({
   return (
     <header className="sticky top-0 z-30 bg-surface-card border-b border-border-subtle px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-        <Link href="/legal" className="flex items-center gap-3 group">
-          <div className="size-9 bg-primary text-white rounded-lg flex items-center justify-center shadow-sm group-hover:bg-primary-hover transition-colors">
-            <span className="material-symbols-outlined text-[20px]">gavel</span>
-          </div>
-          <div>
-            <span className="font-bold text-lg tracking-tight block leading-none text-text-primary">
-              Debitinfo.GE
-            </span>
-            <span className="text-[11px] font-medium text-text-muted">
-              იურიდიული დეპარტამენტის პორტალი
-            </span>
-          </div>
+        <Link href="/legal" className="flex items-center group">
+          <DebitinfoLogo size="md" subtitle="იურიდიული დეპარტამენტის პორტალი" />
         </Link>
 
         {/* Dedicated Navigation Buttons: Case Registry vs Earned Bonuses */}

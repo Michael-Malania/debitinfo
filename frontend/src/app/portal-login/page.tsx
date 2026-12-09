@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { authService } from '@/services';
 import {
   DedicatedPortalMode,
@@ -157,21 +158,7 @@ export default function DedicatedPortalLoginPage() {
         <div className="bg-white text-slate-900 rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
           <div className={`bg-gradient-to-r ${portalConfig.accentGradient} px-7 py-6 text-white`}>
             <div className="flex items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="size-10 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[22px]">
-                    {portalConfig.icon}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-white/80 block leading-none">
-                    Debitinfo.GE
-                  </span>
-                  <span className="text-[11px] font-medium text-white/90">
-                    {portalConfig.badgeText}
-                  </span>
-                </div>
-              </div>
+              <DebitinfoLogo size="md" theme="dark" subtitle={portalConfig.badgeText} />
               <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-[10px] font-bold uppercase tracking-wider">
                 {portalConfig.roleLabelKa}
               </span>

@@ -7,6 +7,7 @@ import { authService, opsBackendService, SystemPageDefItem } from '@/services';
 import { HrStaffAvatar } from '@/components/hr/HrStaffAvatar';
 import { exportStaffToExcel, formatHrDate, resolveDepartmentLabel } from '@/components/hr/hrStaffHelpers';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 const STAFF_ROLE_OPTIONS = [
   {
@@ -875,16 +876,8 @@ export default function OpsPage() {
         {/* Top Header */}
         <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-sm">
           <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
-            <Link className="flex items-center gap-2 group" href="/">
-              <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm ring-2 ring-primary/20">
-                <span className="material-symbols-outlined text-accent-mint text-[20px]">account_balance</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex items-baseline">
-                  <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-                  <span className="text-headline-sm font-headline-sm font-bold text-secondary-container">.GE</span>
-                </div>
-              </div>
+            <Link className="flex items-center group" href="/">
+              <DebitinfoLogo size="md" />
             </Link>
 
             <div className="flex items-center gap-3">
@@ -1106,16 +1099,8 @@ export default function OpsPage() {
       <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-sm w-full">
         <div className="w-full px-4 lg:px-6 flex items-center justify-between h-16">
           <div className="flex items-center gap-4">
-            <Link className="flex items-center gap-2 group" href="/ops">
-              <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm ring-2 ring-primary/20">
-                <span className="material-symbols-outlined text-accent-mint text-[20px]">account_balance</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex items-baseline">
-                  <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-                  <span className="text-headline-sm font-headline-sm font-bold text-secondary-container">.GE</span>
-                </div>
-              </div>
+            <Link className="flex items-center group" href="/ops">
+              <DebitinfoLogo size="md" />
             </Link>
             <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-border-subtle">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-label-sm text-label-sm uppercase tracking-wider font-semibold">

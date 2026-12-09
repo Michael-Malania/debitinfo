@@ -9,6 +9,7 @@ import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSid
 import StaffWorkExecutionView from '@/components/analyst/StaffWorkExecutionView';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { useStaffChat } from '@/components/chat/StaffChatContext';
 import StaffWorkScheduleManager, {
   ScheduleStaffItem,
@@ -2549,17 +2550,9 @@ export default function AnalystPage() {
     <div className="w-full px-4 lg:px-6 flex items-center justify-between h-16">
       {/* Brand & Operations Subtitle */}
       <div className="flex items-center gap-4">
-        <a className="flex items-center gap-2 group" href="/">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm shadow-primary/30 transition-transform group-hover:scale-105">
-            <span className="material-symbols-outlined text-[20px]" style={{fontVariationSettings: '"FILL" 1'}}>account_balance</span>
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-baseline">
-              <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-              <span className="text-headline-sm font-headline-sm font-bold text-secondary-container">.GE</span>
-            </div>
-          </div>
-        </a>
+        <Link className="flex items-center group" href="/">
+          <DebitinfoLogo size="md" />
+        </Link>
         <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-border-subtle">
           <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-primary border border-blue-200 font-label-sm text-label-sm uppercase tracking-wider font-semibold">
             ანალიტიკოსის კონსოლი
@@ -9347,10 +9340,7 @@ export default function AnalystPage() {
   <footer className="w-full bg-surface-card border-t border-border-subtle mt-auto shrink-0">
     <div className="w-full px-4 lg:px-6 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="flex items-center">
-          <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-          <span className="text-headline-sm font-headline-sm font-bold text-secondary-container">.GE</span>
-        </div>
+        <DebitinfoLogo size="xs" showPulse={false} />
         <span className="hidden sm:inline text-slate-300">•</span>
         <p className="text-body-sm font-body-sm text-text-muted text-center sm:text-left">
           © 2024 Debitinfo.GE. ყველა უფლება დაცულია. ინტეგრირებულია RS.GE სისტემასთან.

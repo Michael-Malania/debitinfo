@@ -8,6 +8,7 @@ import HrSidebar, { HrSidebarViewType } from '@/components/hr/HrSidebar';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import HrEmployeeModal, { HrModalTab } from '@/components/hr/HrEmployeeModal';
 import HrDocumentsChecklistUpload from '@/components/hr/HrDocumentsChecklistUpload';
 import { HrStaffAvatar, HrPhotoUploadControl } from '@/components/hr/HrStaffAvatar';
@@ -606,11 +607,9 @@ export default function HrPage() {
         {/* TOP APP BAR */}
         <header className="docked full-width top-0 sticky z-40 border-b border-border-subtle shadow-sm flex justify-between items-center w-full px-space-lg h-16 bg-surface-container-lowest">
           <div className="flex items-center gap-space-lg">
-            <Link href="/" className="flex items-center gap-space-xs group cursor-pointer">
-              <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight group-hover:underline">
-                Debitinfo.GE
-              </span>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-indigo-50 text-indigo-800 border border-indigo-200 ml-2 font-semibold">
+            <Link href="/" className="flex items-center group cursor-pointer">
+              <DebitinfoLogo size="md" />
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-indigo-50 text-indigo-800 border border-indigo-200 ml-3 font-semibold">
                 {currentUser?.role === 'HR' ? 'HR მენეჯერის კაბინეტი Live' : 'HR & ადმინისტრატორი Live'}
               </span>
             </Link>

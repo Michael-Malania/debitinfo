@@ -10,6 +10,7 @@ import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -518,18 +519,8 @@ export default function CrmPage() {
       {/* Top Navigation Header */}
       <header className="sticky top-0 z-30 w-full px-6 py-3 flex items-center justify-between border-b border-border-subtle bg-surface-card shadow-sm">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="size-9 rounded-lg bg-primary text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[20px]">support_agent</span>
-            </div>
-            <div>
-              <span className="font-bold text-lg tracking-tight block leading-none text-text-primary">
-                Debitinfo.GE
-              </span>
-              <span className="text-[11px] font-medium text-text-muted">
-                კრედიტ მენეჯერი &amp; CRM კონსოლი
-              </span>
-            </div>
+          <Link href="/" className="flex items-center group">
+            <DebitinfoLogo size="md" subtitle="კრედიტ მენეჯერი & CRM კონსოლი" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">

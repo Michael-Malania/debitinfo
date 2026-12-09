@@ -12,6 +12,7 @@ import {
   resolveBrowserPortalMode,
 } from '@/services/portalMode';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 interface RoleBonusesPageShellProps {
   role: BonusStaffRole;
@@ -142,16 +143,8 @@ export default function RoleBonusesPageShell({
       {/* Shared Role Header matching LegalHeader */}
       <header className="sticky top-0 z-30 bg-surface-card border-b border-border-subtle px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          <Link href={homeHref} className="flex items-center gap-3 group">
-            <div className="size-9 bg-primary text-white rounded-lg flex items-center justify-center shadow-sm group-hover:bg-primary-hover transition-colors">
-              <span className="material-symbols-outlined text-[20px]">{portalIcon}</span>
-            </div>
-            <div>
-              <span className="font-bold text-lg tracking-tight block leading-none text-text-primary">
-                Debitinfo.GE
-              </span>
-              <span className="text-[11px] font-medium text-text-muted">{portalSubtitle}</span>
-            </div>
+          <Link href={homeHref} className="flex items-center group">
+            <DebitinfoLogo size="md" subtitle={portalSubtitle} />
           </Link>
 
           <nav className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-border-subtle">

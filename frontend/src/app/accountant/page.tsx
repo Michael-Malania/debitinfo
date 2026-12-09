@@ -12,6 +12,7 @@ import {
   AuthUser,
 } from '@/services';
 import { BASE_URL } from '@/services/apiClient';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
@@ -601,14 +602,8 @@ export default function AccountantDashboardPage() {
       <header className="bg-surface-card sticky top-0 z-40 border-b border-border-subtle shadow-xs">
         <div className="max-w-7xl mx-auto px-4 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link href="/accountant" className="flex items-center gap-2 group">
-              <div className="w-9 h-9 rounded-lg bg-amber-600 flex items-center justify-center text-white shadow-xs">
-                <span className="material-symbols-outlined text-[20px]">account_balance_wallet</span>
-              </div>
-              <div className="flex items-baseline">
-                <span className="font-headline-sm font-bold text-text-primary">Debitinfo</span>
-                <span className="font-headline-sm font-bold text-amber-600">.Finance</span>
-              </div>
+            <Link href="/accountant" className="flex items-center group">
+              <DebitinfoLogo size="md" domainSuffix=".Finance" />
             </Link>
             <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold">
               ბუღალტერიის პორტალი

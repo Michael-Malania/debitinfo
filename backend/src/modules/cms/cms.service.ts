@@ -115,10 +115,10 @@ export const DEFAULT_CMS_SECTIONS: DefaultCmsSection[] = [
     sortOrder: 6,
     isVisible: true,
     content: {
-      badge: 'ფინანსური მედიაციის ინოვაციური პლატფორმა',
-      title: 'ვაკავშირებთ მხარეებს, ვაგვარებთ ჩიხურ ფინანსურ დავებს',
+      badge: 'კონსიგნაციის უსაფრთხოება & რისკების ანალიტიკა',
+      title: 'Debitinfo.ge-ის შესახებ',
       subtitle:
-        'Debitinfo.GE არის ნეიტრალური, ტექნოლოგიური მედიატორი, რომელიც ეხმარება კრედიტორებსა და დებიტორებს კონსტრუქციული შეთანხმების მიღწევაში, სასამართლო დავების თავიდან არიდებასა და რეპუტაციული რისკების მინიმიზაციაში.',
+        'Debitinfo.ge არის თანამედროვე პლატფორმა და საკონსულტაციო-ანალიტიკური სერვისი, რომელიც ბიზნესს ეხმარება ფინანსური რისკების მართვაში, სავაჭრო ოპერაციების უსაფრთხოებაში და დებიტორული დავალიანებების ეფექტურად ამოღებაში.',
       heroImageUrl: '',
     },
   },
@@ -225,6 +225,21 @@ export class CmsService implements OnModuleInit {
               where: { key: sec.key },
               data: {
                 content: { ...cur, partnersTitle: sec.content.partnersTitle },
+              },
+            });
+          }
+        } else if (sec.key === 'about.hero') {
+          const cur = (existing.content as Record<string, any>) || {};
+          if (cur.title === 'ვაკავშირებთ მხარეებს, ვაგვარებთ ჩიხურ ფინანსურ დავებს') {
+            await this.prisma.cmsSection.update({
+              where: { key: sec.key },
+              data: {
+                content: {
+                  ...cur,
+                  badge: sec.content.badge,
+                  title: sec.content.title,
+                  subtitle: sec.content.subtitle,
+                },
               },
             });
           }

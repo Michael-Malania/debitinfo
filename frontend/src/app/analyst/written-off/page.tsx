@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { analystBackendService, authService } from '@/services';
 import AnalystSidebar from '@/components/analyst/AnalystSidebar';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
@@ -511,16 +512,8 @@ export default function WrittenOffDebtsPage() {
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
         <div className="w-full px-4 lg:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Link href="/analyst" className="flex items-center gap-2 group">
-              <div className="w-9 h-9 rounded-lg bg-rose-600 flex items-center justify-center text-white shadow-sm group-hover:bg-rose-700 transition-all">
-                <span className="material-symbols-outlined text-[20px]">assignment_turned_in</span>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex items-baseline">
-                  <span className="text-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-                  <span className="text-headline-sm font-bold text-secondary-container">.GE</span>
-                </div>
-              </div>
+            <Link href="/analyst" className="flex items-center group">
+              <DebitinfoLogo size="md" />
             </Link>
 
             <div className="hidden sm:flex items-center gap-2 pl-3 border-l border-slate-200">

@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Shield, Phone, Mail, MapPin, ExternalLink } from 'lucide-react';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 export default function Footer() {
   return (
@@ -9,14 +10,9 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand Col */}
           <div className="space-y-4 md:col-span-1">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
-                <span className="material-symbols-outlined text-[20px]">assured_workload</span>
-              </div>
-              <span className="text-xl font-bold text-white tracking-tight">
-                Debitinfo<span className="text-primary-container">.GE</span>
-              </span>
-            </div>
+            <Link href="/" className="inline-flex items-center group w-fit">
+              <DebitinfoLogo size="sm" theme="dark" showPulse={false} />
+            </Link>
             <p className="text-xs text-slate-400 leading-relaxed">
               საქართველოს ეროვნული სადებიტო რეესტრი და საკრედიტო რისკების მონიტორინგის ერთიანი ციფრული ეკოსისტემა.
             </p>

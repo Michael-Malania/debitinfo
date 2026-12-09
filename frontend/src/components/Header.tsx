@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { 
   Building2, 
   Menu, 
@@ -31,21 +32,8 @@ export default function Header() {
     <header className="bg-white sticky top-9 z-40 shadow-xs border-b border-border-subtle transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
         {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2 group">
-          <div className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center text-white font-bold shadow-sm group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-[22px]">assured_workload</span>
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-center">
-              <span className="text-xl font-bold text-text-primary tracking-tight">
-                Debitinfo<span className="text-primary-container">.GE</span>
-              </span>
-              <span className="w-2 h-2 rounded-full bg-accent-mint animate-pulse ml-1.5" />
-            </div>
-            <span className="text-[10px] text-text-muted font-medium tracking-wider uppercase">
-              დებიტორთა ეროვნული რეესტრი
-            </span>
-          </div>
+        <Link href="/" className="flex items-center group">
+          <DebitinfoLogo size="md" subtitle="დებიტორთა ეროვნული რეესტრი" />
         </Link>
 
         {/* Desktop Navigation */}

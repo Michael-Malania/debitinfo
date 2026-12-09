@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService } from '@/services';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -67,24 +68,17 @@ export default function LoginPage() {
       <header className="bg-surface-card sticky top-0 z-50 border-b border-border-subtle shadow-sm">
         <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
           {/* Brand Logo */}
-          <Link className="flex items-center gap-2 group" href="/">
-            <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm ring-2 ring-primary/20">
-              <span className="material-symbols-outlined text-accent-mint">assured_workload</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-headline-sm font-headline-sm font-bold text-text-primary tracking-tight">
-                Debitinfo<span className="text-primary-container">.GE</span>
-              </span>
-              <span className="text-[10px] uppercase font-mono tracking-wider text-text-muted leading-none">
-                Fintech Registry
-              </span>
-            </div>
+          <Link className="flex items-center group" href="/">
+            <DebitinfoLogo size="md" subtitle="Fintech Registry" />
           </Link>
 
           {/* Navigation Links */}
           <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
             <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/">
               მთავარი გვერდი
+            </Link>
+            <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/about">
+              ჩვენს შესახებ
             </Link>
             <Link className="text-text-muted hover:text-primary-container transition-colors duration-150 font-label-md text-label-md" href="/#services">
               სერვისები

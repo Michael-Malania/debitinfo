@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { cmsService } from '@/services';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 export default function ContactPage() {
 
@@ -28,12 +29,9 @@ export default function ContactPage() {
     <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
       {/* Brand Logo */}
       <div className="flex items-center gap-3">
-        <a className="flex items-center gap-2 group" href="/">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shadow-sm group-hover:scale-105 transition-transform">
-            <span className="material-symbols-outlined text-xl" data-icon="account_balance">account_balance</span>
-          </div>
-          <span className="text-headline-sm font-headline-sm font-bold text-primary dark:text-inverse-primary tracking-tight">Debitinfo.GE</span>
-        </a>
+        <Link className="flex items-center group" href="/">
+          <DebitinfoLogo size="md" />
+        </Link>
         <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-surface-container text-secondary font-semibold border border-border-subtle">
           FINTECH REGISTRY
         </span>
@@ -41,6 +39,7 @@ export default function ContactPage() {
       {/* Navigation Links (Desktop) */}
       <nav className="hidden md:flex items-center space-x-6 lg:space-x-8">
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/">მთავარი გვერდი</Link>
+        <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/about">ჩვენს შესახებ</Link>
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/#services">სერვისები</Link>
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/#pricing">ტარიფები</Link>
         <Link className="text-text-muted dark:text-outline-variant font-label-md text-label-md hover:text-primary dark:hover:text-inverse-primary transition-colors duration-150" href="/#blog">ბლოგი</Link>
@@ -581,13 +580,10 @@ export default function ContactPage() {
       {/* Top Row: Brand & Integration Badges */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-border-subtle">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary">
-              <span className="material-symbols-outlined text-lg" data-icon="account_balance">account_balance</span>
-            </div>
-            <span className="text-headline-sm font-headline-sm font-bold text-primary dark:text-inverse-primary tracking-tight">Debitinfo.GE</span>
-          </div>
-          <p className="text-body-sm font-body-sm text-text-muted mt-1">ფინანსური დავალიანებების მონიტორინგი, იურიდიული მედიაცია და რეესტრი</p>
+          <Link href="/" className="inline-flex items-center group">
+            <DebitinfoLogo size="sm" showPulse={false} />
+          </Link>
+          <p className="text-body-sm font-body-sm text-text-muted mt-1.5">ფინანსური დავალიანებების მონიტორინგი, იურიდიული მედიაცია და რეესტრი</p>
         </div>
         {/* Trust & RS.GE Integration Badges */}
         <div className="flex flex-wrap items-center gap-3">

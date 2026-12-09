@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 export default function ProfilePage() {
 
@@ -16,14 +17,8 @@ export default function ProfilePage() {
     <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
       {/* Brand Logo */}
       <div className="flex items-center gap-3">
-        <Link className="flex items-center gap-2 group" href="/dashboard">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm shadow-primary/30 transition-transform group-hover:scale-105">
-            <span className="material-symbols-outlined text-[20px]" style={{fontVariationSettings: '"FILL" 1'}}>assured_workload</span>
-          </div>
-          <div className="flex items-baseline">
-            <span className="font-headline-sm text-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-            <span className="font-headline-sm text-headline-sm font-bold text-secondary-container">.GE</span>
-          </div>
+        <Link className="flex items-center group" href="/dashboard">
+          <DebitinfoLogo size="md" showPulse={false} />
         </Link>
         <div className="hidden sm:flex items-center gap-1.5 ml-2 pl-3 border-l border-border-subtle">
           <span className="w-2 h-2 rounded-full bg-accent-mint custom-pulse-ring" />
@@ -566,11 +561,8 @@ export default function ProfilePage() {
     <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-12 flex flex-col gap-8">
       {/* Top Row: Logo, System Integration Note & Nav Links */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-border-subtle">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="font-headline-sm text-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-            <span className="font-headline-sm text-headline-sm font-bold text-secondary-container">.GE</span>
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <DebitinfoLogo size="sm" showPulse={false} />
           <p className="font-body-sm text-body-sm text-text-muted">
             საქართველოს დავალიანებებისა და საკრედიტო რეესტრის ოფიციალური მონიტორინგის პლატფორმა.
           </p>

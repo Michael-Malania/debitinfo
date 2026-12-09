@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, AuthUser } from '@/services';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 interface RegularUserDashboardViewProps {
   user: AuthUser;
@@ -127,14 +128,8 @@ export default function RegularUserDashboardView({ user }: RegularUserDashboardV
         <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
           {/* Brand Logo */}
           <div className="flex items-center gap-3">
-            <Link className="flex items-center gap-2 group" href="/dashboard">
-              <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm shadow-primary/30 transition-transform group-hover:scale-105">
-                <span className="material-symbols-outlined text-[20px]">assured_workload</span>
-              </div>
-              <div className="flex items-baseline">
-                <span className="font-headline-sm text-headline-sm font-bold text-primary tracking-tight">Debitinfo</span>
-                <span className="font-headline-sm text-headline-sm font-bold text-secondary-container">.GE</span>
-              </div>
+            <Link className="flex items-center group" href="/dashboard">
+              <DebitinfoLogo size="md" />
             </Link>
             <div className="hidden sm:flex items-center gap-1.5 ml-2 pl-3 border-l border-border-subtle">
               <span className="w-2 h-2 rounded-full bg-accent-mint animate-pulse" />

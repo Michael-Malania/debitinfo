@@ -13,6 +13,7 @@ import {
   ClaimStatusConfigItem,
 } from '@/services';
 import { downloadDebtorTemplateXLSX, parseDebtorExcelFile } from '@/utils/excel';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 interface CreditorDashboardViewProps {
   user: AuthUser;
@@ -568,14 +569,8 @@ export default function CreditorDashboardView({ user }: CreditorDashboardViewPro
     <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
       {/* Brand Logo + Segment Indicator */}
       <div className="flex items-center gap-6">
-        <Link className="flex items-center gap-2 group" href="/dashboard">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm transition-transform group-hover:scale-105">
-            <span className="material-symbols-outlined text-[20px]" data-icon="account_balance">account_balance</span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo.GE</span>
-            <span className="text-[9px] font-label-sm font-semibold tracking-wider text-text-muted uppercase">კრედიტორის კაბინეტი</span>
-          </div>
+        <Link className="flex items-center group" href="/dashboard">
+          <DebitinfoLogo size="md" subtitle="კრედიტორის კაბინეტი" />
         </Link>
         {/* Global Navigation Links */}
         <nav className="hidden md:flex items-center space-x-6 ml-4">
@@ -1447,11 +1442,8 @@ export default function CreditorDashboardView({ user }: CreditorDashboardViewPro
   <footer className="bg-surface-card border-t border-border-subtle mt-12">
     <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-12 flex flex-col gap-8">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-border-subtle">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
-            <span className="material-symbols-outlined text-[18px]" data-icon="account_balance">account_balance</span>
-          </div>
-          <span className="text-headline-sm font-headline-sm font-bold text-primary">Debitinfo.GE</span>
+        <div className="flex items-center">
+          <DebitinfoLogo size="sm" showPulse={false} />
         </div>
         <nav className="flex flex-wrap items-center gap-6">
           <a className="text-text-muted text-body-sm font-body-sm hover:text-primary transition-colors duration-150 hover:underline" href="#">კონფიდენციალურობის პოლიტიკა</a>

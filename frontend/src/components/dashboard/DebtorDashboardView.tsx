@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, debtorBackendService, paymentsService, debtorScheduleService, PaymentReceiptItem, AuthUser } from '@/services';
 import { downloadDebtorScheduleStatementXLSX, downloadDebtorAccountTurnoverXLSX } from '@/utils/excel';
+import DebitinfoLogo from '@/components/DebitinfoLogo';
 
 interface DebtorDashboardViewProps {
   user: AuthUser;
@@ -512,14 +513,8 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
     <div className="w-full px-4 lg:px-8 max-w-7xl mx-auto flex items-center justify-between h-16">
       {/* Brand Logo & Institutional Tag */}
       <div className="flex items-center gap-6">
-        <Link className="flex items-center gap-2 group" href="/dashboard">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-white shadow-sm group-hover:bg-primary transition-colors">
-            <span className="material-symbols-outlined text-[20px]">account_balance</span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-headline-sm font-headline-sm font-bold text-primary tracking-tight">Debitinfo.GE</span>
-            <span className="text-[10px] uppercase font-bold tracking-widest text-text-muted leading-tight">დებიტორის პირადი პორტალი</span>
-          </div>
+        <Link className="flex items-center group" href="/dashboard">
+          <DebitinfoLogo size="md" subtitle="დებიტორის პირადი პორტალი" />
         </Link>
         {/* Navigation Links */}
         <nav className="hidden lg:flex items-center gap-6 ml-4">
@@ -1473,11 +1468,8 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
   <footer className="mt-auto bg-surface-card border-t border-border-subtle">
     <div className="w-full max-w-7xl mx-auto px-4 lg:px-8 py-10 flex flex-col gap-8">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 pb-6 border-b border-border-subtle">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-md bg-primary-container flex items-center justify-center text-white">
-            <span className="material-symbols-outlined text-[16px]">account_balance</span>
-          </div>
-          <span className="text-headline-sm font-headline-sm font-bold text-primary">Debitinfo.GE</span>
+        <div className="flex items-center">
+          <DebitinfoLogo size="sm" showPulse={false} />
         </div>
         <nav className="flex flex-wrap items-center gap-6">
           <a className="text-text-muted text-body-sm font-body-sm hover:text-primary transition-colors duration-150 hover:underline" href="#">კონფიდენციალურობის პოლიტიკა</a>
