@@ -399,20 +399,14 @@ export default function LandingPage() {
         {/* Institutional Trust Indicators */}
         <div className="pt-6 flex flex-wrap items-center justify-between gap-6">
           <span className="text-label-md font-label-md text-text-muted uppercase tracking-wider">
-            {sC.partnersTitle || 'სისტემური ინტეგრატორები და პარტნიორები:'}
+            {sC.partnersTitle && sC.partnersTitle !== 'სისტემური ინტეგრატორები და პარტნიორები:'
+              ? sC.partnersTitle
+              : 'სისტემური ინტეგრატორი:'}
           </span>
-          <div className="flex flex-wrap items-center gap-6 lg:gap-10 opacity-75 hover:opacity-100 transition-opacity">
+          <div className="flex flex-wrap items-center gap-6 lg:gap-10 opacity-85 hover:opacity-100 transition-opacity">
             <div className="flex items-center gap-2 font-headline-sm font-bold text-text-muted">
               <span className="w-6 h-6 rounded bg-primary-container text-on-primary flex items-center justify-center text-xs font-mono">RS</span>
               <span>RS.GE შემოსავლების სამსახური</span>
-            </div>
-            <div className="flex items-center gap-2 font-headline-sm font-semibold text-text-muted">
-              <span className="material-symbols-outlined text-primary-container">account_balance</span>
-              <span>საქართველოს ბანკი</span>
-            </div>
-            <div className="flex items-center gap-2 font-headline-sm font-semibold text-text-muted">
-              <span className="material-symbols-outlined text-secondary-container">domain</span>
-              <span>თიბისი ბანკი</span>
             </div>
           </div>
         </div>
@@ -780,37 +774,31 @@ export default function LandingPage() {
             <li><a className="hover:text-primary-container transition-colors" href="#">საკონტაქტო პირი</a></li>
           </ul>
         </div>
-        {/* Col 4: Banking Requisites & Contact */}
+        {/* Col 4: Contact */}
         <div className="flex flex-col gap-3">
           <h4 className="text-label-md font-label-md font-semibold text-text-primary uppercase tracking-wider">
-            საბანკო რეკვიზიტები &amp; კონტაქტი
+            კონტაქტი
           </h4>
-          <div className="p-3 bg-surface-bg rounded-lg border border-border-subtle space-y-2 text-label-sm font-label-sm">
-            <div>
-              <div className="font-semibold text-text-primary">საქართველოს ბანკი:</div>
-              <div className="text-text-muted select-all">{fC.bogAccount || 'GE79BG0000000123456789 (GEL)'}</div>
-              <div className="text-text-muted">SWIFT: {fC.bogSwift || 'BOGAGE22'}</div>
-            </div>
-            <div className="pt-1 border-t border-border-subtle">
-              <div className="font-semibold text-text-primary">თიბისი ბანკი:</div>
-              <div className="text-text-muted select-all">{fC.tbcAccount || 'GE02TB7000000987654321 (GEL)'}</div>
-              <div className="text-text-muted">SWIFT: {fC.tbcSwift || 'TBCBGE22'}</div>
-            </div>
-          </div>
-          <div className="text-body-sm font-body-sm text-text-muted space-y-1 mt-1">
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-xs text-primary-container">call</span>
+          <ul className="space-y-2.5 text-body-sm font-body-sm text-text-muted">
+            <li className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm text-primary-container">call</span>
               <span>{fC.phone || '+995 (32) 2 100 200'}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-xs text-primary-container">mail</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm text-primary-container">mail</span>
               <span>{fC.email || 'info@debitinfo.ge'}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-xs text-primary-container">location_on</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm text-primary-container">location_on</span>
               <span>{fC.address || 'თბილისი, საქართველო'}</span>
-            </div>
-          </div>
+            </li>
+            <li className="pt-1">
+              <Link className="text-primary-container hover:underline font-medium inline-flex items-center gap-1" href="/contact">
+                <span>საკონტაქტო გვერდი</span>
+                <span className="material-symbols-outlined text-sm">arrow_forward</span>
+              </Link>
+            </li>
+          </ul>
         </div>
       </div>
       {/* Bottom Bar: Social & Copyright */}

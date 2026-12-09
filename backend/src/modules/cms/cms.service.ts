@@ -61,7 +61,7 @@ export const DEFAULT_CMS_SECTIONS: DefaultCmsSection[] = [
       stat4Label: 'პარტნიორი კომპანია',
       stat4Value: '350+',
       stat4Note: 'საქართველოს მასშტაბით',
-      partnersTitle: 'სისტემური ინტეგრატორები და პარტნიორები:',
+      partnersTitle: 'სისტემური ინტეგრატორი:',
     },
   },
   {
@@ -95,16 +95,12 @@ export const DEFAULT_CMS_SECTIONS: DefaultCmsSection[] = [
     key: 'home.footer',
     pageKey: 'home',
     pageLabel: 'მთავარი გვერდი (/)',
-    sectionLabel: 'ქვედა პანელი (Footer), რეკვიზიტები & კონტაქტი',
+    sectionLabel: 'ქვედა პანელი (Footer) & კონტაქტი',
     sortOrder: 5,
     isVisible: true,
     content: {
       brandDescription:
         'საქართველოს წამყვანი ციფრული პლატფორმა საკრედიტო რისკების მონიტორინგისა და დებიტორული დავალიანებების საჯარო გამჭვირვალობისთვის.',
-      bogAccount: 'GE79BG0000000123456789 (GEL)',
-      bogSwift: 'BOGAGE22',
-      tbcAccount: 'GE02TB7000000987654321 (GEL)',
-      tbcSwift: 'TBCBGE22',
       phone: '+995 (32) 2 100 200',
       email: 'info@debitinfo.ge',
       address: 'თბილისი, საქართველო',
@@ -207,6 +203,31 @@ export class CmsService implements OnModuleInit {
               updatedByName: 'System Seed',
             },
           });
+        } else if (sec.key === 'home.footer') {
+          const cur = (existing.content as Record<string, any>) || {};
+          const hasLegacyBankFields =
+            'bogAccount' in cur || 'bogSwift' in cur || 'tbcAccount' in cur || 'tbcSwift' in cur;
+          const hasLegacyLabel = existing.sectionLabel.includes('რეკვიზიტები');
+          if (hasLegacyBankFields || hasLegacyLabel) {
+            const { bogAccount, bogSwift, tbcAccount, tbcSwift, ...cleaned } = cur;
+            await this.prisma.cmsSection.update({
+              where: { key: sec.key },
+              data: {
+                sectionLabel: sec.sectionLabel,
+                content: cleaned,
+              },
+            });
+          }
+        } else if (sec.key === 'home.stats') {
+          const cur = (existing.content as Record<string, any>) || {};
+          if (cur.partnersTitle === 'სისტემური ინტეგრატორები და პარტნიორები:') {
+            await this.prisma.cmsSection.update({
+              where: { key: sec.key },
+              data: {
+                content: { ...cur, partnersTitle: sec.content.partnersTitle },
+              },
+            });
+          }
         }
       }
     } catch (err) {
