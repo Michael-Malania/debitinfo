@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 326 108" width="326" height="108" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 2 336 98" width="336" height="98" fill="none">
   <defs>
     <linearGradient id="b1-d-grad" x1="28" y1="12" x2="96" y2="108" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#0F172A" />
@@ -37,9 +37,9 @@
     <path d="M 75.7 65.5 H 95.3 A 9.8 8.5 0 0 1 75.7 65.5 Z" fill="#0D45FC" stroke="none" />
     <path d="M 55.0 58.0 L 47.23 50.27 A 18 18 0 1 0 47.23 75.73 L 72.77 50.27 A 18 18 0 1 1 72.77 75.73 L 65.0 68.0" fill="none" stroke="url(#b1-inf-grad)" stroke-width="7.4" stroke-linecap="butt" stroke-linejoin="round" />
   </g>
-  <text x="72" y="95" font-size="47" class="brand-b1">
+  <text x="74" y="69" font-size="50" class="brand-b1">
     <tspan fill="#0F172A">ebitinfo</tspan><tspan fill="#0D45FC">.ge</tspan>
   </text>
-  <circle cx="308" cy="54" r="5" fill="#0DFCC4" stroke="none" class="pulse-dot-b1" />
-  <circle cx="308" cy="54" r="4.5" fill="#0DFCC4" stroke="none" />
+  <circle cx="316" cy="37" r="5" fill="#0DFCC4" stroke="none" class="pulse-dot-b1" />
+  <circle cx="316" cy="37" r="4.5" fill="#0DFCC4" stroke="none" />
 </svg>

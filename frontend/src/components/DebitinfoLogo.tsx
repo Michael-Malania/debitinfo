@@ -26,10 +26,10 @@ const MARK_SIZE_CLASS: Record<NonNullable<DebitinfoLogoProps['size']>, string> =
 };
 
 const LOCKUP_HEIGHT_CLASS: Record<NonNullable<DebitinfoLogoProps['size']>, string> = {
-  xs: 'h-6 w-auto',
-  sm: 'h-7 w-auto',
-  md: 'h-[34px] w-auto',
-  lg: 'h-10 w-auto',
+  xs: 'h-7 w-auto',
+  sm: 'h-9 w-auto',
+  md: 'h-11 w-auto',
+  lg: 'h-12 w-auto',
 };
 
 function BrandEmblemPaths({
@@ -143,11 +143,11 @@ export default function DebitinfoLogo({
   }
 
   // Widen viewBox gracefully for extended suffixes such as ".Finance"
-  const extraWidth = Math.max(0, (domainSuffix.length - 3) * 24);
-  const viewBoxWidth = 326 + extraWidth;
-  const dotCx = 308 + extraWidth;
+  const extraWidth = Math.max(0, (domainSuffix.length - 3) * 26);
+  const viewBoxWidth = 336 + extraWidth;
+  const dotCx = 316 + extraWidth;
 
-  const lockupHeightClass = subtitle ? 'h-[30px] w-auto' : LOCKUP_HEIGHT_CLASS[size];
+  const lockupHeightClass = subtitle ? 'h-9 w-auto' : LOCKUP_HEIGHT_CLASS[size];
   const wordColor = dark ? '#FFFFFF' : '#0F172A';
   const suffixColor = dark
     ? domainSuffix === '.Finance'
@@ -160,7 +160,7 @@ export default function DebitinfoLogo({
   const svgElement = (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={`0 0 ${viewBoxWidth} 108`}
+      viewBox={`0 2 ${viewBoxWidth} 98`}
       fill="none"
       aria-label={`Debitinfo${domainSuffix}`}
       className={`${lockupHeightClass} transition-transform duration-150 group-hover:scale-[1.02] shrink-0 overflow-visible`}
@@ -170,9 +170,9 @@ export default function DebitinfoLogo({
         <BrandEmblemPaths dGradId={dGradId} infGradId={infGradId} dark={dark} />
       </g>
       <text
-        x="72"
-        y="95"
-        fontSize="47"
+        x="74"
+        y="69"
+        fontSize="50"
         fontWeight="600"
         letterSpacing="-0.02em"
         style={{
@@ -187,13 +187,13 @@ export default function DebitinfoLogo({
         <>
           <circle
             cx={dotCx}
-            cy="54"
+            cy="37"
             r="6"
             fill="#0DFCC4"
             className="animate-ping opacity-60"
             style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
           />
-          <circle cx={dotCx} cy="54" r="4.5" fill="#0DFCC4" />
+          <circle cx={dotCx} cy="37" r="4.5" fill="#0DFCC4" />
         </>
       )}
     </svg>
@@ -207,7 +207,7 @@ export default function DebitinfoLogo({
     <div className={`inline-flex flex-col shrink-0 ${className}`}>
       {svgElement}
       <span
-        className={`pl-[21px] -mt-0.5 text-[10px] font-medium tracking-wide leading-tight ${
+        className={`pl-[29px] -mt-1.5 text-[10px] font-medium tracking-wide leading-tight ${
           dark ? 'text-white/80' : 'text-text-muted'
         }`}
       >
