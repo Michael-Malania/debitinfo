@@ -4,6 +4,7 @@ import { getSessionCookieNames } from './services/sessionCookies';
 import {
   resolvePortalMode,
   getDedicatedPortalConfig,
+  isComingSoonPortalMode,
   isRouteAllowedInPortalMode,
 } from './services/portalMode';
 
@@ -91,6 +92,14 @@ export function middleware(request: NextRequest) {
   const portalMode = resolvePortalMode(allHosts);
   const dedicatedPortal = getDedicatedPortalConfig(portalMode);
   const isOpsDomain = portalMode === 'ops';
+
+  // -1. Dedicated Coming Soon Mode (e.g. pre-launch public debitinfo.ge Vercel deployment)
+  if (isComingSoonPortalMode(portalMode)) {
+    if (pathname === '/') {
+      return NextResponse.rewrite(new URL('/coming-soon', request.url));
+    }
+    return NextResponse.redirect(new URL('/', request.url));
+  }
 
   const cookieNames = getSessionCookieNames(extractRequestPort(request));
   const accessToken = request.cookies.get(cookieNames.accessToken)?.value;

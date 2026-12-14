@@ -1,10 +1,10 @@
 /**
  * Dedicated Portal Mode Resolver
- * Supports single-role Vercel / subdomain deployments ('accountant' | 'legal' | 'ops')
+ * Supports single-role Vercel / subdomain deployments ('accountant' | 'legal' | 'ops' | 'coming-soon')
  * alongside the full multi-portal platform ('full').
  */
 
-export type DedicatedPortalMode = 'full' | 'accountant' | 'legal' | 'ops';
+export type DedicatedPortalMode = 'full' | 'accountant' | 'legal' | 'ops' | 'coming-soon';
 
 export interface DedicatedPortalConfig {
   mode: 'accountant' | 'legal';
@@ -66,6 +66,7 @@ export const DEDICATED_PORTAL_CONFIGS: Record<'accountant' | 'legal', DedicatedP
 const ACCOUNTANT_HOST_REGEX = /(?:^|[.-])accountant(?:\.|-|$)/;
 const LEGAL_HOST_REGEX = /(?:^|[.-])legal(?:\.|-|$)/;
 const OPS_HOST_REGEX = /(?:^|[.-])ops(?:\.|-|$)/;
+const COMING_SOON_HOST_REGEX = /(?:^|[.-])coming-soon(?:\.|-|$)/;
 
 /**
  * Resolves the active portal mode from environment configuration first,
@@ -76,9 +77,16 @@ export function resolvePortalMode(hostHeader?: string | null): DedicatedPortalMo
   if (envMode === 'accountant' || envMode === 'legal' || envMode === 'ops') {
     return envMode;
   }
+  if (envMode === 'coming-soon' || envMode === 'coming_soon') {
+    return 'coming-soon';
+  }
 
-  if ((process.env.NEXT_PUBLIC_APP_TYPE || '').trim().toLowerCase() === 'ops') {
+  const envAppType = (process.env.NEXT_PUBLIC_APP_TYPE || '').trim().toLowerCase();
+  if (envAppType === 'ops') {
     return 'ops';
+  }
+  if (envAppType === 'coming-soon' || envAppType === 'coming_soon') {
+    return 'coming-soon';
   }
 
   const rawHosts = (hostHeader || '').trim().toLowerCase();
@@ -92,6 +100,7 @@ export function resolvePortalMode(hostHeader?: string | null): DedicatedPortalMo
     .filter(Boolean);
 
   for (const host of hostTokens) {
+    if (COMING_SOON_HOST_REGEX.test(host)) return 'coming-soon';
     if (ACCOUNTANT_HOST_REGEX.test(host)) return 'accountant';
     if (LEGAL_HOST_REGEX.test(host)) return 'legal';
     if (OPS_HOST_REGEX.test(host) || host.includes('-ops')) return 'ops';
@@ -123,6 +132,12 @@ export function isSingleRolePortalMode(
   return mode === 'accountant' || mode === 'legal';
 }
 
+export function isComingSoonPortalMode(
+  mode: DedicatedPortalMode,
+): mode is 'coming-soon' {
+  return mode === 'coming-soon';
+}
+
 export function getStaffLoginPath(mode?: DedicatedPortalMode): string {
   const active = mode ?? resolveBrowserPortalMode();
   return active === 'accountant' || active === 'legal' || active === 'ops' ? '/' : '/ops';
@@ -148,6 +163,9 @@ export function isRouteAllowedInPortalMode(
       clean === '/legal' ||
       clean.startsWith('/legal/')
     );
+  }
+  if (mode === 'coming-soon') {
+    return clean === '/' || clean === '/coming-soon';
   }
   return true;
 }

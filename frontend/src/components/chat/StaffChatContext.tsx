@@ -169,12 +169,16 @@ function isChatRouteAllowed(pathname: string, user: AuthUser | null): boolean {
     clean === '/login' ||
     clean === '/register' ||
     clean === '/portal-login' ||
+    clean === '/coming-soon' ||
     clean === '/about' ||
     clean === '/contact'
   ) {
     return false;
   }
   const mode = resolveBrowserPortalMode();
+  if (mode === 'coming-soon') {
+    return false;
+  }
   if (isSingleRolePortalMode(mode) && clean === '/') {
     return false;
   }

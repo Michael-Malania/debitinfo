@@ -8,6 +8,7 @@ import HrSidebar, { HR_PINNED_SESSION_KEY } from './HrSidebar';
 const PUBLIC_OR_STANDALONE_PREFIXES = [
   '/login',
   '/register',
+  '/coming-soon',
   '/about',
   '/contact',
   '/dashboard',
