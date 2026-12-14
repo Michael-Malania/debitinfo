@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { analystBackendService } from '@/services';
+import { evaluateDebtStatute } from '@/utils/statute';
 
 export type AnalystViewType =
   | 'overview'
@@ -107,29 +108,124 @@ export default function AnalystSidebar({
     let mounted = true;
     (async () => {
       try {
-        const [pRes, dRes, cRes] = await Promise.allSettled([
+        const [pRes, dRes, cRes, sRes] = await Promise.allSettled([
           analystBackendService.getPendingDebtors(),
           analystBackendService.getDebtorsRegistry(),
           analystBackendService.getCreditorsRegistry(),
+          analystBackendService.getStatuteLimitations({ monthsLookback: 6, monthsLookahead: 6 }),
         ]);
         if (!mounted) return;
         const debtors = dRes.status === 'fulfilled' && Array.isArray(dRes.value) ? dRes.value : [];
-        // Calculate risk items (<180 days remaining, or overdue > 700 days)
-        const riskItems = debtors.filter((d: any) => {
-          const od = Number(d.overdueDays || d.daysOverdue || 0);
-          return od > 700 || d.claimStatus === 'IN_LITIGATION';
+        const statuteRes = sRes.status === 'fulfilled' ? sRes.value : null;
+
+        let archivedIds: string[] = [];
+        let writtenOffIds: string[] = [];
+        try {
+          const archRaw = localStorage.getItem('debitinfo_risk_zone_archived_ids');
+          const woRaw = localStorage.getItem('debitinfo_written_off_consignments');
+          archivedIds = archRaw ? JSON.parse(archRaw) : [];
+          writtenOffIds = woRaw ? JSON.parse(woRaw) : [];
+        } catch {
+          // ignore storage errors
+        }
+
+        const riskSeen = new Set<string>();
+        const expiredSeen = new Set<string>();
+        let riskCount = 0;
+        let expiredCount = 0;
+
+        debtors.forEach((d: any) => {
+          const rem = d.remainingAmount !== undefined ? Number(d.remainingAmount) : Number(d.amount ?? d.currentAmount ?? 0);
+          if (d.claimStatus === 'SETTLED' || rem <= 0) return;
+
+          const statute = evaluateDebtStatute(
+            d.debtOriginationDate,
+            Number(d.overdueDays || d.daysOverdue || 0),
+            d.statuteExpiredAt,
+          );
+          if (!statute) return;
+
+          const pin = d.personalId || d.taxId || '';
+          const caseNum = d.caseNumber || (d.agreementNumber ? `DI-${d.agreementNumber}` : '');
+          const keys = [
+            d.claimId ? `claim:${d.claimId}` : '',
+            caseNum ? `case:${caseNum}` : '',
+            pin ? `pin:${pin}::${d.agreementNumber || ''}` : '',
+          ].filter(Boolean);
+
+          if (statute.isInRiskZone) {
+            if (d.id && archivedIds.includes(d.id)) return;
+            if (!keys.some((k) => riskSeen.has(k))) {
+              keys.forEach((k) => riskSeen.add(k));
+              riskCount++;
+            }
+          } else if (statute.isExpired) {
+            const expId = d.id || `exp-${pin}`;
+            const expCase = d.caseNumber || (d.agreementNumber ? `BI-STAT-${d.agreementNumber}` : `BI-STAT-EXP-${d.id || '101'}`);
+            if (writtenOffIds.includes(expId) || writtenOffIds.includes(expCase)) return;
+            if (!keys.some((k) => expiredSeen.has(k))) {
+              keys.forEach((k) => expiredSeen.add(k));
+              expiredCount++;
+            }
+          }
         });
-        const expiredConsignments = debtors.filter((d: any) => {
-          const od = Number(d.overdueDays || d.daysOverdue || 0);
-          return od >= 1095;
+
+        (statuteRes?.approachingClaims || []).forEach((c: any) => {
+          const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+          if (!statute || !statute.isInRiskZone) return;
+          if (archivedIds.includes(c.id)) return;
+          const keys = [
+            c.id ? `claim:${c.id}` : '',
+            c.caseNumber ? `case:${c.caseNumber}` : '',
+            c.personalId ? `pin:${c.personalId}::${c.agreementNumber || ''}` : '',
+          ].filter(Boolean);
+          if (!keys.some((k) => riskSeen.has(k))) {
+            keys.forEach((k) => riskSeen.add(k));
+            riskCount++;
+          }
         });
+
+        (statuteRes?.lostClaims || []).forEach((c: any) => {
+          const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+          if (!statute || !statute.isExpired) return;
+          if (writtenOffIds.includes(c.id) || writtenOffIds.includes(c.caseNumber)) return;
+          const keys = [
+            c.id ? `claim:${c.id}` : '',
+            c.caseNumber ? `case:${c.caseNumber}` : '',
+            c.personalId ? `pin:${c.personalId}::${c.agreementNumber || ''}` : '',
+          ].filter(Boolean);
+          if (!keys.some((k) => expiredSeen.has(k))) {
+            keys.forEach((k) => expiredSeen.add(k));
+            expiredCount++;
+          }
+        });
+
+        const defaultExpiredRefs = [
+          { id: 'stat-exp-1', caseNumber: 'BI-STAT-EXP-1', personalId: '204918233' },
+          { id: 'stat-exp-2', caseNumber: 'BI-STAT-EXP-2', personalId: '405891101' },
+          { id: 'stat-exp-3', caseNumber: 'BI-STAT-EXP-3', personalId: '405772299' },
+          { id: 'stat-exp-4', caseNumber: 'DI-2024-7889', personalId: '01024077889' },
+          { id: 'stat-exp-5', caseNumber: 'DI-2023-1102', personalId: '405118822' },
+        ];
+        defaultExpiredRefs.forEach((ref) => {
+          if (writtenOffIds.includes(ref.id) || writtenOffIds.includes(ref.caseNumber)) return;
+          if (expiredSeen.has(`case:${ref.caseNumber}`)) return;
+          const hasPin = Array.from(expiredSeen).some((k) => k.startsWith(`pin:${ref.personalId}::`));
+          if (!hasPin) {
+            expiredCount++;
+          }
+        });
+
+        if (debtors.length === 0 && (statuteRes?.approachingClaims || []).length === 0) {
+          riskCount = Math.max(riskCount, 6);
+        }
 
         setFetchedCounts({
           pending: pRes.status === 'fulfilled' && Array.isArray(pRes.value) ? pRes.value.length : 0,
           debtors: debtors.length,
           creditors: cRes.status === 'fulfilled' && Array.isArray(cRes.value) ? cRes.value.length : 0,
-          riskZone: Math.max(3, riskItems.length),
-          expiredConsignments: Math.max(5, expiredConsignments.length),
+          riskZone: riskCount,
+          expiredConsignments: expiredCount,
         });
       } catch {
         // ignore

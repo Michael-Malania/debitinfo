@@ -164,14 +164,14 @@ export default function FieldOfficerPage() {
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-primary/10 text-primary uppercase tracking-wider font-semibold">
                   ვიზიტორი
                 </span>
-                <span className="text-text-muted text-body-sm font-body-sm">Field Officer Console</span>
+                <span className="text-text-muted text-body-sm font-body-sm">ვიზიტორის კონსოლი</span>
               </div>
               <nav className="hidden lg:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">
                 <Link
                   href="/field-officer"
                   className="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition bg-white text-text-primary shadow-sm"
                 >
-                  <span>საველე დავალებები</span>
+                  <span>ვიზიტორის დავალებები</span>
                   <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
                 </Link>
                 <Link
@@ -196,7 +196,7 @@ export default function FieldOfficerPage() {
                   <div className="text-label-md font-label-md text-text-primary flex items-center gap-1.5">
                     <span>{officerName}</span>
                     <span className="text-text-muted text-body-sm font-body-sm">
-                      • {currentUser?.role === 'ADMIN' ? 'სისტემური ადმინისტრატორი' : 'საველე მონიტორინგი & ინსპექცია'}
+                      • {currentUser?.role === 'ADMIN' ? 'სისტემური ადმინისტრატორი' : 'ვიზიტორი'}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
@@ -352,7 +352,7 @@ export default function FieldOfficerPage() {
                 <div className="flex items-center justify-between pb-1 border-b border-border-subtle">
                   <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary text-[20px]">route</span>
-                    <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">ვიზიტების მარშრუტი</h2>
+                    <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">ვიზიტორის მარშრუტი</h2>
                   </div>
                   <span className="text-label-sm font-label-sm font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
                     ნაჩვენებია: {paginatedTasks.length} / {filteredTasks.length}
@@ -920,7 +920,7 @@ export default function FieldOfficerPage() {
             <div className="flex items-center gap-3">
               <DebitinfoLogo size="xs" showPulse={false} />
               <span className="text-border-subtle">|</span>
-              <span>საველე ოპერაციების მართვის სისტემა (Live PostgreSQL)</span>
+              <span>ვიზიტორის სამუშაო სისტემა (Live PostgreSQL)</span>
             </div>
             <div className="text-label-sm font-label-sm text-slate-400">
               © 2026 Debitinfo.GE. ყველა უფლება დაცულია. ინტეგრირებულია RS.GE სისტემასთან.

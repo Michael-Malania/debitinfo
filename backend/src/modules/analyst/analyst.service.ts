@@ -602,11 +602,15 @@ export class AnalystService implements OnModuleInit {
           },
         },
         agreementNumber: true,
+        debtOriginationDate: true,
+        statuteExpiredAt: true,
+        daysOverdue: true,
         initialAmount: true,
         remainingAmount: true,
         status: true,
         rating: true,
         riskScore: true,
+        supportingDocuments: true,
         scheduleType: true,
         schedules: {
           include: {
@@ -623,6 +627,24 @@ export class AnalystService implements OnModuleInit {
     );
     const claimByAgrNum = new Map(claims.map((c) => [c.agreementNumber, c]));
     const claimByDebtorId = new Map(claims.map((c) => [c.debtorId, c]));
+
+    const creditorNames = Array.from(
+      new Set(debtors.map((d) => (d.creditorName || '').trim()).filter(Boolean)),
+    );
+    const creditorDocsRecords =
+      creditorNames.length > 0
+        ? await this.prisma.stagedRegistryItem.findMany({
+            where: { type: 'CREDITOR', name: { in: creditorNames } },
+            select: { name: true, supportingDocuments: true },
+          })
+        : [];
+    const creditorDocsMap = new Map<string, any[]>();
+    for (const cr of creditorDocsRecords) {
+      if (Array.isArray(cr.supportingDocuments) && cr.supportingDocuments.length > 0) {
+        const prev = creditorDocsMap.get(cr.name) || [];
+        creditorDocsMap.set(cr.name, [...prev, ...(cr.supportingDocuments as any[])]);
+      }
+    }
 
     return debtors
       .filter((d) => !!(d.creditorName && d.creditorName.trim()))
@@ -694,8 +716,31 @@ export class AnalystService implements OnModuleInit {
       const firstName = d.firstName || (d.name ? d.name.trim().split(/\s+/)[0] : '');
       const lastName = d.lastName || (d.name ? d.name.trim().split(/\s+/).slice(1).join(' ') : '');
 
+      const claimOrigDate = d.debtOriginationDate || claim?.debtOriginationDate || null;
+      const effOverdue = claim?.daysOverdue ?? d.overdueDays ?? 0;
+      const statute = this.computeStatuteSchedule(claimOrigDate, effOverdue, claim?.statuteExpiredAt || null);
+
+      const rawDocSources: any[] = [
+        ...(Array.isArray(d.supportingDocuments) ? (d.supportingDocuments as any[]) : []),
+        ...(Array.isArray(claim?.supportingDocuments) ? (claim.supportingDocuments as any[]) : []),
+        ...((d.creditorName && creditorDocsMap.get(d.creditorName.trim())) || []),
+      ];
+      const seenDocKeys = new Set<string>();
+      const mergedSupportingDocs = rawDocSources.filter((doc: any) => {
+        if (!doc) return false;
+        const key = String(doc.fileUrl || doc.id || doc.fileName || doc.name || doc.title || '');
+        if (!key || seenDocKeys.has(key)) return false;
+        seenDocKeys.add(key);
+        return true;
+      });
+
       return {
         ...d,
+        supportingDocuments: mergedSupportingDocs,
+        debtOriginationDate: claimOrigDate,
+        statuteExpiredAt: statute?.expiryDate || claim?.statuteExpiredAt || null,
+        overdueDays: effOverdue,
+        daysOverdue: effOverdue,
         claimId: claim?.id || null,
         caseNumber: claim?.caseNumber || null,
         creditorTaxId:
@@ -904,7 +949,7 @@ export class AnalystService implements OnModuleInit {
       }
 
       const roleTitles: Record<string, string> = {
-        OPERATOR: 'კრედიტ-მენეჯერი / ოპერატორი',
+        OPERATOR: 'კრედიტ მენეჯერი',
         LEGAL: 'იურისტი',
         FIELD_OFFICER: 'ვიზიტორი',
         ACCOUNTANT: 'ბუღალტერი',
@@ -1485,7 +1530,7 @@ export class AnalystService implements OnModuleInit {
       let attachedDebtorsCount = 0;
       if (dto.debtors && Array.isArray(dto.debtors) && dto.debtors.length > 0) {
         for (const d of dto.debtors) {
-          await this.createDebtorItemForCreditor(cleanPin, fullName, d);
+          await this.createDebtorItemForCreditor(cleanPin, fullName, d, dto.supportingDocuments);
           attachedDebtorsCount++;
         }
       }
@@ -1639,7 +1684,7 @@ export class AnalystService implements OnModuleInit {
       let attachedDebtorsCount = 0;
       if (dto.debtors && Array.isArray(dto.debtors) && dto.debtors.length > 0) {
         for (const d of dto.debtors) {
-          await this.createDebtorItemForCreditor(cleanTaxId, cleanCompanyName, d);
+          await this.createDebtorItemForCreditor(cleanTaxId, cleanCompanyName, d, dto.supportingDocuments);
           attachedDebtorsCount++;
         }
       }
@@ -1665,9 +1710,13 @@ export class AnalystService implements OnModuleInit {
     });
     const creditorName = creditor?.name || 'კრედიტორი';
 
+    const creditorDocs = Array.isArray(creditor?.supportingDocuments)
+      ? (creditor.supportingDocuments as any[])
+      : undefined;
+
     const createdItems = [];
     for (const d of debtors) {
-      const item = await this.createDebtorItemForCreditor(creditorTaxId, creditorName, d);
+      const item = await this.createDebtorItemForCreditor(creditorTaxId, creditorName, d, creditorDocs);
       createdItems.push(item);
     }
 
@@ -1678,7 +1727,12 @@ export class AnalystService implements OnModuleInit {
     };
   }
 
-  private async createDebtorItemForCreditor(creditorTaxId: string, creditorName: string, d: any) {
+  private async createDebtorItemForCreditor(
+    creditorTaxId: string,
+    creditorName: string,
+    d: any,
+    inheritedSupportingDocs?: any[],
+  ) {
     const isLegal = d.entityType === 'LEGAL' || !!d.taxId;
     const personalId = (isLegal ? (d.taxId || d.personalId) : d.personalId) || '01019012345';
     const debtOrigDate = d.debtOriginationDate ? new Date(d.debtOriginationDate) : null;
@@ -1718,6 +1772,11 @@ export class AnalystService implements OnModuleInit {
         overdueDays,
         status: 'VERIFIED',
         sourceFile: 'analyst_linked_debtor',
+        supportingDocuments: Array.isArray(d.supportingDocuments)
+          ? (d.supportingDocuments as any)
+          : Array.isArray(inheritedSupportingDocs)
+          ? (inheritedSupportingDocs as any)
+          : undefined,
       },
     });
 
@@ -2374,7 +2433,7 @@ export class AnalystService implements OnModuleInit {
     const opMap = new Map<string, any>();
     for (const l of logs) {
       const opId = l.operatorId;
-      const opName = l.operator?.staffProfile?.fullName || 'ოპერატორი';
+      const opName = l.operator?.staffProfile?.fullName || 'კრედიტ მენეჯერი';
 
       if (!opMap.has(opId)) {
         opMap.set(opId, {
@@ -2410,87 +2469,166 @@ export class AnalystService implements OnModuleInit {
     };
   }
 
+  private computeStatuteSchedule(
+    debtOriginationDate?: Date | string | null,
+    fallbackOverdueDays?: number | null,
+    explicitExpiredAt?: Date | string | null,
+  ) {
+    const MS_PER_DAY = 86_400_000;
+    const toParts = (val?: Date | string | null) => {
+      if (!val) return null;
+      if (val instanceof Date) {
+        if (Number.isNaN(val.getTime())) return null;
+        return { y: val.getUTCFullYear(), m: val.getUTCMonth(), d: val.getUTCDate() };
+      }
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(val).trim());
+      if (m) return { y: Number(m[1]), m: Number(m[2]) - 1, d: Number(m[3]) };
+      const parsed = new Date(val);
+      if (Number.isNaN(parsed.getTime())) return null;
+      return { y: parsed.getUTCFullYear(), m: parsed.getUTCMonth(), d: parsed.getUTCDate() };
+    };
+    const isLeap = (yr: number) => (yr % 4 === 0 && yr % 100 !== 0) || yr % 400 === 0;
+    const addYears = (p: { y: number; m: number; d: number }, yrs: number) => {
+      const y = p.y + yrs;
+      const d = p.m === 1 && p.d === 29 && !isLeap(y) ? 28 : p.d;
+      return { y, m: p.m, d };
+    };
+
+    const now = new Date();
+    const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+    let origParts = toParts(debtOriginationDate);
+    const expParts = toParts(explicitExpiredAt);
+    if (!origParts && expParts) {
+      origParts = addYears(expParts, -3);
+    }
+    const od = Number(fallbackOverdueDays || 0);
+    if (!origParts && od > 0) {
+      const d = new Date(todayMs - Math.floor(od) * MS_PER_DAY);
+      origParts = { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };
+    }
+    if (!origParts) return null;
+
+    const origMs = Date.UTC(origParts.y, origParts.m, origParts.d);
+    const expiryParts = addYears(origParts, 3);
+    const expiryMs = Date.UTC(expiryParts.y, expiryParts.m, expiryParts.d);
+    const daysRemaining = Math.round((expiryMs - todayMs) / MS_PER_DAY);
+    const elapsedDays = Math.max(0, Math.round((todayMs - origMs) / MS_PER_DAY));
+    const expiryDate = new Date(expiryMs);
+
+    return {
+      originationDate: new Date(origMs),
+      expiryDate,
+      expiryDateStr: expiryDate.toISOString().slice(0, 10),
+      daysRemaining,
+      elapsedDays,
+      isExpired: daysRemaining <= 0,
+    };
+  }
+
   /**
    * Scenario 5: 3-Year Statute of Limitations & 4-Month Overdue Radar
    */
   async getStatuteLimitations(params: { monthsLookback?: number; monthsLookahead?: number }) {
     const lookbackMonths = params.monthsLookback || 4;
-    const lookaheadDays = 120; // 4 months forward
 
-    const now = new Date();
-
-    // 1. Expired claims (> 3 years from origination)
-    const expiredClaims = await this.prisma.debtClaim.findMany({
+    const candidateClaims = await this.prisma.debtClaim.findMany({
       where: {
+        status: { not: ClaimStatus.SETTLED },
+        remainingAmount: { gt: 0 },
+        writtenOffDebts: { none: { status: 'APPROVED' } },
         OR: [
-          { daysOverdue: { gte: 1095 } },
+          { debtOriginationDate: { not: null } },
           { statuteExpiredAt: { not: null } },
+          { daysOverdue: { gte: 900 } },
         ],
       },
       include: {
         debtor: { include: { individualProfile: true, companyProfile: true } },
-        creditor: { include: { companyProfile: true } },
+        creditor: { include: { companyProfile: true, individualProfile: true } },
       },
       orderBy: { debtOriginationDate: 'asc' },
     });
 
-    const lostClaimsCount = expiredClaims.length;
-    const lostAmountGel = expiredClaims.reduce((sum, c) => sum + Number(c.initialAmount || 0), 0);
+    const lostClaims: any[] = [];
+    const approachingClaims: any[] = [];
 
-    // 2. Approaching expiration in the next 180 days (6-month Risk Zone)
-    const radarClaims = await this.prisma.debtClaim.findMany({
-      where: {
-        daysOverdue: { gte: 900, lt: 1095 },
-      },
-      include: {
-        debtor: { include: { individualProfile: true, companyProfile: true } },
-        creditor: { include: { companyProfile: true } },
-      },
-      orderBy: { daysOverdue: 'desc' },
-    });
+    for (const c of candidateClaims) {
+      const statute = this.computeStatuteSchedule(
+        c.debtOriginationDate,
+        c.daysOverdue,
+        c.statuteExpiredAt,
+      );
+      if (!statute) continue;
+
+      const debtorName =
+        c.debtor.entityType === 'LEGAL'
+          ? c.debtor.companyProfile?.companyName
+          : `${c.debtor.individualProfile?.firstName || ''} ${c.debtor.individualProfile?.lastName || ''}`.trim();
+      const creditorName =
+        c.creditor.companyProfile?.companyName ||
+        (c.creditor.individualProfile
+          ? `${c.creditor.individualProfile.firstName} ${c.creditor.individualProfile.lastName}`.trim()
+          : c.creditor.email);
+      const amount = Number(c.remainingAmount || c.initialAmount || 0);
+
+      if (statute.isExpired) {
+        lostClaims.push({
+          id: c.id,
+          caseNumber: c.caseNumber,
+          agreementNumber: c.agreementNumber,
+          debtorName: debtorName || c.debtor.email,
+          personalId: c.debtor.personalId,
+          creditorName,
+          amount,
+          debtOriginationDate: statute.originationDate,
+          daysOverdue: Math.max(c.daysOverdue || 0, statute.elapsedDays),
+          statuteExpiredAt: statute.expiryDate,
+          expiredAt: statute.expiryDateStr,
+          status: 'EXPIRED_LOST_RIGHT',
+          supportingDocuments: Array.isArray(c.supportingDocuments) ? c.supportingDocuments : [],
+        });
+      } else if (statute.daysRemaining <= 180) {
+        approachingClaims.push({
+          id: c.id,
+          caseNumber: c.caseNumber,
+          agreementNumber: c.agreementNumber,
+          debtorName: debtorName || c.debtor.email,
+          personalId: c.debtor.personalId,
+          creditorName,
+          amount,
+          debtOriginationDate: statute.originationDate,
+          statuteExpiredAt: statute.expiryDate,
+          daysOverdue: Math.max(c.daysOverdue || 0, statute.elapsedDays),
+          daysRemaining: statute.daysRemaining,
+          supportingDocuments: Array.isArray(c.supportingDocuments) ? c.supportingDocuments : [],
+          urgencyLevel:
+            statute.daysRemaining < 30
+              ? 'CRITICAL'
+              : statute.daysRemaining <= 90
+              ? 'HIGH'
+              : 'WARNING',
+        });
+      }
+    }
+
+    lostClaims.sort(
+      (a, b) => new Date(b.statuteExpiredAt).getTime() - new Date(a.statuteExpiredAt).getTime(),
+    );
+    approachingClaims.sort((a, b) => a.daysRemaining - b.daysRemaining);
+
+    const lostClaimsCount = lostClaims.length;
+    const lostAmountGel = lostClaims.reduce((sum, c) => sum + Number(c.amount || 0), 0);
 
     return {
       lookbackMonths,
       summary: {
         lostClaimsCount,
         lostAmountGel,
-        criticalRadarCount: radarClaims.length,
+        criticalRadarCount: approachingClaims.length,
       },
-      lostClaims: expiredClaims.map((c) => {
-        const debtorName = c.debtor.entityType === 'LEGAL'
-          ? c.debtor.companyProfile?.companyName
-          : `${c.debtor.individualProfile?.firstName || ''} ${c.debtor.individualProfile?.lastName || ''}`.trim();
-        return {
-          id: c.id,
-          caseNumber: c.caseNumber,
-          debtorName: debtorName || c.debtor.email,
-          personalId: c.debtor.personalId,
-          creditorName: c.creditor.companyProfile?.companyName || c.creditor.email,
-          amount: Number(c.initialAmount),
-          debtOriginationDate: c.debtOriginationDate,
-          daysOverdue: c.daysOverdue,
-          statuteExpiredAt: c.statuteExpiredAt,
-          status: 'EXPIRED_LOST_RIGHT',
-        };
-      }),
-      approachingClaims: radarClaims.map((c) => {
-        const debtorName = c.debtor.entityType === 'LEGAL'
-          ? c.debtor.companyProfile?.companyName
-          : `${c.debtor.individualProfile?.firstName || ''} ${c.debtor.individualProfile?.lastName || ''}`.trim();
-        const daysRemaining = Math.max(0, 1095 - c.daysOverdue);
-        return {
-          id: c.id,
-          caseNumber: c.caseNumber,
-          debtorName: debtorName || c.debtor.email,
-          personalId: c.debtor.personalId,
-          creditorName: c.creditor.companyProfile?.companyName || c.creditor.email,
-          amount: Number(c.initialAmount),
-          debtOriginationDate: c.debtOriginationDate,
-          daysOverdue: c.daysOverdue,
-          daysRemaining,
-          urgencyLevel: daysRemaining <= 30 ? 'CRITICAL' : daysRemaining <= 60 ? 'HIGH' : 'WARNING',
-        };
-      }),
+      lostClaims,
+      approachingClaims,
     };
   }
 
@@ -2675,7 +2813,7 @@ export class AnalystService implements OnModuleInit {
           return {
             id: t.id,
             type: 'FIELD_VISIT',
-            title: `საველე ვიზიტი: ${debtorName || 'დებიტორი'}`,
+            title: `ვიზიტი: ${debtorName || 'დებიტორი'}`,
             caseNumber: t.claim?.caseNumber || 'N/A',
             address: t.addressSnapshot || t.district || 'ქ. თბილისი',
             status: t.status,
@@ -2836,7 +2974,7 @@ export class AnalystService implements OnModuleInit {
     ];
 
     const roleTitles: Record<string, string> = {
-      OPERATOR: 'კრედიტ-მენეჯერი / ოპერატორი',
+      OPERATOR: 'კრედიტ მენეჯერი',
       LEGAL: 'იურისტი',
       FIELD_OFFICER: 'ვიზიტორი',
       ACCOUNTANT: 'ბუღალტერი',
@@ -3032,9 +3170,9 @@ export class AnalystService implements OnModuleInit {
       case UserRole.ANALYST:
         return 'რისკ-ანალიტიკა & BI';
       case UserRole.OPERATOR:
-        return 'ქოლ-ცენტრი & CRM';
+        return 'კრედიტ მენეჯერი';
       case UserRole.FIELD_OFFICER:
-        return 'საველე მონიტორინგი';
+        return 'ვიზიტორი';
       case UserRole.LEGAL:
         return 'იურიდიული დეპარტამენტი';
       case UserRole.ACCOUNTANT:

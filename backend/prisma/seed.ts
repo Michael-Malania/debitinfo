@@ -251,7 +251,7 @@ async function main() {
       staffProfile: {
         create: {
           fullName: 'თამარ გიორგობიანი',
-          department: 'Call Center',
+          department: 'კრედიტ მენეჯერი',
           internalExt: '104',
         },
       },
@@ -949,7 +949,7 @@ async function main() {
             claimId: claim1.id,
             authorId: operator.id,
             department: 'CALL_CENTER',
-            authorRoleTitle: '[ქოლ-ცენტრის ოპერატორი - მარიამი]',
+            authorRoleTitle: '[კრედიტ მენეჯერი - მარიამი]',
             actionType: 'CALL_MADE',
             description: 'სატელეფონო ზარი: კონტაქტი შედგა, თუმცა გადახდის გრაფიკის შეთავაზებაზე მიღებულია უარი.',
             createdAt: new Date('2026-02-08T14:20:00Z'),

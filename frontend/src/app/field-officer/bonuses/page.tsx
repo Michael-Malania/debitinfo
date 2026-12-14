@@ -6,11 +6,11 @@ export default function FieldOfficerBonusesPage() {
   return (
     <RoleBonusesPageShell
       role="FIELD_OFFICER"
-      portalTitle="ვიზიტორი (საველე მონიტორინგი)"
-      portalSubtitle="საველე ვიზიტების დეპარტამენტის პორტალი"
+      portalTitle="ვიზიტორი"
+      portalSubtitle="ვიზიტორის პორტალი"
       portalIcon="directions_walk"
       homeHref="/field-officer"
-      homeLabel="საველე დავალებები"
+      homeLabel="ვიზიტორის დავალებები"
       bonusesHref="/field-officer/bonuses"
       recordsLabel="შესრულებული ვიზიტები"
     />

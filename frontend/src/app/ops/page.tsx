@@ -979,7 +979,7 @@ export default function OpsPage() {
                   type="button"
                   onClick={() => handleQuickFill('visitor')}
                   className="px-2 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 font-semibold hover:bg-teal-100 transition shadow-2xs text-[11px] text-center"
-                  title="ვიზიტორი — ვიზიტები & ინსპექცია"
+                  title="ვიზიტორი"
                 >
                   📍 ვიზიტორი
                 </button>
@@ -1633,7 +1633,7 @@ export default function OpsPage() {
                     { key: 'HR', label: `HR მენეჯერები (${staffCounts.hr})` },
                     { key: 'ANALYST', label: `ანალიტიკოსები (${staffCounts.analysts})` },
                     { key: 'LEGAL', label: `იურისტები (${staffCounts.legals})` },
-                    { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffCounts.operators})` },
+                    { key: 'OPERATOR', label: `კრედიტ მენეჯერები (${staffCounts.operators})` },
                     { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffCounts.fieldOfficers})` },
                     { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffCounts.accountants})` },
                     { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffCounts.contentManagers})` },

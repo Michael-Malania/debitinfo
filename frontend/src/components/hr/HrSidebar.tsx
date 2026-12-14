@@ -48,13 +48,13 @@ const OPERATIONAL_MODULES: OperationalModuleLink[] = [
   },
   {
     href: '/crm',
-    label: 'ქოლ-ცენტრი & CRM',
+    label: 'კრედიტ მენეჯერი',
     icon: 'headset_mic',
     iconColorClass: 'text-purple-600',
   },
   {
     href: '/field-officer',
-    label: 'საველე ვიზიტები',
+    label: 'ვიზიტორი',
     icon: 'pin_drop',
     iconColorClass: 'text-amber-600',
   },

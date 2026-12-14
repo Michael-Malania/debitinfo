@@ -520,7 +520,7 @@ export default function CrmPage() {
       <header className="sticky top-0 z-30 w-full px-6 py-3 flex items-center justify-between border-b border-border-subtle bg-surface-card shadow-sm">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center group">
-            <DebitinfoLogo size="md" subtitle="კრედიტ მენეჯერი & CRM კონსოლი" />
+            <DebitinfoLogo size="md" subtitle="კრედიტ მენეჯერის კონსოლი" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-border-subtle">
@@ -592,7 +592,7 @@ export default function CrmPage() {
                 {currentUser?.name || currentUser?.email || 'თამარ გიორგობიანი'}
               </p>
               <p className="text-[11px] text-text-muted">
-                {isAdmin ? 'HR / სისტემური ადმინისტრატორი' : 'კრედიტ მენეჯერი & CRM'}
+                {isAdmin ? 'HR / სისტემური ადმინისტრატორი' : 'კრედიტ მენეჯერი'}
               </p>
             </div>
             <div className="size-9 rounded-full bg-blue-50 text-primary border border-blue-200 flex items-center justify-center font-bold text-xs">
@@ -829,7 +829,7 @@ export default function CrmPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h1 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                      ქოლ-ცენტრის სამუშაო რეესტრი
+                      კრედიტ მენეჯერის სამუშაო რეესტრი
                     </h1>
                     <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono">
                       პორტფელის ჯამი: {totalQueueDebt.toLocaleString('ka-GE')} ₾

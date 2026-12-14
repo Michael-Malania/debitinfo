@@ -26,7 +26,7 @@ async function main() {
           fullName: 'ნინო მეგრელიძე',
           firstName: 'ნინო',
           lastName: 'მეგრელიძე',
-          department: 'Call Center Supervisor',
+          department: 'კრედიტ მენეჯერი',
           internalExt: '102',
         },
       },
@@ -50,7 +50,7 @@ async function main() {
           fullName: 'თეონა პეტრიაშვილი',
           firstName: 'თეონა',
           lastName: 'პეტრიაშვილი',
-          department: 'Call Center & CRM',
+          department: 'კრედიტ მენეჯერი',
           internalExt: '108',
         },
       },
@@ -74,7 +74,7 @@ async function main() {
           fullName: 'მარიამ კვირიკაშვილი',
           firstName: 'მარიამ',
           lastName: 'კვირიკაშვილი',
-          department: 'Call Center & CRM',
+          department: 'კრედიტ მენეჯერი',
           internalExt: '109',
         },
       },
@@ -602,7 +602,7 @@ async function main() {
         teamLeadId: teamLead.id,
         notes: isTeona
           ? `თეონას ზარი (${hr}:00): მოვალეს გააცნო გრაფიკის შეთავაზება.`
-          : `ოპერატორის ზარი (${hr}:00): საკონტაქტო ნომრის შემოწმება.`,
+          : `კრედიტ მენეჯერის ზარი (${hr}:00): საკონტაქტო ნომრის შემოწმება.`,
         createdAt: callDate,
       },
     });

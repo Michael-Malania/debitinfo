@@ -81,15 +81,15 @@ export const SYSTEM_PAGES: SystemPageDef[] = [
   // CRM / Operator Portal
   {
     path: '/crm',
-    label: 'კრედიტ მენეჯერის კონსოლი (CRM)',
-    group: 'ქოლ-ცენტრი & მოლაპარაკებები',
+    label: 'კრედიტ მენეჯერის კონსოლი',
+    group: 'კრედიტ მენეჯერი',
     roleGroup: UserRole.OPERATOR,
     description: 'სატელეფონო კომუნიკაცია, გრაფიკები და ბლოგის მართვა',
   },
   {
     path: '/crm/bonuses',
     label: 'კრედიტ მენეჯერის ბონუსები & სტატისტიკა',
-    group: 'ქოლ-ცენტრი & მოლაპარაკებები',
+    group: 'კრედიტ მენეჯერი',
     roleGroup: UserRole.OPERATOR,
     description: 'კრედიტ მენეჯერის ბონუსების და სტატისტიკის გვერდი',
   },
@@ -98,14 +98,14 @@ export const SYSTEM_PAGES: SystemPageDef[] = [
   {
     path: '/field-officer',
     label: 'ვიზიტორის მარშრუტი',
-    group: 'საველე ინსპექცია',
+    group: 'ვიზიტორი',
     roleGroup: UserRole.FIELD_OFFICER,
     description: 'ადგილზე ვიზიტები, GPS ნავიგაცია და ოქმები',
   },
   {
     path: '/field-officer/bonuses',
     label: 'ვიზიტორის ბონუსები & სტატისტიკა',
-    group: 'საველე ინსპექცია',
+    group: 'ვიზიტორი',
     roleGroup: UserRole.FIELD_OFFICER,
     description: 'ვიზიტორის ბონუსების და სტატისტიკის გვერდი',
   },

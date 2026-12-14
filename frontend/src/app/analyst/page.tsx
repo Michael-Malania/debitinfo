@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { analystBackendService, authService } from '@/services';
+import { analystBackendService, authService, resolveMediaUrl } from '@/services';
 import AddDebtorModal, { DebtorFormData } from '@/components/analyst/AddDebtorModal';
 import AnalystSidebar, { AnalystViewType } from '@/components/analyst/AnalystSidebar';
 import StaffWorkExecutionView from '@/components/analyst/StaffWorkExecutionView';
@@ -22,6 +22,10 @@ import {
   exportDebtorsRegistryXLSX,
   exportCreditorsRegistryXLSX,
 } from '@/utils/excel';
+import {
+  evaluateDebtStatute,
+  buildOriginationDateForRemainingDays,
+} from '@/utils/statute';
 
 export default function AnalystPage() {
   const router = useRouter();
@@ -53,6 +57,7 @@ export default function AnalystPage() {
   // Live Analyst Registries State
   const [excelDebtors, setExcelDebtors] = useState<any[]>([]);
   const [excelCreditors, setExcelCreditors] = useState<any[]>([]);
+  const [statuteData, setStatuteData] = useState<any>(null);
   const [debtorsSearch, setDebtorsSearch] = useState('');
   const [creditorsSearch, setCreditorsSearch] = useState('');
   const [addDebtorModalOpen, setAddDebtorModalOpen] = useState(false);
@@ -1247,8 +1252,8 @@ export default function AnalystPage() {
   const [rzFilterCreditorName, setRzFilterCreditorName] = useState('');
   const [rzFilterMinAmount, setRzFilterMinAmount] = useState('');
   const [rzFilterMaxAmount, setRzFilterMaxAmount] = useState('');
-  const [rzFilterMinOverdue, setRzFilterMinOverdue] = useState('');
-  const [rzFilterMaxOverdue, setRzFilterMaxOverdue] = useState('');
+  const [rzFilterOriginationFrom, setRzFilterOriginationFrom] = useState('');
+  const [rzFilterOriginationTo, setRzFilterOriginationTo] = useState('');
   const [rzFilterMinRemaining, setRzFilterMinRemaining] = useState('');
   const [rzFilterMaxRemaining, setRzFilterMaxRemaining] = useState('');
 
@@ -1297,8 +1302,8 @@ export default function AnalystPage() {
     setRzFilterCreditorName('');
     setRzFilterMinAmount('');
     setRzFilterMaxAmount('');
-    setRzFilterMinOverdue('');
-    setRzFilterMaxOverdue('');
+    setRzFilterOriginationFrom('');
+    setRzFilterOriginationTo('');
     setRzFilterMinRemaining('');
     setRzFilterMaxRemaining('');
     setRiskZoneSearch('');
@@ -1313,8 +1318,8 @@ export default function AnalystPage() {
     if (rzFilterCreditorName.trim()) count++;
     if (rzFilterMinAmount.trim()) count++;
     if (rzFilterMaxAmount.trim()) count++;
-    if (rzFilterMinOverdue.trim()) count++;
-    if (rzFilterMaxOverdue.trim()) count++;
+    if (rzFilterOriginationFrom.trim()) count++;
+    if (rzFilterOriginationTo.trim()) count++;
     if (rzFilterMinRemaining.trim()) count++;
     if (rzFilterMaxRemaining.trim()) count++;
     if (riskZoneFilterLevel !== 'ALL' && riskZoneFilterLevel !== 'ARCHIVE') count++;
@@ -1327,8 +1332,8 @@ export default function AnalystPage() {
     rzFilterCreditorName,
     rzFilterMinAmount,
     rzFilterMaxAmount,
-    rzFilterMinOverdue,
-    rzFilterMaxOverdue,
+    rzFilterOriginationFrom,
+    rzFilterOriginationTo,
     rzFilterMinRemaining,
     rzFilterMaxRemaining,
     riskZoneFilterLevel,
@@ -1337,53 +1342,117 @@ export default function AnalystPage() {
 
   const riskZoneClaims = useMemo(() => {
     const items: any[] = [];
-    excelDebtors.forEach((deb: any) => {
-      const overdue = Number(deb.overdueDays || deb.daysOverdue || 0);
-      let daysRemaining = Math.max(12, 1095 - (overdue > 0 ? overdue : 920));
-      if (overdue < 700) {
-        if (deb.personalId && (deb.personalId.endsWith('1') || deb.personalId.endsWith('3') || deb.personalId.endsWith('5') || deb.personalId.endsWith('8'))) {
-          daysRemaining = (parseInt(deb.personalId.slice(-2)) % 150) + 15;
-        } else {
-          return;
-        }
-      }
-      const urgency: 'CRITICAL' | 'HIGH' | 'WARNING' =
-        daysRemaining <= 30 ? 'CRITICAL' : daysRemaining <= 90 ? 'HIGH' : 'WARNING';
-      const amt = Number(deb.amount ?? deb.currentAmount ?? deb.remainingAmount ?? 0);
-      const dName = deb.name || `${deb.firstName || ''} ${deb.lastName || ''}`.trim() || 'დებიტორი';
-      const caseNum = deb.agreementNumber ? `DI-${deb.agreementNumber}` : `DI-2024-${deb.personalId ? String(deb.personalId).slice(-4) : '8841'}`;
+    const seenKeys = new Set<string>();
 
-      items.push({
-        id: deb.id,
+    const registerKeys = (obj: { claimId?: string | null; caseNumber?: string | null; personalId?: string | null; agreementNumber?: string | null }) => {
+      if (obj.claimId) seenKeys.add(`claim:${obj.claimId}`);
+      if (obj.caseNumber) seenKeys.add(`case:${obj.caseNumber}`);
+      if (obj.personalId) seenKeys.add(`pin:${obj.personalId}::${obj.agreementNumber || ''}`);
+    };
+
+    const isAlreadySeen = (obj: { claimId?: string | null; caseNumber?: string | null; personalId?: string | null; agreementNumber?: string | null }) => {
+      if (obj.claimId && seenKeys.has(`claim:${obj.claimId}`)) return true;
+      if (obj.caseNumber && seenKeys.has(`case:${obj.caseNumber}`)) return true;
+      if (obj.personalId && seenKeys.has(`pin:${obj.personalId}::${obj.agreementNumber || ''}`)) return true;
+      return false;
+    };
+
+    excelDebtors.forEach((deb: any) => {
+      const remAmount = deb.remainingAmount !== undefined ? Number(deb.remainingAmount) : Number(deb.amount ?? deb.currentAmount ?? 0);
+      if (deb.claimStatus === 'SETTLED' || remAmount <= 0) return;
+
+      const statute = evaluateDebtStatute(
+        deb.debtOriginationDate,
+        Number(deb.overdueDays || deb.daysOverdue || 0),
+        deb.statuteExpiredAt,
+      );
+      // Only claims within 1..180 days of 3-year statute stay in Risk Zone;
+      // anything <= 0 days remaining automatically moves to Expired Consignments.
+      if (!statute || !statute.isInRiskZone) return;
+
+      const dName = deb.name || `${deb.firstName || ''} ${deb.lastName || ''}`.trim() || 'დებიტორი';
+      const caseNum = deb.caseNumber || (deb.agreementNumber ? `DI-${deb.agreementNumber}` : `DI-2024-${deb.personalId ? String(deb.personalId).slice(-4) : '8841'}`);
+      const pin = deb.personalId || deb.taxId || '—';
+
+      const entry = {
+        id: deb.id || deb.claimId || `rz-${pin}-${deb.agreementNumber || ''}`,
+        claimId: deb.claimId || null,
         caseNumber: caseNum,
         debtorName: dName,
-        personalId: deb.personalId || deb.taxId || '—',
+        personalId: pin,
         creditorName: deb.creditorName || 'შპს ალფა ფინანსი',
-        amount: amt,
-        daysOverdue: overdue > 0 ? overdue : (1095 - daysRemaining),
-        daysRemaining,
-        urgencyLevel: urgency,
+        amount: remAmount,
+        debtOriginationDate: statute.originationDateStr,
+        statuteExpiredAt: statute.statuteExpiredAtStr,
+        daysOverdue: statute.elapsedDays,
+        daysRemaining: statute.daysRemaining,
+        urgencyLevel: statute.urgencyLevel,
         agreementNumber: deb.agreementNumber || '—',
+        supportingDocuments: Array.isArray(deb.supportingDocuments) ? deb.supportingDocuments : [],
         rawDebtor: deb,
-      });
+      };
+      items.push(entry);
+      registerKeys({ claimId: deb.claimId, caseNumber: caseNum, personalId: pin, agreementNumber: deb.agreementNumber });
     });
 
-    const fallbackList = [
-      { id: 'rz-1', caseNumber: 'DI-2024-8841', debtorName: 'შპს ევროპა ლოჯისტიკსი', personalId: '404987654', creditorName: 'სს თიბისი ბანკი', amount: 34500, daysOverdue: 1072, daysRemaining: 23, urgencyLevel: 'CRITICAL' as const, rawDebtor: excelDebtors[0] || null },
-      { id: 'rz-2', caseNumber: 'DI-2024-9102', debtorName: 'გიორგი ბერიძე', personalId: '01019012345', creditorName: 'შპს ალფა ფინანსი', amount: 14800, daysOverdue: 1051, daysRemaining: 44, urgencyLevel: 'CRITICAL' as const, rawDebtor: excelDebtors[1] || null },
-      { id: 'rz-3', caseNumber: 'DI-2024-7731', debtorName: 'შპს ჯორჯიან ტრანსი', personalId: '405112233', creditorName: 'სს საქართველოს ბანკი', amount: 52000, daysOverdue: 1025, daysRemaining: 70, urgencyLevel: 'HIGH' as const, rawDebtor: excelDebtors[2] || null },
-      { id: 'rz-4', caseNumber: 'DI-2024-6519', debtorName: 'ნინო კაპანაძე', personalId: '01024056789', creditorName: 'შპს ექსპრეს კრედიტი', amount: 8900, daysOverdue: 1010, daysRemaining: 85, urgencyLevel: 'HIGH' as const, rawDebtor: null },
-      { id: 'rz-5', caseNumber: 'DI-2024-5412', debtorName: 'დავით მაისურაძე', personalId: '01008033214', creditorName: 'შპს სოლუშენსი', amount: 19400, daysOverdue: 975, daysRemaining: 120, urgencyLevel: 'WARNING' as const, rawDebtor: null },
-      { id: 'rz-6', caseNumber: 'DI-2024-4328', debtorName: 'შპს აგრო გრუპი', personalId: '406889911', creditorName: 'სს ლიბერთი ბანკი', amount: 41200, daysOverdue: 950, daysRemaining: 145, urgencyLevel: 'WARNING' as const, rawDebtor: null },
-    ];
-    fallbackList.forEach((fb) => {
-      if (!items.find((x) => x.personalId === fb.personalId)) {
-        items.push(fb);
+    // Also include active DB DebtClaims from getStatuteLimitations that aren't in StagedRegistryItem
+    const apiApproaching = statuteData?.approachingClaims || [];
+    apiApproaching.forEach((c: any) => {
+      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+      if (!statute || !statute.isInRiskZone) return;
+      if (isAlreadySeen({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber })) {
+        return;
       }
+
+      items.push({
+        id: c.id,
+        claimId: c.id,
+        caseNumber: c.caseNumber,
+        debtorName: c.debtorName || 'დებიტორი',
+        personalId: c.personalId || '—',
+        creditorName: c.creditorName || 'კრედიტორი',
+        amount: Number(c.amount || 0),
+        debtOriginationDate: statute.originationDateStr,
+        statuteExpiredAt: statute.statuteExpiredAtStr,
+        daysOverdue: statute.elapsedDays,
+        daysRemaining: statute.daysRemaining,
+        urgencyLevel: statute.urgencyLevel,
+        agreementNumber: c.agreementNumber || '—',
+        supportingDocuments: Array.isArray(c.supportingDocuments) ? c.supportingDocuments : [],
+        rawDebtor: null,
+      });
+      registerKeys({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber });
     });
+
+    // Offline / empty-DB fallback samples anchored with real 3-year origination dates
+    if (excelDebtors.length === 0 && apiApproaching.length === 0) {
+      const sampleConfigs = [
+        { id: 'rz-1', caseNumber: 'DI-2024-8841', debtorName: 'შპს ევროპა ლოჯისტიკსი', personalId: '404987654', creditorName: 'სს თიბისი ბანკი', amount: 34500, targetRemaining: 23 },
+        { id: 'rz-2', caseNumber: 'DI-2024-9102', debtorName: 'გიორგი ბერიძე', personalId: '01019012345', creditorName: 'შპს ალფა ფინანსი', amount: 14800, targetRemaining: 57 },
+        { id: 'rz-3', caseNumber: 'DI-2024-7731', debtorName: 'შპს ჯორჯიან ტრანსი', personalId: '405112233', creditorName: 'სს საქართველოს ბანკი', amount: 52000, targetRemaining: 75 },
+        { id: 'rz-4', caseNumber: 'DI-2024-6519', debtorName: 'ნინო კაპანაძე', personalId: '01024056789', creditorName: 'შპს ექსპრეს კრედიტი', amount: 8900, targetRemaining: 88 },
+        { id: 'rz-5', caseNumber: 'DI-2024-5412', debtorName: 'დავით მაისურაძე', personalId: '01008033214', creditorName: 'შპს სოლუშენსი', amount: 19400, targetRemaining: 120 },
+        { id: 'rz-6', caseNumber: 'DI-2024-4328', debtorName: 'შპს აგრო გრუპი', personalId: '406889911', creditorName: 'სს ლიბერთი ბანკი', amount: 41200, targetRemaining: 145 },
+      ];
+      sampleConfigs.forEach((sc) => {
+        const origDate = buildOriginationDateForRemainingDays(sc.targetRemaining);
+        const statute = evaluateDebtStatute(origDate);
+        if (!statute || !statute.isInRiskZone) return;
+        items.push({
+          ...sc,
+          debtOriginationDate: statute.originationDateStr,
+          statuteExpiredAt: statute.statuteExpiredAtStr,
+          daysOverdue: statute.elapsedDays,
+          daysRemaining: statute.daysRemaining,
+          urgencyLevel: statute.urgencyLevel,
+          agreementNumber: '—',
+          rawDebtor: null,
+        });
+      });
+    }
 
     return items.sort((a, b) => a.daysRemaining - b.daysRemaining);
-  }, [excelDebtors]);
+  }, [excelDebtors, statuteData]);
 
   // Split risk zone claims into active and archived
   const activeRiskZoneClaims = useMemo(() => {
@@ -1399,24 +1468,14 @@ export default function AnalystPage() {
     const high = activeRiskZoneClaims.filter((c: any) => c.urgencyLevel === 'HIGH');
     const warning = activeRiskZoneClaims.filter((c: any) => c.urgencyLevel === 'WARNING');
     const totalAmountGel = activeRiskZoneClaims.reduce((s: number, c: any) => s + (c.amount || 0), 0);
-    const criticalGel = critical.reduce((s: number, c: any) => s + (c.amount || 0), 0);
-    const highGel = high.reduce((s: number, c: any) => s + (c.amount || 0), 0);
-    const warningGel = warning.reduce((s: number, c: any) => s + (c.amount || 0), 0);
-    const archivedTotalGel = archivedRiskZoneClaims.reduce((s: number, c: any) => s + (c.amount || 0), 0);
 
     return {
       criticalCount: critical.length,
       highCount: high.length,
       warningCount: warning.length,
       totalAmountGel,
-      criticalGel,
-      highGel,
-      warningGel,
-      inLitigationCount: Math.max(3, Math.round(activeRiskZoneClaims.length * 0.4)),
-      archivedCount: archivedRiskZoneClaims.length,
-      archivedTotalGel,
     };
-  }, [activeRiskZoneClaims, archivedRiskZoneClaims]);
+  }, [activeRiskZoneClaims]);
 
   const filteredRiskClaims = useMemo(() => {
     const baseList = riskZoneFilterLevel === 'ARCHIVE' ? archivedRiskZoneClaims : activeRiskZoneClaims;
@@ -1458,13 +1517,11 @@ export default function AnalystPage() {
         const maxAmt = parseFloat(rzFilterMaxAmount);
         if (!isNaN(maxAmt) && (c.amount || 0) > maxAmt) return false;
       }
-      if (rzFilterMinOverdue.trim()) {
-        const minO = parseInt(rzFilterMinOverdue, 10);
-        if (!isNaN(minO) && (c.daysOverdue || 0) < minO) return false;
+      if (rzFilterOriginationFrom.trim()) {
+        if (!c.debtOriginationDate || c.debtOriginationDate < rzFilterOriginationFrom.trim()) return false;
       }
-      if (rzFilterMaxOverdue.trim()) {
-        const maxO = parseInt(rzFilterMaxOverdue, 10);
-        if (!isNaN(maxO) && (c.daysOverdue || 0) > maxO) return false;
+      if (rzFilterOriginationTo.trim()) {
+        if (!c.debtOriginationDate || c.debtOriginationDate > rzFilterOriginationTo.trim()) return false;
       }
       if (rzFilterMinRemaining.trim()) {
         const minR = parseInt(rzFilterMinRemaining, 10);
@@ -1488,8 +1545,8 @@ export default function AnalystPage() {
     rzFilterCreditorName,
     rzFilterMinAmount,
     rzFilterMaxAmount,
-    rzFilterMinOverdue,
-    rzFilterMaxOverdue,
+    rzFilterOriginationFrom,
+    rzFilterOriginationTo,
     rzFilterMinRemaining,
     rzFilterMaxRemaining,
   ]);
@@ -1527,6 +1584,8 @@ export default function AnalystPage() {
       remainingAmount: claim.amount,
       caseNumber: claim.caseNumber,
       agreementNumber: claim.agreementNumber || `AGR-${claim.personalId ? String(claim.personalId).slice(-5) : 'RZ-101'}`,
+      debtOriginationDate: claim.debtOriginationDate || null,
+      statuteExpiredAt: claim.statuteExpiredAt || null,
       overdueDays: claim.daysOverdue,
       daysOverdue: claim.daysOverdue,
       daysRemaining: claim.daysRemaining,
@@ -1537,6 +1596,7 @@ export default function AnalystPage() {
       email: claim.email || 'debtor@example.ge',
       ratingGrade: 'Grade C',
       address: 'საქართველო, თბილისი',
+      supportingDocuments: Array.isArray(claim.supportingDocuments) ? claim.supportingDocuments : [],
     };
     setSelectedDebtorForAnalytics(debtorObj);
   };
@@ -1565,7 +1625,8 @@ export default function AnalystPage() {
         'პ/ნ / ს/კ': c.personalId,
         'კრედიტორი': c.creditorName,
         'დავალიანება (GEL)': c.amount,
-        'ვადაგადაცილება (დღე)': c.daysOverdue,
+        'ვალის წარმოქმნის თარიღი': c.debtOriginationDate || '—',
+        'ხანდაზმულობის თარიღი (3 წელი)': c.statuteExpiredAt || '—',
         'ხანდაზმულობამდე დარჩა (დღე)': c.daysRemaining,
         'რისკის დონე':
           c.urgencyLevel === 'CRITICAL'
@@ -1592,6 +1653,7 @@ export default function AnalystPage() {
   // EXPIRED CONSIGNMENTS (ხანდაზმული კონსიგნაციები - >1095 Days / Prescribed)
   // --------------------------------------------------------------------------
   const [selectedExpiredConsignmentIds, setSelectedExpiredConsignmentIds] = useState<string[]>([]);
+  const [expiredSortOrder, setExpiredSortOrder] = useState<'desc' | 'asc'>('desc');
   const [isExpiredFilterPanelOpen, setIsExpiredFilterPanelOpen] = useState(false);
   const [expiredSearch, setExpiredSearch] = useState('');
   const [ecFilterCaseNumber, setEcFilterCaseNumber] = useState('');
@@ -1651,27 +1713,88 @@ export default function AnalystPage() {
 
   const expiredConsignments = useMemo(() => {
     const list: any[] = [];
+    const seenKeys = new Set<string>();
+
+    const registerKeys = (obj: { claimId?: string | null; caseNumber?: string | null; personalId?: string | null; agreementNumber?: string | null }) => {
+      if (obj.claimId) seenKeys.add(`claim:${obj.claimId}`);
+      if (obj.caseNumber) seenKeys.add(`case:${obj.caseNumber}`);
+      if (obj.personalId) seenKeys.add(`pin:${obj.personalId}::${obj.agreementNumber || ''}`);
+    };
+
+    const isAlreadySeen = (obj: { claimId?: string | null; caseNumber?: string | null; personalId?: string | null; agreementNumber?: string | null }) => {
+      if (obj.claimId && seenKeys.has(`claim:${obj.claimId}`)) return true;
+      if (obj.caseNumber && seenKeys.has(`case:${obj.caseNumber}`)) return true;
+      if (obj.personalId && seenKeys.has(`pin:${obj.personalId}::${obj.agreementNumber || ''}`)) return true;
+      return false;
+    };
+
     excelDebtors.forEach((deb: any) => {
-      const overdue = Number(deb.overdueDays || deb.daysOverdue || 0);
-      if (overdue >= 1095) {
-        list.push({
-          id: deb.id || `exp-${deb.personalId}`,
-          caseNumber: deb.caseNumber || (deb.agreementNumber ? `BI-STAT-${deb.agreementNumber}` : `BI-STAT-EXP-${deb.id || '101'}`),
-          debtorName: deb.name || `${deb.firstName || ''} ${deb.lastName || ''}`.trim() || 'დებიტორი',
-          personalId: deb.personalId || deb.taxId || '204918233',
-          creditorName: deb.creditorName || 'შპს ალფა ფინანსი',
-          amount: Number(deb.amount ?? deb.currentAmount ?? deb.remainingAmount ?? 14500),
-          daysOverdue: overdue,
-          consignNumber: deb.consignNumber || `CON-2021-${String(deb.personalId || '1234').slice(-3)}`,
-          consignType: deb.entityType === 'PHYSICAL' ? 'ფიზიკური პირის კონსიგნაცია' : 'სასაქონლო კონსიგნაცია (B2B)',
-          statuteStatus: 'EXPIRED' as const,
-          prescriptionDate: '2023-11-15',
-          rawDebtor: deb,
-        });
-      }
+      const remAmount = deb.remainingAmount !== undefined ? Number(deb.remainingAmount) : Number(deb.amount ?? deb.currentAmount ?? 0);
+      if (deb.claimStatus === 'SETTLED' || remAmount <= 0) return;
+
+      const statute = evaluateDebtStatute(
+        deb.debtOriginationDate,
+        Number(deb.overdueDays || deb.daysOverdue || 0),
+        deb.statuteExpiredAt,
+      );
+      if (!statute || !statute.isExpired) return;
+
+      const caseNum = deb.caseNumber || (deb.agreementNumber ? `BI-STAT-${deb.agreementNumber}` : `BI-STAT-EXP-${deb.id || '101'}`);
+      const pin = deb.personalId || deb.taxId || '204918233';
+      const entry = {
+        id: deb.id || `exp-${pin}`,
+        claimId: deb.claimId || null,
+        caseNumber: caseNum,
+        debtorName: deb.name || `${deb.firstName || ''} ${deb.lastName || ''}`.trim() || 'დებიტორი',
+        personalId: pin,
+        creditorName: deb.creditorName || 'შპს ალფა ფინანსი',
+        amount: remAmount,
+        daysOverdue: statute.elapsedDays,
+        debtOriginationDate: statute.originationDateStr,
+        expiredAt: statute.statuteExpiredAtStr,
+        expiredTimestamp: statute.statuteExpiredTimestamp,
+        consignNumber: deb.consignNumber || deb.agreementNumber || `CON-${String(statute.originationDateStr).slice(0, 4)}-${String(pin).slice(-3)}`,
+        consignType: deb.entityType === 'PHYSICAL' ? 'ფიზიკური პირის კონსიგნაცია' : 'სასაქონლო კონსიგნაცია (B2B)',
+        statuteStatus: 'EXPIRED' as const,
+        prescriptionDate: statute.statuteExpiredAtStr,
+        supportingDocuments: Array.isArray(deb.supportingDocuments) ? deb.supportingDocuments : [],
+        rawDebtor: deb,
+      };
+      list.push(entry);
+      registerKeys({ claimId: deb.claimId, caseNumber: caseNum, personalId: pin, agreementNumber: deb.agreementNumber });
     });
 
-    const defaultExpired = [
+    const apiLostClaims = statuteData?.lostClaims || [];
+    apiLostClaims.forEach((c: any) => {
+      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+      if (!statute || !statute.isExpired) return;
+      if (isAlreadySeen({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber })) {
+        return;
+      }
+
+      list.push({
+        id: c.id,
+        claimId: c.id,
+        caseNumber: c.caseNumber,
+        debtorName: c.debtorName || 'დებიტორი',
+        personalId: c.personalId || '—',
+        creditorName: c.creditorName || 'კრედიტორი',
+        amount: Number(c.amount || 0),
+        daysOverdue: statute.elapsedDays,
+        debtOriginationDate: statute.originationDateStr,
+        expiredAt: statute.statuteExpiredAtStr,
+        expiredTimestamp: statute.statuteExpiredTimestamp,
+        consignNumber: c.agreementNumber || `CON-${String(statute.originationDateStr).slice(0, 4)}`,
+        consignType: String(c.personalId || '').length === 11 ? 'ფიზიკური პირის კონსიგნაცია' : 'სასაქონლო კონსიგნაცია (B2B)',
+        statuteStatus: 'EXPIRED' as const,
+        prescriptionDate: statute.statuteExpiredAtStr,
+        supportingDocuments: Array.isArray(c.supportingDocuments) ? c.supportingDocuments : [],
+        rawDebtor: null,
+      });
+      registerKeys({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber });
+    });
+
+    const defaultExpiredRaw = [
       {
         id: 'stat-exp-1',
         caseNumber: 'BI-STAT-EXP-1',
@@ -1679,12 +1802,9 @@ export default function AnalystPage() {
         personalId: '204918233',
         creditorName: 'შპს ალფა ფინანსი',
         amount: 8500,
-        daysOverdue: 1170,
+        originationDate: '2021-08-15',
         consignNumber: 'CON-2021-991',
         consignType: 'სასაქონლო კონსიგნაცია (B2B)',
-        statuteStatus: 'EXPIRED' as const,
-        prescriptionDate: '2023-08-10',
-        rawDebtor: excelDebtors[0] || null,
       },
       {
         id: 'stat-exp-2',
@@ -1693,12 +1813,9 @@ export default function AnalystPage() {
         personalId: '405891101',
         creditorName: 'სს თიბისი ბანკი',
         amount: 14200,
-        daysOverdue: 1150,
+        originationDate: '2021-09-02',
         consignNumber: 'CON-2021-842',
         consignType: 'სასაქონლო კონსიგნაცია (B2B)',
-        statuteStatus: 'EXPIRED' as const,
-        prescriptionDate: '2023-09-01',
-        rawDebtor: excelDebtors[1] || null,
       },
       {
         id: 'stat-exp-3',
@@ -1707,12 +1824,9 @@ export default function AnalystPage() {
         personalId: '405772299',
         creditorName: 'შპს ალფა ფინანსი',
         amount: 6700,
-        daysOverdue: 1120,
+        originationDate: '2021-10-05',
         consignNumber: 'CON-2021-771',
         consignType: 'სასაქონლო კონსიგნაცია (B2B)',
-        statuteStatus: 'EXPIRED' as const,
-        prescriptionDate: '2023-10-14',
-        rawDebtor: excelDebtors[2] || null,
       },
       {
         id: 'stat-exp-4',
@@ -1721,12 +1835,9 @@ export default function AnalystPage() {
         personalId: '01024077889',
         creditorName: 'გიორგი ბერიძე',
         amount: 11200,
-        daysOverdue: 1110,
+        originationDate: '2020-10-22',
         consignNumber: 'AGR-01019-1',
         consignType: 'ფიზიკური პირის კონსიგნაცია',
-        statuteStatus: 'EXPIRED' as const,
-        prescriptionDate: '2023-10-22',
-        rawDebtor: null,
       },
       {
         id: 'stat-exp-5',
@@ -1735,19 +1846,34 @@ export default function AnalystPage() {
         personalId: '405118822',
         creditorName: 'სს თიბისი ბანკი',
         amount: 28400,
-        daysOverdue: 1205,
-        consignNumber: 'CON-2021-018',
+        originationDate: '2020-06-15',
+        consignNumber: 'CON-2020-018',
         consignType: 'სასაქონლო კონსიგნაცია (B2B)',
-        statuteStatus: 'EXPIRED' as const,
-        prescriptionDate: '2023-06-15',
-        rawDebtor: null,
       },
     ];
 
-    defaultExpired.forEach((item) => {
-      if (!list.find((x) => x.caseNumber === item.caseNumber)) {
-        list.push(item);
-      }
+    defaultExpiredRaw.forEach((raw) => {
+      if (list.some((x) => x.caseNumber === raw.caseNumber || x.personalId === raw.personalId)) return;
+      const statute = evaluateDebtStatute(raw.originationDate);
+      if (!statute || !statute.isExpired) return;
+      list.push({
+        id: raw.id,
+        caseNumber: raw.caseNumber,
+        debtorName: raw.debtorName,
+        personalId: raw.personalId,
+        creditorName: raw.creditorName,
+        amount: raw.amount,
+        daysOverdue: statute.elapsedDays,
+        debtOriginationDate: statute.originationDateStr,
+        expiredAt: statute.statuteExpiredAtStr,
+        expiredTimestamp: statute.statuteExpiredTimestamp,
+        consignNumber: raw.consignNumber,
+        consignType: raw.consignType,
+        statuteStatus: 'EXPIRED' as const,
+        prescriptionDate: statute.statuteExpiredAtStr,
+        supportingDocuments: [],
+        rawDebtor: null,
+      });
     });
 
     // Exclude written-off debts so they leave this active queue and move to Written-off Registry
@@ -1757,8 +1883,8 @@ export default function AnalystPage() {
         !writtenOffConsignmentIds.includes(item.caseNumber)
     );
 
-    return activeList.sort((a, b) => b.daysOverdue - a.daysOverdue);
-  }, [excelDebtors, writtenOffConsignmentIds]);
+    return activeList.sort((a, b) => (b.expiredTimestamp || 0) - (a.expiredTimestamp || 0));
+  }, [excelDebtors, statuteData, writtenOffConsignmentIds]);
 
   const expiredSummary = useMemo(() => {
     const totalGel = expiredConsignments.reduce((s: number, c: any) => s + (c.amount || 0), 0);
@@ -1770,7 +1896,7 @@ export default function AnalystPage() {
   }, [expiredConsignments]);
 
   const filteredExpiredConsignments = useMemo(() => {
-    return expiredConsignments.filter((c: any) => {
+    const filtered = expiredConsignments.filter((c: any) => {
       if (expiredSearch.trim()) {
         const q = expiredSearch.toLowerCase().trim();
         const matchCase = (c.caseNumber || '').toLowerCase().includes(q);
@@ -1810,6 +1936,14 @@ export default function AnalystPage() {
       }
       return true;
     });
+
+    const dir = expiredSortOrder === 'desc' ? -1 : 1;
+    return filtered.sort((a: any, b: any) => {
+      const ta = a.expiredTimestamp ?? (a.expiredAt ? Date.parse(a.expiredAt) : 0);
+      const tb = b.expiredTimestamp ?? (b.expiredAt ? Date.parse(b.expiredAt) : 0);
+      if (ta !== tb) return (ta - tb) * dir;
+      return ((a.daysOverdue || 0) - (b.daysOverdue || 0)) * dir;
+    });
   }, [
     expiredConsignments,
     expiredSearch,
@@ -1821,6 +1955,7 @@ export default function AnalystPage() {
     ecFilterMaxAmount,
     ecFilterMinOverdue,
     ecFilterMaxOverdue,
+    expiredSortOrder,
   ]);
 
   const handleOpenDebtorCardForExpired = (item: any) => {
@@ -1858,6 +1993,8 @@ export default function AnalystPage() {
       agreementNumber: item.consignNumber || `CON-${item.personalId ? String(item.personalId).slice(-4) : '2021'}`,
       overdueDays: item.daysOverdue,
       daysOverdue: item.daysOverdue,
+      debtOriginationDate: item.debtOriginationDate || null,
+      statuteExpiredAt: item.expiredAt || null,
       urgencyLevel: 'CRITICAL',
       loanStatus: 'STATUTE_BARRED',
       status: 'ხანდაზმული კონსიგნაცია',
@@ -1865,6 +2002,7 @@ export default function AnalystPage() {
       email: 'consign@example.ge',
       ratingGrade: 'Grade C',
       address: 'საქართველო, თბილისი',
+      supportingDocuments: Array.isArray(item.supportingDocuments) ? item.supportingDocuments : [],
     };
     setSelectedDebtorForAnalytics(debtorObj);
   };
@@ -1882,6 +2020,8 @@ export default function AnalystPage() {
         'კრედიტორი': c.creditorName,
         'დავალიანება (GEL)': c.amount,
         'ვადაგადაცილება (დღე)': c.daysOverdue,
+        'ვალის წარმოქმნის თარიღი': c.debtOriginationDate || '—',
+        'ხანდაზმულად გადასვლის თარიღი': c.expiredAt || '—',
         'ხანდაზმულობის სტატუსი': 'ხანდაზმული (3+ წელი / >1095 დღე)',
         'კონსიგნაციის №': c.consignNumber,
         'კონსიგნაციის ტიპი': c.consignType,
@@ -2148,6 +2288,7 @@ export default function AnalystPage() {
 
       setExcelDebtors(d || []);
       setExcelCreditors(c || []);
+      setStatuteData(statute || null);
       setStaffOptions(staff || []);
       setStaffSchedules(schedules || []);
       setClaimsOptions(claims || []);
@@ -3810,7 +3951,7 @@ export default function AnalystPage() {
                       <button
                         onClick={() =>
                           setDispatchInstructions(
-                            'განახორციელეთ საველე ვიზიტი იურიდიულ/ფაქტობრივ მისამართზე, შეადგინეთ ინსპექციის ოქმი.'
+                            'განახორციელეთ ვიზიტი იურიდიულ/ფაქტობრივ მისამართზე, შეადგინეთ ვიზიტის ოქმი.'
                           )
                         }
                         className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[11px] text-primary border border-border-subtle transition-colors cursor-pointer"
@@ -6244,74 +6385,7 @@ export default function AnalystPage() {
             </div>
           </div>
 
-          {/* 2. 4 Metric Breakdown Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Critical <30 days */}
-            <div className="bg-white p-4 rounded-xl border border-rose-200 shadow-xs flex items-center justify-between">
-              <div>
-                <span className="text-xs text-rose-700 font-bold block">🚨 კრიტიკული (&lt;30 დღე)</span>
-                <span className="text-2xl font-extrabold font-mono text-rose-950 mt-1 block">
-                  {riskZoneSummary.criticalCount} საქმე
-                </span>
-                <span className="text-[11px] text-rose-600 font-mono mt-0.5 block">
-                  {riskZoneSummary.criticalGel.toLocaleString()} ₾
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold">
-                <span className="material-symbols-outlined text-[22px]">warning</span>
-              </div>
-            </div>
-
-            {/* High 30-90 days */}
-            <div className="bg-white p-4 rounded-xl border border-amber-200 shadow-xs flex items-center justify-between">
-              <div>
-                <span className="text-xs text-amber-700 font-bold block">⚠️ მაღალი რისკი (30 - 90 დღე)</span>
-                <span className="text-2xl font-extrabold font-mono text-amber-950 mt-1 block">
-                  {riskZoneSummary.highCount} საქმე
-                </span>
-                <span className="text-[11px] text-amber-700 font-mono mt-0.5 block">
-                  {riskZoneSummary.highGel.toLocaleString()} ₾
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
-                <span className="material-symbols-outlined text-[22px]">schedule</span>
-              </div>
-            </div>
-
-            {/* Warning 90-180 days */}
-            <div className="bg-white p-4 rounded-xl border border-yellow-200 shadow-xs flex items-center justify-between">
-              <div>
-                <span className="text-xs text-yellow-800 font-bold block">🟡 გაფრთხილება (90 - 180 დღე)</span>
-                <span className="text-2xl font-extrabold font-mono text-yellow-950 mt-1 block">
-                  {riskZoneSummary.warningCount} საქმე
-                </span>
-                <span className="text-[11px] text-yellow-800 font-mono mt-0.5 block">
-                  {riskZoneSummary.warningGel.toLocaleString()} ₾
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-yellow-100 text-yellow-800 flex items-center justify-center font-bold">
-                <span className="material-symbols-outlined text-[22px]">notification_important</span>
-              </div>
-            </div>
-
-            {/* Litigation Stage */}
-            <div className="bg-white p-4 rounded-xl border border-indigo-200 shadow-xs flex items-center justify-between">
-              <div>
-                <span className="text-xs text-indigo-700 font-bold block">⚖️ იურიდიულში გადაცემული</span>
-                <span className="text-2xl font-extrabold font-mono text-indigo-950 mt-1 block">
-                  {riskZoneSummary.inLitigationCount} საქმე
-                </span>
-                <span className="text-[11px] text-indigo-600 font-mono mt-0.5 block">
-                  აქტიური წარმოება
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
-                <span className="material-symbols-outlined text-[22px]">gavel</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 3. Comprehensive Expandable Filter Panel */}
+          {/* 2. Comprehensive Expandable Filter Panel */}
           {isRiskZoneFilterPanelOpen && (
             <div className="p-4 rounded-xl bg-rose-50/50 border border-rose-200 space-y-4 animate-fadeIn">
               <div className="flex items-center justify-between pb-2 border-b border-rose-200">
@@ -6403,23 +6477,21 @@ export default function AnalystPage() {
                   </div>
                 </div>
 
-                {/* ვადაგადაცილება (Min - Max დღე) */}
+                {/* ვალის წარმოქმნის თარიღი (დან - მდე) */}
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">ვადაგადაცილება (დღე):</label>
+                  <label className="block text-slate-600 font-semibold mb-1">ვალის წარმოქმნის თარიღი:</label>
                   <div className="grid grid-cols-2 gap-1.5">
                     <input
-                      type="number"
-                      value={rzFilterMinOverdue}
-                      onChange={(e) => setRzFilterMinOverdue(e.target.value)}
-                      placeholder="Min დღე"
-                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-rose-500 font-mono"
+                      type="date"
+                      value={rzFilterOriginationFrom}
+                      onChange={(e) => setRzFilterOriginationFrom(e.target.value)}
+                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-rose-500 font-mono text-[11px]"
                     />
                     <input
-                      type="number"
-                      value={rzFilterMaxOverdue}
-                      onChange={(e) => setRzFilterMaxOverdue(e.target.value)}
-                      placeholder="Max დღე"
-                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-rose-500 font-mono"
+                      type="date"
+                      value={rzFilterOriginationTo}
+                      onChange={(e) => setRzFilterOriginationTo(e.target.value)}
+                      className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-rose-500 font-mono text-[11px]"
                     />
                   </div>
                 </div>
@@ -6631,7 +6703,7 @@ export default function AnalystPage() {
                     <th className="py-3 px-4">პ/ნ / ს/კ</th>
                     <th className="py-3 px-4">კრედიტორი</th>
                     <th className="py-3 px-4">დავალიანება (GEL)</th>
-                    <th className="py-3 px-4">ვადაგადაცილება</th>
+                    <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                     <th className="py-3 px-4">ხანდაზმულობამდე</th>
                     <th className="py-3 px-4">რისკის დონე</th>
                     <th className="py-3 px-4 text-right">ოპერატიული ქმედება</th>
@@ -6685,17 +6757,20 @@ export default function AnalystPage() {
                         <td className="py-3 px-4 font-extrabold font-mono text-slate-900">
                           {claim.amount.toLocaleString()} ₾
                         </td>
-                        <td className="py-3 px-4 font-mono text-rose-600 font-medium">
-                          {claim.daysOverdue} დღე
+                        <td
+                          className="py-3 px-4 font-mono text-slate-700 font-medium whitespace-nowrap"
+                          title={claim.statuteExpiredAt ? `3-წლიანი ხანდაზმულობის თარიღი: ${claim.statuteExpiredAt}` : undefined}
+                        >
+                          {claim.debtOriginationDate || '—'}
                         </td>
                         <td className="py-3 px-4">
                           <span
                             className={`px-2 py-0.5 rounded font-mono font-bold text-[11px] ${
-                              claim.daysRemaining <= 30
-                                ? 'bg-rose-100 text-rose-800 animate-pulse'
+                              claim.daysRemaining < 30
+                                ? 'bg-rose-100 text-rose-800 border border-rose-200 animate-pulse'
                                 : claim.daysRemaining <= 90
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-yellow-100 text-yellow-800'
+                                ? 'bg-yellow-100 text-yellow-800 border border-yellow-300'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
                             }`}
                           >
                             {claim.daysRemaining} დღე
@@ -7070,7 +7145,9 @@ export default function AnalystPage() {
             <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-700">
               <span>ხანდაზმული კონსიგნაციების რეესტრი ({filteredExpiredConsignments.length})</span>
               <span className="text-[11px] text-slate-500 font-mono">
-                ვადაგადაცილების კლებადობით
+                {expiredSortOrder === 'desc'
+                  ? 'ხანდაზმულობის თარიღით: უახლესიდან უძველესამდე'
+                  : 'ხანდაზმულობის თარიღით: უძველესიდან უახლესამდე'}
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -7102,6 +7179,40 @@ export default function AnalystPage() {
                     <th className="py-3 px-4">დავალიანება (GEL)</th>
                     <th className="py-3 px-4">ვადაგადაცილება</th>
                     <th className="py-3 px-4">კონსიგნაციის №</th>
+                    <th className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => setExpiredSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                        className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-amber-800 transition cursor-pointer select-none group whitespace-nowrap"
+                        title={
+                          expiredSortOrder === 'desc'
+                            ? 'ხანდაზმულ კონსიგნაციად გადასვლის თარიღი • დალაგებულია უახლესიდან უძველესამდე (დააჭირეთ შესაცვლელად)'
+                            : 'ხანდაზმულ კონსიგნაციად გადასვლის თარიღი • დალაგებულია უძველესიდან უახლესამდე (დააჭირეთ შესაცვლელად)'
+                        }
+                      >
+                        <span>ხანდაზმულობის თარიღი</span>
+                        <span className="inline-flex flex-col leading-none -space-y-1.5">
+                          <span
+                            className={`material-symbols-outlined text-[14px] ${
+                              expiredSortOrder === 'asc'
+                                ? 'text-amber-700'
+                                : 'text-slate-300 group-hover:text-slate-400'
+                            }`}
+                          >
+                            arrow_drop_up
+                          </span>
+                          <span
+                            className={`material-symbols-outlined text-[14px] ${
+                              expiredSortOrder === 'desc'
+                                ? 'text-amber-700'
+                                : 'text-slate-300 group-hover:text-slate-400'
+                            }`}
+                          >
+                            arrow_drop_down
+                          </span>
+                        </span>
+                      </button>
+                    </th>
                     <th className="py-3 px-4">ხანდაზმულობის სტატუსი</th>
                     <th className="py-3 px-4 text-right">ოპერატიული ქმედება</th>
                   </tr>
@@ -7109,7 +7220,7 @@ export default function AnalystPage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredExpiredConsignments.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="text-center py-12 text-slate-400 text-xs">
+                      <td colSpan={11} className="text-center py-12 text-slate-400 text-xs">
                         მითითებული ფილტრით ხანდაზმული კონსიგნაციები არ მოიძებნა.
                       </td>
                     </tr>
@@ -7157,6 +7268,19 @@ export default function AnalystPage() {
                         </td>
                         <td className="py-3 px-4 font-mono text-slate-700 text-[11px]">
                           {item.consignNumber}
+                        </td>
+                        <td
+                          className="py-3 px-4 font-mono whitespace-nowrap"
+                          title={
+                            item.debtOriginationDate
+                              ? `ვალის წარმოქმნის თარიღი: ${item.debtOriginationDate} (3-წლიანი ვადა ამოიწურა: ${item.expiredAt || '—'})`
+                              : undefined
+                          }
+                        >
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-semibold text-[11px]">
+                            <span className="material-symbols-outlined text-[13px] text-amber-700">event</span>
+                            {item.expiredAt || '—'}
+                          </span>
                         </td>
                         <td className="py-3 px-4">
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-700 text-white">
@@ -8069,10 +8193,30 @@ export default function AnalystPage() {
     const creditor = d.creditorName || 'შპს ალფა ფინანსი';
     const agreement = d.agreementNumber || 'AGR-99214';
     const ratingGrade = d.ratingGrade || (overdue > 60 ? 'Grade C' : overdue > 0 ? 'Grade B' : 'Grade A');
+    const uploadedDocs = (() => {
+      const rawSources: any[] = [];
+      if (Array.isArray(d.supportingDocuments)) rawSources.push(...d.supportingDocuments);
+      const matchedCred = excelCreditors.find(
+        (cr: any) =>
+          (creditor && cr.name === creditor) ||
+          (d.creditorTaxId && (cr.taxId === d.creditorTaxId || cr.personalId === d.creditorTaxId))
+      );
+      if (Array.isArray(matchedCred?.supportingDocuments)) {
+        rawSources.push(...matchedCred.supportingDocuments);
+      }
+      const seen = new Set<string>();
+      return rawSources.filter((doc: any) => {
+        if (!doc) return false;
+        const key = String(doc.fileUrl || doc.id || doc.fileName || doc.name || doc.title || '');
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    })();
 
     return (
       <div
-        className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-5"
+        className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-2 sm:p-4"
         role="dialog"
         aria-modal="true"
       >
@@ -8083,7 +8227,7 @@ export default function AnalystPage() {
         />
 
         {/* Modal Window Container */}
-        <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
+        <div className="relative w-full max-w-[95vw] xl:max-w-7xl min-h-[78vh] max-h-[94vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
             <div className="flex items-center gap-3.5">
@@ -8127,11 +8271,11 @@ export default function AnalystPage() {
           </div>
 
           {/* Sub-Tabs Bar */}
-          <div className="bg-slate-100 border-b border-slate-200 px-5 flex items-center gap-2 overflow-x-auto shrink-0 py-2">
+          <div className="bg-slate-100 border-b border-slate-200 px-5 flex flex-wrap items-center gap-1.5 shrink-0 py-2">
             {[
               { id: 'summary', label: '📋 ზოგადი & ბალანსი', icon: 'account_balance_wallet' },
               { id: 'schedule', label: '📅 დაფარვის ოფიციალური გრაფიკი', icon: 'calendar_month' },
-              { id: 'documents', label: '📑 წარმოშობის საფუძველი & RS.GE', icon: 'verified' },
+              { id: 'documents', label: '📑 ატვირთული დოკუმენტები', icon: 'folder_open' },
               { id: 'receipts', label: '🧾 გადახდის დოკუმენტები', icon: 'receipt_long' },
               { id: 'chronology', label: '📈 გადახდების ქრონოლოგია', icon: 'insights' },
             ].map((tab) => (
@@ -8543,101 +8687,100 @@ export default function AnalystPage() {
               );
             })()}
 
-            {/* TAB 3: 📑 წარმოშობის საფუძველი & RS.GE */}
+            {/* TAB 3: 📑 ატვირთული დოკუმენტები */}
             {debtorCaseFileTab === 'documents' && (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
-                  <div className="flex items-center gap-2 text-blue-950 font-bold text-sm">
-                    <span className="material-symbols-outlined text-blue-700">verified_user</span>
-                    <span>დავალიანების დამადასტურებელი დოკუმენტაცია — დამოწმებულია debitinfo.ge-ის მიერ</span>
+              <div className="space-y-3">
+                {uploadedDocs.length === 0 ? (
+                  <div className="p-8 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-center space-y-1.5">
+                    <span className="material-symbols-outlined text-3xl text-slate-400">folder_off</span>
+                    <p className="text-xs font-semibold text-slate-600">
+                      ამ საქმეზე ატვირთული დოკუმენტები არ მოიძებნა.
+                    </p>
                   </div>
-                  <p className="text-xs text-blue-800 mt-1">
-                    საფუძველი: ხელშეკრულება & RS.GE სასაქონლო ზედნადებები და მიღება-ჩაბარების აქტები
-                  </p>
-                </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {uploadedDocs.map((doc: any, idx: number) => {
+                      const docDisplayName = doc.name || doc.fileName || doc.title || `დოკუმენტი #${idx + 1}`;
+                      const lowerName = String(doc.fileName || docDisplayName).toLowerCase();
+                      const isPdf = lowerName.endsWith('.pdf') || String(doc.fileType || '').includes('pdf');
+                      const isExcel =
+                        lowerName.endsWith('.xlsx') ||
+                        lowerName.endsWith('.xls') ||
+                        lowerName.endsWith('.csv');
+                      const isWord = lowerName.endsWith('.docx') || lowerName.endsWith('.doc');
+                      const isImage =
+                        lowerName.endsWith('.png') ||
+                        lowerName.endsWith('.jpg') ||
+                        lowerName.endsWith('.jpeg') ||
+                        lowerName.endsWith('.webp') ||
+                        String(doc.fileType || '').startsWith('image/');
+                      const iconBox = isPdf
+                        ? 'bg-rose-50 text-rose-700'
+                        : isExcel
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isWord
+                        ? 'bg-blue-50 text-blue-700'
+                        : isImage
+                        ? 'bg-violet-50 text-violet-700'
+                        : 'bg-slate-100 text-slate-700';
+                      const iconName = isPdf
+                        ? 'picture_as_pdf'
+                        : isExcel
+                        ? 'table_view'
+                        : isWord
+                        ? 'article'
+                        : isImage
+                        ? 'image'
+                        : 'description';
+                      const resolvedHref = doc.fileUrl ? resolveMediaUrl(doc.fileUrl) : '';
+                      const docSize = doc.sizeFormatted || doc.fileSize || '';
+                      const metaParts = [
+                        doc.fileName && doc.fileName !== docDisplayName ? doc.fileName : '',
+                        docSize,
+                        doc.uploadedAt ? `ატვირთულია: ${doc.uploadedAt}` : '',
+                      ].filter(Boolean);
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Doc 1: RS.GE Waybill */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center font-bold mb-2.5">
-                        <span className="material-symbols-outlined text-2xl">description</span>
-                      </div>
-                      <h5 className="font-bold text-xs text-slate-900 leading-snug">
-                        სასაქონლო ზედნადები (RS.GE #WAYBILL-8841)
-                      </h5>
-                      <p className="text-[11px] font-mono text-slate-500 mt-1">
-                        rs_waybill_8841.pdf • 1.2 MB
-                      </p>
-                      <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-medium mt-2">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        <span>RS.GE ელექტრონულად დამოწმებული</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => alert('RS.GE სასაქონლო ზედნადების PDF იხსნება...')}
-                      className="w-full py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[16px] text-blue-600">visibility</span>
-                      <span>დოკუმენტის ნახვა (PDF)</span>
-                    </button>
-                  </div>
+                      return (
+                        <div
+                          key={doc.id || `${docDisplayName}-${idx}`}
+                          className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 flex flex-col justify-between"
+                        >
+                          <div className="space-y-2">
+                            <div className={`w-10 h-10 rounded-lg ${iconBox} flex items-center justify-center font-bold`}>
+                              <span className="material-symbols-outlined text-2xl">{iconName}</span>
+                            </div>
+                            <h5 className="font-bold text-xs text-slate-900 leading-snug break-all" title={docDisplayName}>
+                              {docDisplayName}
+                            </h5>
+                            {metaParts.length > 0 && (
+                              <p className="text-[11px] font-mono text-slate-500 break-all">
+                                {metaParts.join(' • ')}
+                              </p>
+                            )}
+                          </div>
 
-                  {/* Doc 2: Turnover Card Excel */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold mb-2.5">
-                        <span className="material-symbols-outlined text-2xl">table_view</span>
-                      </div>
-                      <h5 className="font-bold text-xs text-slate-900 leading-snug">
-                        ბრუნვითი ბარათი / ანგარიშსწორების რეესტრი
-                      </h5>
-                      <p className="text-[11px] font-mono text-slate-500 mt-1">
-                        brunviti_barati_2024.xlsx • 480 KB
-                      </p>
-                      <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-medium mt-2">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        <span>დამოწმებულია ბუღალტერიის მიერ</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => alert('ბრუნვითი ბარათის Excel (.xlsx) ფაილი იტვირთება...')}
-                      className="w-full py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[16px] text-emerald-600">download</span>
-                      <span>Excel ჩამოტვირთვა</span>
-                    </button>
+                          {resolvedHref ? (
+                            <a
+                              href={resolvedHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-full py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                            >
+                              <span className="material-symbols-outlined text-[16px] text-blue-600">
+                                {isExcel || isWord ? 'download' : 'visibility'}
+                              </span>
+                              <span>{isExcel || isWord ? 'ჩამოტვირთვა' : 'დოკუმენტის ნახვა'}</span>
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-medium text-center py-1.5">
+                              ფაილის ბმული მიუწვდომელია
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  {/* Doc 3: Contract & Acceptance Act */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 flex flex-col justify-between">
-                    <div>
-                      <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold mb-2.5">
-                        <span className="material-symbols-outlined text-2xl">gavel</span>
-                      </div>
-                      <h5 className="font-bold text-xs text-slate-900 leading-snug">
-                        ხელშეკრულება & მიღება-ჩაბარების აქტი #AGR-8841
-                      </h5>
-                      <p className="text-[11px] font-mono text-slate-500 mt-1">
-                        khelshekruleba_8841.pdf • 2.4 MB
-                      </p>
-                      <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-medium mt-2">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        <span>ორმხრივად დამოწმებული</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => alert('ხელშეკრულებისა და მიღება-ჩაბარების აქტის PDF იხსნება...')}
-                      className="w-full py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[16px] text-blue-600">visibility</span>
-                      <span>დოკუმენტის ნახვა (PDF)</span>
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 

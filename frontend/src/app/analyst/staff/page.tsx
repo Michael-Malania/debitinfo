@@ -225,8 +225,8 @@ export default function StaffRegistryPage() {
     switch (role) {
       case 'OPERATOR':
         return {
-          title: 'ქოლ-ცენტრი & კრედიტ მენეჯერები',
-          badge: 'Call Center & CRM',
+          title: 'კრედიტ მენეჯერები',
+          badge: '',
           color: 'blue',
           icon: 'support_agent',
         };
@@ -555,7 +555,7 @@ export default function StaffRegistryPage() {
                     }`}
                   >
                     <span className="material-symbols-outlined text-base">support_agent</span>
-                    <span>📞 ქალ-ცენტრი & კრედიტ-მენეჯერები</span>
+                    <span>📞 კრედიტ მენეჯერები</span>
                   </button>
 
                   <button
@@ -751,7 +751,7 @@ export default function StaffRegistryPage() {
                       <div className="bg-white p-4 rounded-xl border border-slate-200">
                         <div className="text-xs text-slate-500 font-semibold">სულ ვიზიტები</div>
                         <div className="text-xl font-bold font-mono text-slate-900 mt-1">48</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">დაგეგმილი ინსპექცია</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">დაგეგმილი ვიზიტი</div>
                       </div>
                       <div className="bg-white p-4 rounded-xl border border-slate-200">
                         <div className="text-xs text-slate-500 font-semibold">შედგენილი აქტები</div>
@@ -925,7 +925,7 @@ export default function StaffRegistryPage() {
                             <span className="text-2xl font-bold font-mono text-blue-950 mt-1 block">
                               {selectedStaff.metrics?.totalCalls || 0}
                             </span>
-                            <span className="text-[10px] text-blue-700">ქალ-ცენტრის ჟურნალი</span>
+                            <span className="text-[10px] text-blue-700">ზარების ჟურნალი</span>
                           </div>
                           <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/60">
                             <span className="text-[11px] text-emerald-900 block font-medium">გადახდის დაპირება (PTP)</span>
@@ -991,7 +991,7 @@ export default function StaffRegistryPage() {
                             <span className="text-2xl font-bold font-mono text-blue-950 mt-1 block">
                               {selectedStaff.metrics?.totalVisits || 0}
                             </span>
-                            <span className="text-[10px] text-blue-700">საველე ინსპექცია</span>
+                            <span className="text-[10px] text-blue-700">ვიზიტები</span>
                           </div>
                           <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200/60">
                             <span className="text-[11px] text-emerald-900 block font-medium">ჩაბარებული / შედგა</span>

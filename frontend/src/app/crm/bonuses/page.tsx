@@ -6,8 +6,8 @@ export default function CrmBonusesPage() {
   return (
     <RoleBonusesPageShell
       role="OPERATOR"
-      portalTitle="კრედიტ მენეჯერი (CRM & ქოლ-ცენტრი)"
-      portalSubtitle="კრედიტ მენეჯერი & CRM კონსოლი"
+      portalTitle="კრედიტ მენეჯერი"
+      portalSubtitle="კრედიტ მენეჯერის კონსოლი"
       portalIcon="support_agent"
       homeHref="/crm"
       homeLabel="სამუშაო რეესტრი"

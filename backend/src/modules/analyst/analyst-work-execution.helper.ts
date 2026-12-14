@@ -101,7 +101,7 @@ export const STAFF_EXECUTION_ROLE_META: Record<
     role: 'OPERATOR',
     roleTitleKa: 'კრედიტ მენეჯერი',
     portalRoute: '/crm',
-    portalLabelKa: 'CRM & ქოლ-ცენტრი',
+    portalLabelKa: 'კრედიტ მენეჯერის პორტალი',
     dutyFocusKa: 'ჩანიშნული და განხორციელებული ზარები, შეთანხმებები, გრაფიკები, დაპირებები და კომენტარები',
   },
   LEGAL: {
@@ -387,7 +387,7 @@ function buildFieldOfficerTasks(
       criterionTone: primaryMeta.tone,
       criteriaKeys,
       dutyType: 'FIELD_VISIT',
-      dutyTypeLabelKa: 'საველე ვიზიტი',
+      dutyTypeLabelKa: 'ვიზიტი',
       title: `ვიზიტი: ${debtorName}`,
       referenceCode: v.claim?.caseNumber || 'N/A',
       creditorName,

@@ -849,7 +849,7 @@ export default function HrPage() {
                       <option value="ALL">ყველა პოზიცია</option>
                       <option value="ANALYST">ანალიტიკოსი</option>
                       <option value="LEGAL">იურისტი</option>
-                      <option value="OPERATOR">კრედიტ მენეჯერი (CRM)</option>
+                      <option value="OPERATOR">კრედიტ მენეჯერი</option>
                       <option value="FIELD_OFFICER">ვიზიტორი</option>
                       <option value="ACCOUNTANT">მთავარი ბუღალტერი</option>
                       <option value="CONTENT_MANAGER">კონტენტ მენეჯერი (CMS)</option>
@@ -1012,7 +1012,7 @@ export default function HrPage() {
                     { key: 'ALL', label: `ყველა (${staffList.length})` },
                     { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
                     { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
-                    { key: 'OPERATOR', label: `ქოლ-ცენტრი (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
+                    { key: 'OPERATOR', label: `კრედიტ მენეჯერები (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
                     { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
                     { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
                     { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },

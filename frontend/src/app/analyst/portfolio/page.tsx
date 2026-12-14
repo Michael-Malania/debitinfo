@@ -262,14 +262,14 @@ export default function PortfolioDispatchPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">ქოლ-ცენტრი &amp; CRM</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">კრედიტ მენეჯერი</span>
               <span className="material-symbols-outlined text-blue-600 text-[20px]">support_agent</span>
             </div>
             <div className="text-2xl font-bold text-slate-900 font-mono">
               {workloadStats?.OPERATOR || 0}{' '}
               <span className="text-xs font-sans text-slate-500 font-normal">აქტიური საქმე</span>
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">კრედიტ-მენეჯერების სამუშაო დატვირთვა</div>
+            <div className="text-[11px] text-slate-400 mt-1">კრედიტ მენეჯერების სამუშაო დატვირთვა</div>
           </div>
 
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs">
@@ -286,14 +286,14 @@ export default function PortfolioDispatchPage() {
 
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs">
             <div className="flex items-center justify-between text-slate-500 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">საველე მონიტორინგი</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">ვიზიტორი</span>
               <span className="material-symbols-outlined text-emerald-600 text-[20px]">directions_walk</span>
             </div>
             <div className="text-2xl font-bold text-slate-900 font-mono">
               {workloadStats?.FIELD_OFFICER || 0}{' '}
               <span className="text-xs font-sans text-slate-500 font-normal">ვიზიტის დავალება</span>
             </div>
-            <div className="text-[11px] text-slate-400 mt-1">მისამართზე ინსპექცია &amp; ფოტოფიქსაცია</div>
+            <div className="text-[11px] text-slate-400 mt-1">მისამართზე ვიზიტი &amp; ფოტოფიქსაცია</div>
           </div>
 
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-2xs">
@@ -339,7 +339,7 @@ export default function PortfolioDispatchPage() {
                       className="bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 font-semibold text-[10px]"
                     >
                       <option value="ALL">ყველა როლი</option>
-                      <option value="OPERATOR">კრედიტ მენეჯერები (ქოლ-ცენტრი)</option>
+                      <option value="OPERATOR">კრედიტ მენეჯერები</option>
                       <option value="LEGAL">იურისტები</option>
                       <option value="FIELD_OFFICER">ვიზიტორები</option>
                     </select>

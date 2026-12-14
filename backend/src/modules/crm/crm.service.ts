@@ -282,7 +282,7 @@ export class CrmService implements OnModuleInit {
         claimId: claim.id,
         authorId: user.id,
         department: 'CALL_CENTER',
-        authorRoleTitle: `ქოლ-ცენტრის ოპერატორი - ${operatorName}`,
+        authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
         actionType: 'CALL_MADE',
         description: `სატელეფონო ზარი განხორციელდა. შედეგი: ${dispLabel}. ${
           dto.promisedAmount ? `შეთანხმებული თანხა: ${dto.promisedAmount} ₾ (ვადა: ${dto.promisedDate || 'უახლოეს დღეებში'}). ` : ''

@@ -190,7 +190,7 @@ export class VisitsService {
         department: 'FIELD_VISIT',
         authorRoleTitle: `ვიზიტორი - ${officerName}`,
         actionType: 'VISIT_COMPLETED',
-        description: `საველე ვიზიტის შედეგი: ${statusTitle}. ${dto.notes ? `ოქმი / შენიშვნა: ${dto.notes}` : ''}`,
+        description: `ვიზიტის შედეგი: ${statusTitle}. ${dto.notes ? `ოქმი / შენიშვნა: ${dto.notes}` : ''}`,
       },
     });
 

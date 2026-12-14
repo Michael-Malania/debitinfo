@@ -1391,7 +1391,7 @@ export default function CrmCaseModal({
                       )}
                       <p className="text-[11px] text-text-muted mt-1 flex items-center gap-1">
                         <span className="material-symbols-outlined text-[13px]">person</span>
-                        <span>ოპერატორი: {log.operatorName}</span>
+                        <span>კრედიტ მენეჯერი: {log.operatorName}</span>
                       </p>
                     </div>
                   ))
