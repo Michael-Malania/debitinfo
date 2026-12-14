@@ -1649,7 +1649,7 @@ export default function HrPage() {
                         </div>
                         <div className="text-left">
                           <div className="text-xs font-bold text-text-primary flex items-center gap-1.5 flex-wrap">
-                            <span>4. დოკუმენტური მასალა ({GENDER_LABELS_KA[newGender]})</span>
+                            <span>4. დოკუმენტური მასალა</span>
                             <span className="text-[10px] font-normal text-primary bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded font-mono">
                               ატვირთულია: {newDocuments.length} ფაილი
                             </span>
