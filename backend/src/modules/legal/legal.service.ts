@@ -41,6 +41,43 @@ export interface AddDocumentDto {
 
 @Injectable()
 export class LegalService {
+  private static readonly CASE_INCLUDE = {
+    claim: {
+      include: {
+        debtor: {
+          include: {
+            companyProfile: true,
+            individualProfile: true,
+          },
+        },
+        creditor: {
+          include: {
+            companyProfile: true,
+            individualProfile: true,
+          },
+        },
+      },
+    },
+    assignedLawyer: {
+      include: {
+        staffProfile: true,
+      },
+    },
+    documents: {
+      orderBy: { createdAt: 'desc' as const },
+    },
+    timelineEvents: {
+      orderBy: { createdAt: 'desc' as const },
+      include: {
+        author: {
+          include: {
+            staffProfile: true,
+          },
+        },
+      },
+    },
+  };
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly r2Storage: R2StorageService,
@@ -111,42 +148,7 @@ export class LegalService {
 
     const cases = await this.prisma.legalCase.findMany({
       where,
-      include: {
-        claim: {
-          include: {
-            debtor: {
-              include: {
-                companyProfile: true,
-                individualProfile: true,
-              },
-            },
-            creditor: {
-              include: {
-                companyProfile: true,
-                individualProfile: true,
-              },
-            },
-          },
-        },
-        assignedLawyer: {
-          include: {
-            staffProfile: true,
-          },
-        },
-        documents: {
-          orderBy: { createdAt: 'desc' },
-        },
-        timelineEvents: {
-          orderBy: { createdAt: 'desc' },
-          include: {
-            author: {
-              include: {
-                staffProfile: true,
-              },
-            },
-          },
-        },
-      },
+      include: LegalService.CASE_INCLUDE,
       orderBy: [
         { priority: 'asc' }, // HIGH comes first alphabetically
         { createdAt: 'desc' },
@@ -165,42 +167,7 @@ export class LegalService {
       where: {
         OR: [{ id }, { caseNumber: id }],
       },
-      include: {
-        claim: {
-          include: {
-            debtor: {
-              include: {
-                companyProfile: true,
-                individualProfile: true,
-              },
-            },
-            creditor: {
-              include: {
-                companyProfile: true,
-                individualProfile: true,
-              },
-            },
-          },
-        },
-        assignedLawyer: {
-          include: {
-            staffProfile: true,
-          },
-        },
-        documents: {
-          orderBy: { createdAt: 'desc' },
-        },
-        timelineEvents: {
-          orderBy: { createdAt: 'desc' },
-          include: {
-            author: {
-              include: {
-                staffProfile: true,
-              },
-            },
-          },
-        },
-      },
+      include: LegalService.CASE_INCLUDE,
     });
 
     if (!legalCase) {
@@ -928,6 +895,19 @@ export class LegalService {
       ? `${creditorCompany.directorName || ''} ${creditorCompany.directorLastName || ''}`.trim()
       : '';
 
+    const initialAmount = Number(claim?.initialAmount || 0);
+    const remainingAmount = Number(claim?.remainingAmount || 0);
+    const penaltyAmount = Number(claim?.penaltyAmount || 0);
+    const founderName = company
+      ? `${company.founderFirstName || ''} ${company.founderLastName || ''}`.trim() || null
+      : null;
+    const resolvedSupportingDocs =
+      supportingDocuments !== undefined
+        ? supportingDocuments
+        : Array.isArray(claim?.supportingDocuments)
+          ? claim.supportingDocuments
+          : [];
+
     return {
       id: c.id,
       caseNumber: c.caseNumber,
@@ -1002,26 +982,32 @@ export class LegalService {
         directorEmail: company?.directorEmail || '',
         phone: debtor?.phone,
         email: debtor?.email,
+        isRsVerified: Boolean(debtor?.isRsVerified),
         hasMortgage: company?.hasMortgage || false,
         hasSequestration: company?.hasSequestration || c.hasSequestration || false,
       },
       // Financial amounts
       amounts: {
-        totalClaim: Number(claim?.remainingAmount || 0),
-        principalAmount: Number(claim?.initialAmount || 0),
-        penaltyAmount: Number(claim?.penaltyAmount || 0),
+        totalClaim: remainingAmount,
+        principalAmount: initialAmount,
+        penaltyAmount,
         daysOverdue: claim?.daysOverdue || 0,
         riskRating: claim?.rating || 'B',
         riskScore: claim?.riskScore || 50,
         currency: claim?.currency || 'GEL',
       },
+      verification: {
+        isRsVerified: Boolean(debtor?.isRsVerified),
+        isVatPayer: Boolean(company?.isVatPayer),
+        sourceFile: claim?.sourceFile || null,
+        branch: claim?.branch || null,
+        founderName,
+        founderPin: company?.founderPin || null,
+        supportingDocsCount: resolvedSupportingDocs.length,
+        legalDocsCount: (c.documents || []).length,
+      },
       documents: c.documents || [],
-      supportingDocuments:
-        supportingDocuments !== undefined
-          ? supportingDocuments
-          : Array.isArray(claim?.supportingDocuments)
-            ? claim.supportingDocuments
-            : [],
+      supportingDocuments: resolvedSupportingDocs,
       timelineEvents: (c.timelineEvents || []).map((t: any) => ({
         id: t.id,
         department: t.department,

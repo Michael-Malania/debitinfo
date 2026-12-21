@@ -3,9 +3,150 @@
 import React, { useState, useEffect } from 'react';
 import { DetailedLegalCase } from '@/types';
 import { legalService, resolveMediaUrl } from '@/services';
-import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+
+interface ProofFileLike {
+  id?: string;
+  name?: string;
+  title?: string;
+  fileName?: string;
+  fileUrl?: string;
+  fileType?: string;
+  fileSize?: string;
+  sizeFormatted?: string;
+  uploadedAt?: string;
+  createdAt?: string;
+  docType?: string;
+  documentType?: string;
+  category?: string;
+}
+
+function getProofFileVisuals(doc: ProofFileLike, idx: number) {
+  const displayName = doc.name || doc.title || doc.fileName || `დოკუმენტი #${idx + 1}`;
+  const lowerName = String(doc.fileName || displayName).toLowerCase();
+  const isPdf = lowerName.endsWith('.pdf') || String(doc.fileType || '').includes('pdf');
+  const isExcel =
+    lowerName.endsWith('.xlsx') ||
+    lowerName.endsWith('.xls') ||
+    lowerName.endsWith('.csv');
+  const isWord = lowerName.endsWith('.docx') || lowerName.endsWith('.doc');
+  const isImage =
+    lowerName.endsWith('.png') ||
+    lowerName.endsWith('.jpg') ||
+    lowerName.endsWith('.jpeg') ||
+    lowerName.endsWith('.webp') ||
+    String(doc.fileType || '').startsWith('image/');
+
+  const iconBadgeCls = isPdf
+    ? 'bg-rose-50 text-rose-700 border-rose-200'
+    : isExcel
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    : isWord
+    ? 'bg-blue-50 text-blue-700 border-blue-200'
+    : isImage
+    ? 'bg-violet-50 text-violet-700 border-violet-200'
+    : 'bg-slate-100 text-slate-700 border-slate-200';
+  const docIcon = isPdf
+    ? 'picture_as_pdf'
+    : isExcel
+    ? 'table_view'
+    : isWord
+    ? 'article'
+    : isImage
+    ? 'image'
+    : 'description';
+
+  const resolvedHref = doc.fileUrl ? resolveMediaUrl(doc.fileUrl) : '';
+  const docSize = doc.sizeFormatted || doc.fileSize || '';
+  const rawDate = doc.uploadedAt || doc.createdAt || '';
+  const metaParts = [
+    doc.fileName && doc.fileName !== displayName ? doc.fileName : '',
+    docSize,
+    rawDate ? String(rawDate).slice(0, 10) : '',
+  ].filter(Boolean);
+
+  return {
+    displayName,
+    isExcel,
+    isWord,
+    iconBadgeCls,
+    docIcon,
+    resolvedHref,
+    metaParts,
+  };
+}
+
+/** Shared row renderer for uploaded supporting/proof files. */
+function ProofFileRow({
+  doc,
+  idx,
+  compact = false,
+}: {
+  doc: ProofFileLike;
+  idx: number;
+  compact?: boolean;
+}) {
+  const {
+    displayName,
+    isExcel,
+    isWord,
+    iconBadgeCls,
+    docIcon,
+    resolvedHref,
+    metaParts,
+  } = getProofFileVisuals(doc, idx);
+
+  return (
+    <div
+      className={`${
+        compact ? 'p-2.5 rounded-lg gap-2' : 'p-2.5 sm:p-3 rounded-xl gap-2.5'
+      } bg-white border border-slate-200 hover:border-slate-300 flex items-center justify-between transition`}
+    >
+      <div className={`flex items-center min-w-0 flex-1 ${compact ? 'gap-2' : 'gap-2.5'}`}>
+        <div
+          className={`${
+            compact ? 'size-7 rounded-md' : 'size-8 rounded-lg'
+          } border flex items-center justify-center shrink-0 ${iconBadgeCls}`}
+        >
+          <span
+            className={`material-symbols-outlined ${compact ? 'text-[15px]' : 'text-[17px]'}`}
+          >
+            {docIcon}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <span className="text-xs font-bold text-slate-800 block truncate" title={displayName}>
+            {displayName}
+          </span>
+          {metaParts.length > 0 && (
+            <span className="text-[10px] font-mono text-slate-500 block truncate">
+              {metaParts.join(' • ')}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {resolvedHref ? (
+        <a
+          href={resolvedHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`inline-flex items-center gap-1 ${
+            compact ? 'px-2 py-1 rounded' : 'px-2.5 py-1 rounded-md'
+          } bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-semibold shrink-0 transition`}
+        >
+          <span className="material-symbols-outlined text-[14px]">
+            {isExcel || isWord ? 'download' : 'visibility'}
+          </span>
+          <span>{isExcel || isWord ? 'ჩამოტვირთვა' : 'ნახვა'}</span>
+        </a>
+      ) : (
+        <span className="text-[10px] text-slate-400 shrink-0">ფაილი არაა</span>
+      )}
+    </div>
+  );
+}
 
 const COURT_INSTANCE_OPTIONS = [
   'პირველი ინსტანცია',
@@ -23,13 +164,6 @@ const DOC_FOLDERS = [
     iconCls: 'text-blue-600',
   },
   {
-    id: 'PAYMENT_RECEIPT',
-    label: 'ბაჟის გადახდის ქვითარი',
-    icon: 'receipt_long',
-    chipCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    iconCls: 'text-emerald-600',
-  },
-  {
     id: 'COURT_RULING',
     label: 'სასამართლო განჩინება / გადაწყვეტილება',
     icon: 'balance',
@@ -42,13 +176,6 @@ const DOC_FOLDERS = [
     icon: 'policy',
     chipCls: 'bg-amber-50 text-amber-800 border-amber-200',
     iconCls: 'text-amber-600',
-  },
-  {
-    id: 'WARNING_LETTER',
-    label: 'ოფიციალური გაფრთხილება',
-    icon: 'mail',
-    chipCls: 'bg-rose-50 text-rose-700 border-rose-200',
-    iconCls: 'text-rose-600',
   },
   {
     id: 'OTHER',
@@ -112,9 +239,14 @@ export default function LegalCaseModal({
   const [savingNote, setSavingNote] = useState(false);
   const [localToast, setLocalToast] = useState<string | null>(null);
   const prevCaseIdRef = React.useRef<string | null>(null);
+  const onCaseUpdatedRef = React.useRef(onCaseUpdated);
+  onCaseUpdatedRef.current = onCaseUpdated;
 
   useEffect(() => {
-    if (!legalCase) return;
+    if (!legalCase) {
+      prevCaseIdRef.current = null;
+      return;
+    }
     setNextHearingDate(
       legalCase.nextHearingDate ? String(legalCase.nextHearingDate).slice(0, 10) : ''
     );
@@ -133,6 +265,25 @@ export default function LegalCaseModal({
       setLocalToast(null);
     }
   }, [legalCase]);
+
+  const activeCaseId = legalCase?.id || null;
+  useEffect(() => {
+    if (!activeCaseId) return;
+    let cancelled = false;
+    legalService
+      .getCaseById(activeCaseId)
+      .then((fresh) => {
+        if (!cancelled && fresh) {
+          onCaseUpdatedRef.current(fresh);
+        }
+      })
+      .catch(() => {
+        // Keep current case data if background refresh fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCaseId]);
 
   if (!legalCase) return null;
 
@@ -672,94 +823,9 @@ export default function LegalCaseModal({
           </div>
         ) : (
           <div className="space-y-2">
-            {supportingDocs.map((doc, idx) => {
-              const displayName =
-                doc.name || doc.title || doc.fileName || `დოკუმენტი #${idx + 1}`;
-              const lowerName = String(doc.fileName || displayName).toLowerCase();
-              const isPdf = lowerName.endsWith('.pdf') || String(doc.fileType || '').includes('pdf');
-              const isExcel =
-                lowerName.endsWith('.xlsx') ||
-                lowerName.endsWith('.xls') ||
-                lowerName.endsWith('.csv');
-              const isWord = lowerName.endsWith('.docx') || lowerName.endsWith('.doc');
-              const isImage =
-                lowerName.endsWith('.png') ||
-                lowerName.endsWith('.jpg') ||
-                lowerName.endsWith('.jpeg') ||
-                lowerName.endsWith('.webp') ||
-                String(doc.fileType || '').startsWith('image/');
-
-              const iconBadgeCls = isPdf
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : isExcel
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : isWord
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                : isImage
-                ? 'bg-violet-50 text-violet-700 border-violet-200'
-                : 'bg-slate-100 text-slate-700 border-slate-200';
-              const docIcon = isPdf
-                ? 'picture_as_pdf'
-                : isExcel
-                ? 'table_view'
-                : isWord
-                ? 'article'
-                : isImage
-                ? 'image'
-                : 'description';
-
-              const resolvedHref = doc.fileUrl ? resolveMediaUrl(doc.fileUrl) : '';
-              const docSize = doc.sizeFormatted || doc.fileSize || '';
-              const metaParts = [
-                doc.fileName && doc.fileName !== displayName ? doc.fileName : '',
-                docSize,
-                doc.uploadedAt ? String(doc.uploadedAt).slice(0, 10) : '',
-              ].filter(Boolean);
-
-              return (
-                <div
-                  key={doc.id || `${displayName}-${idx}`}
-                  className="p-2.5 sm:p-3 rounded-xl bg-white border border-slate-200 hover:border-slate-300 flex items-center justify-between gap-2.5 transition"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div
-                      className={`size-8 rounded-lg border flex items-center justify-center shrink-0 ${iconBadgeCls}`}
-                    >
-                      <span className="material-symbols-outlined text-[17px]">{docIcon}</span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span
-                        className="text-xs font-bold text-slate-800 block truncate"
-                        title={displayName}
-                      >
-                        {displayName}
-                      </span>
-                      {metaParts.length > 0 && (
-                        <span className="text-[10px] font-mono text-slate-500 block truncate">
-                          {metaParts.join(' • ')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {resolvedHref ? (
-                    <a
-                      href={resolvedHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-semibold shrink-0 transition"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">
-                        {isExcel || isWord ? 'download' : 'visibility'}
-                      </span>
-                      <span>{isExcel || isWord ? 'ჩამოტვირთვა' : 'ნახვა'}</span>
-                    </a>
-                  ) : (
-                    <span className="text-[10px] text-slate-400 shrink-0">ფაილი არაა</span>
-                  )}
-                </div>
-              );
-            })}
+            {supportingDocs.map((doc, idx) => (
+              <ProofFileRow key={doc.id || `${doc.name || doc.fileName || idx}-${idx}`} doc={doc} idx={idx} />
+            ))}
           </div>
         )}
       </div>
@@ -768,7 +834,7 @@ export default function LegalCaseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
@@ -777,7 +843,7 @@ export default function LegalCaseModal({
         onClick={onClose}
       />
 
-      <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-[96vw] 2xl:max-w-[1600px] min-h-[82vh] max-h-[95vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-6 py-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
           <div className="flex items-start gap-4 min-w-0 flex-1">
@@ -1206,55 +1272,194 @@ export default function LegalCaseModal({
               )}
 
               {/* Identity & Contact Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-                  <div className="font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-blue-600 text-base">
-                      {legalCase.debtor.isCompany ? 'domain' : 'person'}
-                    </span>
-                    <span>მოვალის საიდენტიფიკაციო მონაცემები</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <span className="text-slate-500 block">იურიდიული მისამართი:</span>
-                      <span className="font-semibold text-slate-900">
-                        {legalCase.debtor.legalAddress || '—'}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                    <div className="font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-blue-600 text-base">
+                        {legalCase.debtor.isCompany ? 'domain' : 'person'}
                       </span>
+                      <span>მოვალის საიდენტიფიკაციო მონაცემები</span>
                     </div>
-                    <div>
-                      <span className="text-slate-500 block">ფაქტობრივი მისამართი:</span>
-                      <span className="font-semibold text-slate-900">
-                        {legalCase.debtor.actualAddress || '—'}
-                      </span>
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <span className="text-slate-500 block">იურიდიული მისამართი:</span>
+                        <span className="font-semibold text-slate-900">
+                          {legalCase.debtor.legalAddress || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">ფაქტობრივი მისამართი:</span>
+                        <span className="font-semibold text-slate-900">
+                          {legalCase.debtor.actualAddress || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">ტელეფონი:</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {legalCase.debtor.phone || '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">ელ-ფოსტა:</span>
+                        <span className="font-semibold text-blue-700 break-all">
+                          {legalCase.debtor.email || '—'}
+                        </span>
+                      </div>
+                      {legalCase.debtor.isCompany && (
+                        <>
+                          <div>
+                            <span className="text-slate-500 block">ხელმძღვანელი / დირექტორი:</span>
+                            <span className="font-semibold text-slate-900">
+                              {legalCase.debtor.directorName || '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 block">დირექტორის პ/ნ:</span>
+                            <span className="font-mono font-semibold text-slate-900">
+                              {legalCase.debtor.directorPin || '—'}
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div>
-                      <span className="text-slate-500 block">ტელეფონი:</span>
-                      <span className="font-mono font-semibold text-slate-900">
-                        {legalCase.debtor.phone || '—'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">ელ-ფოსტა:</span>
-                      <span className="font-semibold text-blue-700 break-all">
-                        {legalCase.debtor.email || '—'}
-                      </span>
-                    </div>
-                    {legalCase.debtor.isCompany && (
-                      <>
-                        <div>
-                          <span className="text-slate-500 block">ხელმძღვანელი / დირექტორი:</span>
-                          <span className="font-semibold text-slate-900">
-                            {legalCase.debtor.directorName || '—'}
-                          </span>
+
+                    {/* Real Debt Proof Files & Registry Evidence */}
+                    {(() => {
+                      const v = legalCase.verification;
+                      const supportingDocs: ProofFileLike[] = Array.isArray(legalCase.supportingDocuments)
+                        ? legalCase.supportingDocuments
+                        : [];
+                      const debtProofLegalDocs: ProofFileLike[] = (legalCase.documents || []).filter(
+                        (d) => d.documentType === 'CONTRACT' || d.documentType === 'RS_EXTRACT',
+                      );
+
+                      const seenProofKeys = new Set<string>();
+                      const attachedProofFiles = [...supportingDocs, ...debtProofLegalDocs].filter(
+                        (doc, idx) => {
+                          const key = String(
+                            doc.fileUrl || doc.id || doc.fileName || doc.name || doc.title || idx,
+                          );
+                          if (!key || seenProofKeys.has(key)) return false;
+                          seenProofKeys.add(key);
+                          return true;
+                        },
+                      );
+
+                      const hasPositiveBadges = Boolean(
+                        legalCase.debtor.hasMortgage || legalCase.debtor.hasSequestration,
+                      );
+
+                      return (
+                        <div className="pt-3 mt-2 border-t border-slate-200 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                              <span className="material-symbols-outlined text-blue-600 text-base">
+                                folder_open
+                              </span>
+                              <span>ვალის დამადასტურებელი ფაილები და საფუძველი</span>
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[11px] font-bold text-slate-700">
+                              {attachedProofFiles.length} ფაილი
+                            </span>
+                          </div>
+
+                          {/* Real Claim / Registry Metadata (only non-empty persisted fields) */}
+                          {(legalCase.agreementNumber ||
+                            legalCase.claimCaseNumber ||
+                            legalCase.debtOriginationDate ||
+                            v?.sourceFile ||
+                            v?.branch ||
+                            v?.founderName ||
+                            hasPositiveBadges) && (
+                            <div className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                {legalCase.agreementNumber && (
+                                  <div>
+                                    <span className="text-slate-500 block">ხელშეკრულება №:</span>
+                                    <span className="font-mono font-bold text-slate-900">
+                                      {legalCase.agreementNumber}
+                                    </span>
+                                  </div>
+                                )}
+                                {legalCase.claimCaseNumber && (
+                                  <div>
+                                    <span className="text-slate-500 block">მოთხოვნა №:</span>
+                                    <span className="font-mono font-bold text-slate-900">
+                                      #{legalCase.claimCaseNumber}
+                                    </span>
+                                  </div>
+                                )}
+                                {legalCase.debtOriginationDate && (
+                                  <div>
+                                    <span className="text-slate-500 block">ვალის წარმოქმნა:</span>
+                                    <span className="font-mono font-semibold text-slate-800">
+                                      {new Date(legalCase.debtOriginationDate).toLocaleDateString('ka-GE')}
+                                    </span>
+                                  </div>
+                                )}
+                                {v?.sourceFile && (
+                                  <div>
+                                    <span className="text-slate-500 block">წყარო ფაილი:</span>
+                                    <span className="font-mono font-semibold text-slate-800 break-all">
+                                      {v.sourceFile}
+                                    </span>
+                                  </div>
+                                )}
+                                {v?.branch && (
+                                  <div>
+                                    <span className="text-slate-500 block">ფილიალი:</span>
+                                    <span className="font-semibold text-slate-800">{v.branch}</span>
+                                  </div>
+                                )}
+                                {v?.founderName && (
+                                  <div>
+                                    <span className="text-slate-500 block">დამფუძნებელი:</span>
+                                    <span className="font-semibold text-slate-800">
+                                      {v.founderName}
+                                      {v.founderPin ? ` (${v.founderPin})` : ''}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              {hasPositiveBadges && (
+                                <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-100">
+                                  {legalCase.debtor.hasMortgage && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                      იპოთეკა / გირავნობა
+                                    </span>
+                                  )}
+                                  {legalCase.debtor.hasSequestration && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                      ყადაღა
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Actual Uploaded Proof Files Attached to this Claim/Debtor */}
+                          {attachedProofFiles.length === 0 ? (
+                            <div className="p-3 rounded-lg border border-dashed border-slate-300 bg-white/80 text-center text-slate-500 text-[11px]">
+                              ამ დებიტორზე დამადასტურებელი ფაილები ჯერ არ არის ატვირთული.
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {attachedProofFiles.map((doc, idx) => (
+                                <ProofFileRow
+                                  key={doc.id || `${doc.name || doc.fileName || idx}-${idx}`}
+                                  doc={doc}
+                                  idx={idx}
+                                  compact
+                                />
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        <div>
-                          <span className="text-slate-500 block">დირექტორის პ/ნ:</span>
-                          <span className="font-mono font-semibold text-slate-900">
-                            {legalCase.debtor.directorPin || '—'}
-                          </span>
-                        </div>
-                      </>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1272,16 +1477,6 @@ export default function LegalCaseModal({
                   )}
                 </div>
               </div>
-
-              <PaymentDocumentSubmitControl
-                claimId={legalCase.claimId}
-                caseNumber={legalCase.caseNumber}
-                debtorPersonalId={legalCase.debtor.identification}
-                debtorName={legalCase.debtor.name}
-                creditorName={legalCase.creditorName}
-                defaultAmount={legalCase.amounts.totalClaim}
-                title="გადახდის დოკუმენტის გაგზავნა ბუღალტერიაში (იურისტი -> ბუღალტერი)"
-              />
             </div>
           )}
 

@@ -178,6 +178,7 @@ export interface DetailedLegalCase {
     directorEmail?: string;
     phone?: string;
     email?: string;
+    isRsVerified?: boolean;
     hasMortgage?: boolean;
     hasSequestration?: boolean;
   };
@@ -189,6 +190,16 @@ export interface DetailedLegalCase {
     riskRating: string;
     riskScore: number;
     currency: string;
+  };
+  verification?: {
+    isRsVerified: boolean;
+    isVatPayer: boolean;
+    sourceFile?: string | null;
+    branch?: string | null;
+    founderName?: string | null;
+    founderPin?: string | null;
+    supportingDocsCount: number;
+    legalDocsCount: number;
   };
   documents: Array<{
     id: string;
