@@ -154,7 +154,10 @@ export class LegalService {
     });
 
     const bonusCfg = await this.getBonusConfig();
-    return cases.map((c) => this.formatCase(c, bonusCfg.bonusPercent));
+    const supportingMap = await this.resolveSupportingDocsForCases(cases);
+    return cases.map((c) =>
+      this.formatCase(c, bonusCfg.bonusPercent, supportingMap.get(c.id)),
+    );
   }
 
   async getCaseById(id: string) {
@@ -205,7 +208,8 @@ export class LegalService {
     }
 
     const bonusCfg = await this.getBonusConfig();
-    return this.formatCase(legalCase, bonusCfg.bonusPercent);
+    const supportingMap = await this.resolveSupportingDocsForCases([legalCase]);
+    return this.formatCase(legalCase, bonusCfg.bonusPercent, supportingMap.get(legalCase.id));
   }
 
   async updateCase(id: string, dto: UpdateLegalCaseDto, user?: any) {
@@ -444,6 +448,131 @@ export class LegalService {
     return doc;
   }
 
+  private async appendSupportingDocToClaimAndStaged(
+    legalCase: { id: string; claimId: string; claim?: any },
+    newDoc: Record<string, any>,
+  ) {
+    const claim = legalCase.claim;
+    const existingClaimDocs = Array.isArray(claim?.supportingDocuments)
+      ? (claim.supportingDocuments as any[])
+      : [];
+
+    await this.prisma.debtClaim.update({
+      where: { id: legalCase.claimId },
+      data: {
+        supportingDocuments: [...existingClaimDocs, newDoc],
+      },
+    });
+
+    // Keep matching staged debtor registry item synced if one exists
+    const debtorIdCode =
+      claim?.debtor?.companyProfile?.taxId ||
+      claim?.debtor?.individualProfile?.personalId ||
+      claim?.debtor?.personalId;
+
+    if (debtorIdCode) {
+      const stagedItems = await this.prisma.stagedRegistryItem.findMany({
+        where: {
+          type: 'DEBTOR',
+          OR: [{ personalId: debtorIdCode }, { taxId: debtorIdCode }],
+        },
+      });
+      for (const item of stagedItems) {
+        const existingStagedDocs = Array.isArray(item.supportingDocuments)
+          ? (item.supportingDocuments as any[])
+          : [];
+        await this.prisma.stagedRegistryItem.update({
+          where: { id: item.id },
+          data: {
+            supportingDocuments: [...existingStagedDocs, newDoc],
+          },
+        });
+      }
+    }
+
+    return await this.getCaseById(legalCase.id);
+  }
+
+  async addSupportingDocument(
+    id: string,
+    dto: { title: string; fileUrl: string },
+    user?: any,
+  ) {
+    const legalCase = await this.prisma.legalCase.findFirst({
+      where: { OR: [{ id }, { caseNumber: id }] },
+      include: {
+        claim: {
+          include: {
+            debtor: { include: { companyProfile: true, individualProfile: true } },
+          },
+        },
+      },
+    });
+
+    if (!legalCase) {
+      throw new NotFoundException(`Legal case ${id} not found`);
+    }
+    if (!dto?.title?.trim() || !dto?.fileUrl?.trim()) {
+      throw new BadRequestException('მიუთითეთ დოკუმენტის დასახელება და ბმული');
+    }
+
+    const cleanTitle = dto.title.trim();
+    const newDoc = {
+      id: `sup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanTitle,
+      title: cleanTitle,
+      fileName: cleanTitle,
+      fileUrl: dto.fileUrl.trim(),
+      sizeFormatted: 'URL',
+      fileSize: 'URL',
+      uploadedAt: new Date().toISOString().split('T')[0],
+      uploadedBy: user?.staffProfile?.fullName || user?.email || 'იურისტი',
+    };
+
+    return await this.appendSupportingDocToClaimAndStaged(legalCase, newDoc);
+  }
+
+  async uploadSupportingDocument(id: string, req: any, user?: any) {
+    const legalCase = await this.prisma.legalCase.findFirst({
+      where: { OR: [{ id }, { caseNumber: id }] },
+      include: {
+        claim: {
+          include: {
+            debtor: { include: { companyProfile: true, individualProfile: true } },
+          },
+        },
+      },
+    });
+
+    if (!legalCase) {
+      throw new NotFoundException(`Legal case ${id} not found`);
+    }
+
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: 'documents',
+      prefix: 'claim-proof',
+      defaultName: 'document.pdf',
+      missingFileMessage: 'ფაილი არ არის არჩეული',
+    });
+
+    const displayTitle = uploaded.fields.title?.trim() || uploaded.fileName;
+    const newDoc = {
+      id: `sup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name: displayTitle,
+      title: displayTitle,
+      fileName: uploaded.fileName,
+      fileUrl: uploaded.fileUrl,
+      fileType: uploaded.mimeType,
+      sizeBytes: uploaded.sizeBytes,
+      sizeFormatted: uploaded.sizeFormatted,
+      fileSize: uploaded.sizeFormatted,
+      uploadedAt: new Date().toISOString().split('T')[0],
+      uploadedBy: user?.staffProfile?.fullName || user?.email || 'იურისტი',
+    };
+
+    return await this.appendSupportingDocToClaimAndStaged(legalCase, newDoc);
+  }
+
   async getLegalStats() {
     const cases = await this.prisma.legalCase.findMany({
       include: {
@@ -596,7 +725,7 @@ export class LegalService {
         earnedBonus: formatted.earnedBonus,
         resolvedAt: formatted.resolvedAt || formatted.updatedAt,
         assignedLawyerId: formatted.assignedLawyer?.id || null,
-        lawyerName: formatted.assignedLawyer?.name || 'მთავარი იურისტი',
+        lawyerName: formatted.assignedLawyer?.name || 'იურისტი',
         lawyerEmail: formatted.assignedLawyer?.email || null,
       };
     });
@@ -648,7 +777,131 @@ export class LegalService {
     };
   }
 
-  private formatCase(c: any, bonusPercent = LegalService.DEFAULT_BONUS_PERCENT) {
+  private async resolveSupportingDocsForCases(cases: any[]): Promise<Map<string, any[]>> {
+    const result = new Map<string, any[]>();
+    if (!cases || cases.length === 0) return result;
+
+    const debtorIdCodes = new Set<string>();
+    const creditorIdCodes = new Set<string>();
+    const creditorNames = new Set<string>();
+
+    for (const c of cases) {
+      const claim = c.claim;
+      const dCode =
+        claim?.debtor?.companyProfile?.taxId ||
+        claim?.debtor?.individualProfile?.personalId ||
+        claim?.debtor?.personalId;
+      if (dCode) debtorIdCodes.add(dCode);
+
+      const cr = claim?.creditor;
+      const crCode =
+        cr?.companyProfile?.taxId ||
+        cr?.individualProfile?.personalId ||
+        cr?.personalId;
+      if (crCode) creditorIdCodes.add(crCode);
+
+      const crName =
+        cr?.companyProfile?.companyName ||
+        (cr?.individualProfile
+          ? `${cr.individualProfile.firstName} ${cr.individualProfile.lastName}`.trim()
+          : '');
+      if (crName) creditorNames.add(crName);
+    }
+
+    const orClauses: any[] = [];
+    if (debtorIdCodes.size > 0) {
+      const arr = Array.from(debtorIdCodes);
+      orClauses.push({ type: 'DEBTOR', personalId: { in: arr } });
+      orClauses.push({ type: 'DEBTOR', taxId: { in: arr } });
+    }
+    if (creditorIdCodes.size > 0) {
+      const arr = Array.from(creditorIdCodes);
+      orClauses.push({ type: 'CREDITOR', personalId: { in: arr } });
+      orClauses.push({ type: 'CREDITOR', taxId: { in: arr } });
+    }
+    if (creditorNames.size > 0) {
+      orClauses.push({ type: 'CREDITOR', name: { in: Array.from(creditorNames) } });
+    }
+
+    const stagedRows =
+      orClauses.length > 0
+        ? await this.prisma.stagedRegistryItem.findMany({
+            where: { OR: orClauses },
+            select: {
+              type: true,
+              name: true,
+              personalId: true,
+              taxId: true,
+              creditorName: true,
+              supportingDocuments: true,
+            },
+          })
+        : [];
+
+    for (const c of cases) {
+      const claim = c.claim;
+      const dCode =
+        claim?.debtor?.companyProfile?.taxId ||
+        claim?.debtor?.individualProfile?.personalId ||
+        claim?.debtor?.personalId ||
+        '';
+      const cr = claim?.creditor;
+      const crCode =
+        cr?.companyProfile?.taxId ||
+        cr?.individualProfile?.personalId ||
+        cr?.personalId ||
+        '';
+      const crName =
+        cr?.companyProfile?.companyName ||
+        (cr?.individualProfile
+          ? `${cr.individualProfile.firstName} ${cr.individualProfile.lastName}`.trim()
+          : '');
+
+      const rawSources: any[] = [
+        ...(Array.isArray(claim?.supportingDocuments)
+          ? (claim.supportingDocuments as any[])
+          : []),
+      ];
+
+      for (const row of stagedRows) {
+        if (!Array.isArray(row.supportingDocuments) || row.supportingDocuments.length === 0) {
+          continue;
+        }
+        if (
+          row.type === 'DEBTOR' &&
+          dCode &&
+          (row.personalId === dCode || row.taxId === dCode) &&
+          (!row.creditorName || !crName || row.creditorName.trim() === crName.trim())
+        ) {
+          rawSources.push(...(row.supportingDocuments as any[]));
+        } else if (
+          row.type === 'CREDITOR' &&
+          ((crCode && (row.personalId === crCode || row.taxId === crCode)) ||
+            (crName && row.name?.trim() === crName.trim()))
+        ) {
+          rawSources.push(...(row.supportingDocuments as any[]));
+        }
+      }
+
+      const seen = new Set<string>();
+      const merged = rawSources.filter((doc) => {
+        if (!doc) return false;
+        const key = String(doc.fileUrl || doc.id || doc.fileName || doc.name || doc.title || '');
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      result.set(c.id, merged);
+    }
+
+    return result;
+  }
+
+  private formatCase(
+    c: any,
+    bonusPercent = LegalService.DEFAULT_BONUS_PERCENT,
+    supportingDocuments?: any[],
+  ) {
     const claim = c.claim;
     const debtor = claim?.debtor;
     const company = debtor?.companyProfile;
@@ -661,11 +914,19 @@ export class LegalService {
     const actualAddress = company?.actualAddress || ind?.actualAddress || '';
     const directorName = company ? `${company.directorName} ${company.directorLastName}` : '';
     const creditor = claim?.creditor;
+    const creditorCompany = creditor?.companyProfile;
+    const creditorInd = creditor?.individualProfile;
     const creditorName =
-      creditor?.companyProfile?.companyName ||
-      (creditor?.individualProfile
-        ? `${creditor.individualProfile.firstName} ${creditor.individualProfile.lastName}`.trim()
+      creditorCompany?.companyName ||
+      (creditorInd
+        ? `${creditorInd.firstName} ${creditorInd.lastName}`.trim()
         : creditor?.email || 'სს ლიდერ კრედიტი');
+    const creditorIdentification =
+      creditorCompany?.taxId || creditorInd?.personalId || creditor?.personalId || '';
+    const creditorIsCompany = !!creditorCompany;
+    const creditorDirectorName = creditorCompany
+      ? `${creditorCompany.directorName || ''} ${creditorCompany.directorLastName || ''}`.trim()
+      : '';
 
     return {
       id: c.id,
@@ -674,6 +935,22 @@ export class LegalService {
       claimCaseNumber: claim?.caseNumber,
       agreementNumber: claim?.agreementNumber,
       creditorName,
+      creditor: {
+        id: creditor?.id,
+        name: creditorName,
+        identification: creditorIdentification,
+        isCompany: creditorIsCompany,
+        legalForm: creditorCompany?.legalForm || '',
+        legalAddress: creditorCompany?.legalAddress || creditorInd?.legalAddress || '',
+        actualAddress: creditorCompany?.actualAddress || creditorInd?.actualAddress || '',
+        phone: creditor?.phone || creditorCompany?.directorPhone || '',
+        email: creditor?.email || creditorCompany?.directorEmail || '',
+        directorName: creditorDirectorName,
+        directorPin: creditorCompany?.directorPin || '',
+        directorPhone: creditorCompany?.directorPhone || '',
+        directorEmail: creditorCompany?.directorEmail || '',
+        isVatPayer: Boolean(creditorCompany?.isVatPayer),
+      },
       debtOriginationDate: claim?.debtOriginationDate || null,
       claimStatus: claim?.status || 'ACTIVE',
       stage: c.stage,
@@ -739,6 +1016,12 @@ export class LegalService {
         currency: claim?.currency || 'GEL',
       },
       documents: c.documents || [],
+      supportingDocuments:
+        supportingDocuments !== undefined
+          ? supportingDocuments
+          : Array.isArray(claim?.supportingDocuments)
+            ? claim.supportingDocuments
+            : [],
       timelineEvents: (c.timelineEvents || []).map((t: any) => ({
         id: t.id,
         department: t.department,

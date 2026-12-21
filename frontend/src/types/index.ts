@@ -120,6 +120,22 @@ export interface DetailedLegalCase {
   claimCaseNumber?: string;
   agreementNumber?: string;
   creditorName?: string;
+  creditor?: {
+    id?: string;
+    name: string;
+    identification: string;
+    isCompany: boolean;
+    legalForm?: string;
+    legalAddress: string;
+    actualAddress: string;
+    phone?: string;
+    email?: string;
+    directorName?: string;
+    directorPin?: string;
+    directorPhone?: string;
+    directorEmail?: string;
+    isVatPayer?: boolean;
+  };
   debtOriginationDate?: string | null;
   claimStatus?: string;
   stage: string; // OFFICIAL_WARNING, LAWSUIT_PREPARATION, COURT_PROCEEDINGS, SETTLEMENT, ENFORCEMENT, CLOSED
@@ -182,6 +198,18 @@ export interface DetailedLegalCase {
     fileSize?: string;
     isVerified: boolean;
     createdAt: string;
+  }>;
+  supportingDocuments?: Array<{
+    id?: string;
+    name?: string;
+    title?: string;
+    fileName?: string;
+    fileUrl?: string;
+    fileType?: string;
+    fileSize?: string;
+    sizeFormatted?: string;
+    uploadedAt?: string;
+    description?: string;
   }>;
   timelineEvents: Array<{
     id: string;

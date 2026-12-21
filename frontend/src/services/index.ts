@@ -313,6 +313,60 @@ export const legalService = {
     }
   },
 
+  async addSupportingDocument(
+    id: string,
+    doc: { title: string; fileUrl: string }
+  ): Promise<DetailedLegalCase | null> {
+    try {
+      return await apiFetch<DetailedLegalCase>(
+        `/api/v1/legal/cases/${id}/supporting-documents`,
+        {
+          method: 'POST',
+          body: JSON.stringify(doc),
+        }
+      );
+    } catch (err) {
+      console.error(`[legalService.addSupportingDocument] Failed:`, err);
+      return null;
+    }
+  },
+
+  async uploadSupportingDocument(
+    id: string,
+    file: File,
+    opts?: { title?: string }
+  ): Promise<DetailedLegalCase | null> {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      if (opts?.title?.trim()) formData.append('title', opts.title.trim());
+
+      assertNotMonitoringWrite('POST', `/api/v1/legal/cases/${id}/supporting-documents/upload`);
+      const token = authService.getToken();
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+      const res = await fetch(
+        `${baseUrl}/api/v1/legal/cases/${id}/supporting-documents/upload`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: formData,
+        }
+      );
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Upload failed (${res.status})`);
+      }
+      const json = await res.json();
+      return json?.data || json;
+    } catch (err) {
+      console.error(`[legalService.uploadSupportingDocument] Failed:`, err);
+      return null;
+    }
+  },
+
   async getBonusConfig(): Promise<{
     bonusPercent: number;
     updatedBy?: string;

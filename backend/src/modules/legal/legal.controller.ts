@@ -107,4 +107,24 @@ export class LegalController {
   ) {
     return await this.legalService.uploadDocument(id, req);
   }
+
+  @Post('cases/:id/supporting-documents')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
+  async addSupportingDocument(
+    @Param('id') id: string,
+    @Body() dto: { title: string; fileUrl: string },
+    @CurrentUser() user: any,
+  ) {
+    return await this.legalService.addSupportingDocument(id, dto, user);
+  }
+
+  @Post('cases/:id/supporting-documents/upload')
+  @Roles(UserRole.LEGAL, UserRole.ADMIN)
+  async uploadSupportingDocument(
+    @Param('id') id: string,
+    @Req() req: any,
+    @CurrentUser() user: any,
+  ) {
+    return await this.legalService.uploadSupportingDocument(id, req, user);
+  }
 }

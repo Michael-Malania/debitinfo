@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { DetailedLegalCase } from '@/types';
-import { legalService } from '@/services';
+import { legalService, resolveMediaUrl } from '@/services';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
@@ -17,7 +17,7 @@ const COURT_INSTANCE_OPTIONS = [
 const DOC_FOLDERS = [
   {
     id: 'LAWSUIT',
-    label: 'სასამართლო სარჩელი',
+    label: 'სარჩელი',
     icon: 'gavel',
     chipCls: 'bg-blue-50 text-blue-700 border-blue-200',
     iconCls: 'text-blue-600',
@@ -82,15 +82,11 @@ export default function LegalCaseModal({
   const { isMonitoringMode, disabledTitle } = useMonitoringMode();
   const [activeTab, setActiveTab] = useState<'dossier' | 'timeline'>('dossier');
   const [showRequisitesEditor, setShowRequisitesEditor] = useState(false);
+  const [showCreditorInfo, setShowCreditorInfo] = useState(false);
 
-  // Manual Penalty / Court Requisites State
-  const [priority, setPriority] = useState<string>('HIGH');
+  // Court Instance & Hearing Editor State
   const [nextHearingDate, setNextHearingDate] = useState<string>('');
-  const [penaltyAmountInput, setPenaltyAmountInput] = useState<string>('0');
-  const [courtDutyFeeInput, setCourtDutyFeeInput] = useState<string>('');
   const [courtInstanceInput, setCourtInstanceInput] = useState<string>('');
-  const [courtCaseNumberInput, setCourtCaseNumberInput] = useState<string>('');
-  const [judgeNameInput, setJudgeNameInput] = useState<string>('');
   const [savingAction, setSavingAction] = useState(false);
 
   // Add Legal Document Form State
@@ -103,6 +99,14 @@ export default function LegalCaseModal({
   const [docUrl, setDocUrl] = useState('');
   const [savingDoc, setSavingDoc] = useState(false);
 
+  // Debt Supporting Documents Form State ("ვალის დამადასტურებელი დოკუმენტაცია")
+  const [showAddSupportingDocForm, setShowAddSupportingDocForm] = useState(false);
+  const [supportingAddMode, setSupportingAddMode] = useState<'file' | 'url'>('file');
+  const [supportingFile, setSupportingFile] = useState<File | null>(null);
+  const [supportingTitle, setSupportingTitle] = useState('');
+  const [supportingUrl, setSupportingUrl] = useState('');
+  const [savingSupportingDoc, setSavingSupportingDoc] = useState(false);
+
   // Timeline Note State
   const [newNoteText, setNewNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
@@ -111,26 +115,20 @@ export default function LegalCaseModal({
 
   useEffect(() => {
     if (!legalCase) return;
-    setPriority(legalCase.priority || 'MEDIUM');
     setNextHearingDate(
       legalCase.nextHearingDate ? String(legalCase.nextHearingDate).slice(0, 10) : ''
     );
-    setPenaltyAmountInput(
-      legalCase.amounts?.penaltyAmount !== undefined ? String(legalCase.amounts.penaltyAmount) : '0'
-    );
-    setCourtDutyFeeInput(
-      legalCase.courtDutyFee !== null && legalCase.courtDutyFee !== undefined
-        ? String(legalCase.courtDutyFee)
-        : ''
-    );
     setCourtInstanceInput(legalCase.courtInstance || '');
-    setCourtCaseNumberInput(legalCase.courtCaseNumber || '');
-    setJudgeNameInput(legalCase.judgeName || '');
     if (prevCaseIdRef.current !== legalCase.id) {
       prevCaseIdRef.current = legalCase.id;
       setShowAddDocForm(false);
       setOpenFolderId(null);
       setShowRequisitesEditor(false);
+      setShowCreditorInfo(false);
+      setShowAddSupportingDocForm(false);
+      setSupportingFile(null);
+      setSupportingTitle('');
+      setSupportingUrl('');
       setActiveTab('dossier');
       setLocalToast(null);
     }
@@ -146,28 +144,14 @@ export default function LegalCaseModal({
   const handleSaveManualRequisites = async () => {
     try {
       setSavingAction(true);
-      const parsedPenalty = penaltyAmountInput.trim() === '' ? 0 : Number(penaltyAmountInput);
-      const parsedDuty =
-        courtDutyFeeInput.trim() === '' ? null : Number(courtDutyFeeInput);
-
       const updated = await legalService.updateCase(legalCase.id, {
-        priority,
         nextHearingDate: nextHearingDate || null,
-        penaltyAmount: Number.isNaN(parsedPenalty) ? undefined : Math.max(0, parsedPenalty),
-        courtDutyFee:
-          parsedDuty === null
-            ? null
-            : Number.isNaN(parsedDuty)
-              ? undefined
-              : Math.max(0, parsedDuty),
         courtInstance: courtInstanceInput.trim() || undefined,
-        courtCaseNumber: courtCaseNumberInput.trim() || undefined,
-        judgeName: judgeNameInput.trim() || undefined,
       });
 
       if (updated) {
         onCaseUpdated(updated);
-        showToast('პირგასამტეხლო, სახელმწიფო ბაჟი და სასამართლო რეკვიზიტები შენახულია!');
+        showToast('ინსტანციის სტატუსი და სხდომის თარიღი შენახულია!');
       }
     } catch (err) {
       console.error('Update failed:', err);
@@ -227,6 +211,54 @@ export default function LegalCaseModal({
       console.error('Add document failed:', err);
     } finally {
       setSavingDoc(false);
+    }
+  };
+
+  const handleAddSupportingDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setSavingSupportingDoc(true);
+      let updated: DetailedLegalCase | null = null;
+
+      if (supportingAddMode === 'file') {
+        if (!supportingFile) {
+          alert('გთხოვთ აირჩიოთ ლოკალური ფაილი ასატვირთად');
+          setSavingSupportingDoc(false);
+          return;
+        }
+        updated = await legalService.uploadSupportingDocument(legalCase.id, supportingFile, {
+          title: supportingTitle.trim() || supportingFile.name,
+        });
+      } else {
+        if (!supportingTitle.trim() || !supportingUrl.trim()) {
+          alert('გთხოვთ მიუთითოთ დოკუმენტის დასახელება და ბმული (URL)');
+          setSavingSupportingDoc(false);
+          return;
+        }
+        updated = await legalService.addSupportingDocument(legalCase.id, {
+          title: supportingTitle.trim(),
+          fileUrl: supportingUrl.trim(),
+        });
+      }
+
+      if (updated) {
+        onCaseUpdated(updated);
+        setSupportingFile(null);
+        setSupportingTitle('');
+        setSupportingUrl('');
+        setShowAddSupportingDocForm(false);
+        showToast(
+          supportingAddMode === 'file'
+            ? 'ვალის დამადასტურებელი დოკუმენტი წარმატებით აიტვირთა!'
+            : 'ვალის დამადასტურებელი დოკუმენტის ბმული დაემატა!',
+        );
+      } else {
+        alert('დოკუმენტის დამატება ვერ მოხერხდა');
+      }
+    } catch (err) {
+      console.error('Add supporting document failed:', err);
+    } finally {
+      setSavingSupportingDoc(false);
     }
   };
 
@@ -399,7 +431,7 @@ export default function LegalCaseModal({
         </form>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+      <div className="space-y-2">
         {DOC_FOLDERS.map((folder) => {
           const folderDocs = (legalCase.documents || []).filter((d) =>
             folder.id === 'OTHER'
@@ -412,15 +444,15 @@ export default function LegalCaseModal({
               key={folder.id}
               className={`rounded-xl border transition-all ${
                 isOpen
-                  ? 'bg-white border-primary/40 shadow-xs sm:col-span-2 lg:col-span-3'
+                  ? 'bg-white border-primary/40 shadow-xs'
                   : 'bg-white border-slate-200 hover:border-slate-300'
               }`}
             >
-              <div className="p-3 flex items-center justify-between gap-2">
+              <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setOpenFolderId(isOpen ? null : folder.id)}
-                  className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                 >
                   <div
                     className={`size-8 rounded-lg border flex items-center justify-center shrink-0 ${folder.chipCls}`}
@@ -430,7 +462,7 @@ export default function LegalCaseModal({
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <span className="text-xs font-bold text-slate-800 block truncate">
+                    <span className="text-xs font-bold text-slate-800 block truncate" title={folder.label}>
                       {folder.label}
                     </span>
                     <span className="text-[11px] font-mono text-slate-500">
@@ -438,16 +470,17 @@ export default function LegalCaseModal({
                     </span>
                   </div>
                 </button>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    disabled={isMonitoringMode}
+                    title={isMonitoringMode ? disabledTitle : 'დამატება ამ საქაღალდეში'}
                     onClick={() => {
                       setDocType(folder.id);
                       setShowAddDocForm(true);
                       setOpenFolderId(folder.id);
                     }}
-                    title="დამატება ამ საქაღალდეში"
-                    className="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-primary text-[10px] font-bold cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-primary text-[10px] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     + ატვირთვა
                   </button>
@@ -467,14 +500,11 @@ export default function LegalCaseModal({
                 <div className="px-3 pb-3 pt-2 border-t border-slate-100 flex flex-wrap gap-2">
                   {folderDocs.length > 0 ? (
                     folderDocs.map((doc) => {
-                      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-                      const resolvedHref = doc.fileUrl?.startsWith('/uploads/')
-                        ? `${apiBase}${doc.fileUrl}`
-                        : doc.fileUrl || '#';
+                      const resolvedHref = resolveMediaUrl(doc.fileUrl);
                       return (
                         <a
                           key={doc.id}
-                          href={resolvedHref}
+                          href={resolvedHref || '#'}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 hover:border-blue-500 text-slate-800 hover:text-blue-700 text-xs font-medium transition"
@@ -504,6 +534,237 @@ export default function LegalCaseModal({
       </div>
     </div>
   );
+
+  const renderSupportingDocumentsWorkspace = () => {
+    const supportingDocs = Array.isArray(legalCase.supportingDocuments)
+      ? legalCase.supportingDocuments
+      : [];
+
+    return (
+      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-bold text-slate-800 flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-primary text-base">fact_check</span>
+            <span>ვალის დამადასტურებელი დოკუმენტაცია</span>
+            <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-700">
+              სულ {supportingDocs.length} ფაილი
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isMonitoringMode}
+            title={disabledTitle}
+            onClick={() => setShowAddSupportingDocForm((p) => !p)}
+            className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold hover:bg-primary-hover transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            {showAddSupportingDocForm ? 'ფორმის დახურვა' : '+ დოკუმენტის დამატება'}
+          </button>
+        </div>
+
+        {showAddSupportingDocForm && (
+          <form
+            onSubmit={handleAddSupportingDocument}
+            className="p-3.5 rounded-xl bg-white border border-blue-200 space-y-3 overflow-hidden"
+          >
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setSupportingAddMode('file')}
+                className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  supportingAddMode === 'file'
+                    ? 'bg-primary text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">upload_file</span>
+                <span>ლოკალური ფაილის ატვირთვა</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSupportingAddMode('url')}
+                className={`py-1.5 px-2.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  supportingAddMode === 'url'
+                    ? 'bg-primary text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">link</span>
+                <span>გარე ბმული (URL)</span>
+              </button>
+            </div>
+
+            <input
+              type="text"
+              required={supportingAddMode === 'url'}
+              value={supportingTitle}
+              onChange={(e) => setSupportingTitle(e.target.value)}
+              placeholder={
+                supportingAddMode === 'file'
+                  ? 'დოკუმენტის დასახელება (არასავალდებულო, აიღებს ფაილის სახელს)'
+                  : 'დოკუმენტის დასახელება *'
+              }
+              className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
+            />
+
+            {supportingAddMode === 'file' ? (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full min-w-0">
+                <label className="flex-1 min-w-0 overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-dashed border-primary/50 bg-blue-50/40 hover:bg-blue-50 transition cursor-pointer">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="material-symbols-outlined text-primary text-[18px] shrink-0">
+                      attach_file
+                    </span>
+                    <span className="text-xs font-semibold text-slate-700 truncate block">
+                      {supportingFile
+                        ? `${supportingFile.name} (${(supportingFile.size / 1024).toFixed(1)} KB)`
+                        : 'აირჩიეთ ფაილი კომპიუტერიდან (PDF, სურათი, Word, Excel)...'}
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-1 rounded bg-white border border-blue-200 text-[11px] font-bold text-primary shrink-0">
+                    არჩევა
+                  </span>
+                  <input
+                    type="file"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      setSupportingFile(f);
+                      if (f && !supportingTitle.trim()) {
+                        setSupportingTitle(f.name);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={savingSupportingDoc || !supportingFile || isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                >
+                  {savingSupportingDoc ? 'იტვირთება...' : 'ატვირთვა'}
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 w-full min-w-0">
+                <input
+                  type="url"
+                  required
+                  value={supportingUrl}
+                  onChange={(e) => setSupportingUrl(e.target.value)}
+                  placeholder="https://example.com/document.pdf *"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-primary"
+                />
+                <button
+                  type="submit"
+                  disabled={savingSupportingDoc || isMonitoringMode}
+                  title={disabledTitle}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                >
+                  {savingSupportingDoc ? 'ინახება...' : 'მიმაგრება'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+
+        {supportingDocs.length === 0 ? (
+          <div className="p-4 rounded-lg border border-dashed border-slate-300 bg-white/70 text-center text-slate-500 text-[11px]">
+            დებიტორისთვის ვალის დამადასტურებელი დოკუმენტები ჯერ არ არის ატვირთული.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {supportingDocs.map((doc, idx) => {
+              const displayName =
+                doc.name || doc.title || doc.fileName || `დოკუმენტი #${idx + 1}`;
+              const lowerName = String(doc.fileName || displayName).toLowerCase();
+              const isPdf = lowerName.endsWith('.pdf') || String(doc.fileType || '').includes('pdf');
+              const isExcel =
+                lowerName.endsWith('.xlsx') ||
+                lowerName.endsWith('.xls') ||
+                lowerName.endsWith('.csv');
+              const isWord = lowerName.endsWith('.docx') || lowerName.endsWith('.doc');
+              const isImage =
+                lowerName.endsWith('.png') ||
+                lowerName.endsWith('.jpg') ||
+                lowerName.endsWith('.jpeg') ||
+                lowerName.endsWith('.webp') ||
+                String(doc.fileType || '').startsWith('image/');
+
+              const iconBadgeCls = isPdf
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : isExcel
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : isWord
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                : isImage
+                ? 'bg-violet-50 text-violet-700 border-violet-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200';
+              const docIcon = isPdf
+                ? 'picture_as_pdf'
+                : isExcel
+                ? 'table_view'
+                : isWord
+                ? 'article'
+                : isImage
+                ? 'image'
+                : 'description';
+
+              const resolvedHref = doc.fileUrl ? resolveMediaUrl(doc.fileUrl) : '';
+              const docSize = doc.sizeFormatted || doc.fileSize || '';
+              const metaParts = [
+                doc.fileName && doc.fileName !== displayName ? doc.fileName : '',
+                docSize,
+                doc.uploadedAt ? String(doc.uploadedAt).slice(0, 10) : '',
+              ].filter(Boolean);
+
+              return (
+                <div
+                  key={doc.id || `${displayName}-${idx}`}
+                  className="p-2.5 sm:p-3 rounded-xl bg-white border border-slate-200 hover:border-slate-300 flex items-center justify-between gap-2.5 transition"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div
+                      className={`size-8 rounded-lg border flex items-center justify-center shrink-0 ${iconBadgeCls}`}
+                    >
+                      <span className="material-symbols-outlined text-[17px]">{docIcon}</span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className="text-xs font-bold text-slate-800 block truncate"
+                        title={displayName}
+                      >
+                        {displayName}
+                      </span>
+                      {metaParts.length > 0 && (
+                        <span className="text-[10px] font-mono text-slate-500 block truncate">
+                          {metaParts.join(' • ')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {resolvedHref ? (
+                    <a
+                      href={resolvedHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-semibold shrink-0 transition"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">
+                        {isExcel || isWord ? 'download' : 'visibility'}
+                      </span>
+                      <span>{isExcel || isWord ? 'ჩამოტვირთვა' : 'ნახვა'}</span>
+                    </a>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 shrink-0">ფაილი არაა</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -573,15 +834,27 @@ export default function LegalCaseModal({
                   <strong className="text-white">{legalCase.debtor.identification}</strong>
                 </span>
 
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80">
-                  <span className="material-symbols-outlined text-[14px] text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setShowCreditorInfo((prev) => !prev)}
+                  title="კრედიტორის ბაზისური მონაცემების ნახვა"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                    showCreditorInfo
+                      ? 'bg-blue-500/20 border-blue-400/60 text-white'
+                      : 'bg-slate-800/80 border-slate-700/80 hover:border-blue-400/50 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[14px] text-blue-300">
                     account_balance
                   </span>
                   <span className="text-slate-400">კრედიტორი:</span>
                   <strong className="text-white font-semibold">
-                    {legalCase.creditorName || 'სს ლიდერ კრედიტი'}
+                    {legalCase.creditor?.name || legalCase.creditorName || 'სს ლიდერ კრედიტი'}
                   </strong>
-                </span>
+                  <span className="material-symbols-outlined text-[15px] text-slate-400">
+                    {showCreditorInfo ? 'expand_less' : 'expand_more'}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
@@ -597,6 +870,111 @@ export default function LegalCaseModal({
             </button>
           </div>
         </div>
+
+        {/* Expandable Basic Creditor Info Panel */}
+        {showCreditorInfo && (
+          <div className="bg-slate-50 border-b border-slate-200 px-6 py-4 text-xs shrink-0 animate-fadeIn">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-[18px]">
+                  account_balance
+                </span>
+                <span className="font-bold text-slate-800 uppercase tracking-wider">
+                  კრედიტორის ბაზისური ინფორმაცია
+                </span>
+                {legalCase.creditor?.legalForm && (
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 font-semibold text-[11px]">
+                    {legalCase.creditor.legalForm}
+                  </span>
+                )}
+                {legalCase.creditor?.isVatPayer && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
+                    დღგ გადამხდელი
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreditorInfo(false)}
+                className="p-1 rounded-md hover:bg-slate-200 text-slate-500 cursor-pointer"
+                title="დახურვა"
+              >
+                <span className="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <span className="text-slate-500 block">დასახელება / სახელი:</span>
+                <span className="font-bold text-slate-900">
+                  {legalCase.creditor?.name || legalCase.creditorName || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">
+                  {legalCase.creditor?.isCompany ? 'საიდენტიფიკაციო (ს/კ):' : 'პირადი ნომერი (პ/ნ):'}
+                </span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {legalCase.creditor?.identification || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">ტელეფონი:</span>
+                {legalCase.creditor?.phone || legalCase.creditor?.directorPhone ? (
+                  <a
+                    href={`tel:${legalCase.creditor.phone || legalCase.creditor.directorPhone}`}
+                    className="font-mono font-semibold text-blue-700 hover:underline"
+                  >
+                    {legalCase.creditor.phone || legalCase.creditor.directorPhone}
+                  </a>
+                ) : (
+                  <span className="font-semibold text-slate-900">—</span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-500 block">ელ-ფოსტა:</span>
+                {legalCase.creditor?.email || legalCase.creditor?.directorEmail ? (
+                  <a
+                    href={`mailto:${legalCase.creditor.email || legalCase.creditor.directorEmail}`}
+                    className="font-semibold text-blue-700 hover:underline break-all"
+                  >
+                    {legalCase.creditor.email || legalCase.creditor.directorEmail}
+                  </a>
+                ) : (
+                  <span className="font-semibold text-slate-900">—</span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-500 block">იურიდიული მისამართი:</span>
+                <span className="font-semibold text-slate-900">
+                  {legalCase.creditor?.legalAddress || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">ფაქტობრივი მისამართი:</span>
+                <span className="font-semibold text-slate-900">
+                  {legalCase.creditor?.actualAddress || '—'}
+                </span>
+              </div>
+              {legalCase.creditor?.isCompany && (
+                <>
+                  <div>
+                    <span className="text-slate-500 block">დირექტორი:</span>
+                    <span className="font-semibold text-slate-900">
+                      {legalCase.creditor.directorName || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">დირექტორის პ/ნ:</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {legalCase.creditor.directorPin || '—'}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Sub-Tabs Navigation */}
         <div className="bg-slate-100 border-b border-slate-200 px-5 flex items-center gap-2 overflow-x-auto shrink-0 py-2">
@@ -663,26 +1041,24 @@ export default function LegalCaseModal({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500 text-xs font-semibold">ჯარიმა / პირგასამტეხლო</span>
+                    <span className="text-slate-500 text-xs font-semibold">ინსტანციის სტატუსი</span>
                     <button
                       type="button"
                       onClick={() => setShowRequisitesEditor((prev) => !prev)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-primary text-[11px] font-bold text-primary transition cursor-pointer"
+                      title={showRequisitesEditor ? 'აკეცვა' : 'რედაქტირება'}
+                      aria-label={showRequisitesEditor ? 'აკეცვა' : 'რედაქტირება'}
+                      className="size-7 rounded-lg bg-white border border-slate-200 hover:border-primary text-primary flex items-center justify-center transition cursor-pointer shrink-0"
                     >
-                      <span className="material-symbols-outlined text-[13px]">
+                      <span className="material-symbols-outlined text-[15px]">
                         {showRequisitesEditor ? 'expand_less' : 'edit'}
                       </span>
-                      <span>{showRequisitesEditor ? 'დახურვა' : 'რედაქტირება'}</span>
                     </button>
                   </div>
-                  <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-                    {legalCase.amounts.penaltyAmount.toLocaleString('ka-GE')} ₾
+                  <div className="text-sm sm:text-base font-bold text-slate-900 mt-1.5 leading-snug">
+                    {legalCase.courtInstance || 'მითითებული არაა'}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
-                    სახელმწიფო ბაჟი:{' '}
-                    {legalCase.courtDutyFee !== null && legalCase.courtDutyFee !== undefined
-                      ? `${legalCase.courtDutyFee.toLocaleString('ka-GE')} ₾`
-                      : 'მითითებული არაა'}
+                    სასამართლო ინსტანცია
                   </div>
                 </div>
 
@@ -712,7 +1088,7 @@ export default function LegalCaseModal({
                 </div>
               </div>
 
-              {/* Manual Penalty, State Fee & Court Requisites Editor (attached to Penalty / Fee card) */}
+              {/* Court Instance & Hearing Editor (attached to Instance Status card) */}
               {showRequisitesEditor && (
                 <div className="p-4 rounded-xl bg-slate-50 border border-primary/25 shadow-xs space-y-3 animate-fadeIn">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -721,79 +1097,12 @@ export default function LegalCaseModal({
                         tune
                       </span>
                       <span className="text-xs font-bold text-slate-800">
-                        პირგასამტეხლო, სახელმწიფო ბაჟი და სასამართლო რეკვიზიტები (ხელით მართვა)
+                        ინსტანციის სტატუსი და სხდომის თარიღი
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-600">
-                      ძირი: {legalCase.amounts.principalAmount.toLocaleString('ka-GE')} ₾ •{' '}
-                      განახლებული მოთხოვნა:{' '}
-                      <strong className="text-rose-700">
-                        {Math.max(
-                          0,
-                          legalCase.amounts.totalClaim -
-                            legalCase.amounts.penaltyAmount +
-                            (Number(penaltyAmountInput) || 0),
-                        ).toLocaleString('ka-GE')}{' '}
-                        ₾
-                      </strong>
-                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        პირგასამტეხლო / ჯარიმა (₾):
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={penaltyAmountInput}
-                        onChange={(e) => setPenaltyAmountInput(e.target.value)}
-                        placeholder="0.00"
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        სახელმწიფო ბაჟი (₾):
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={courtDutyFeeInput}
-                        onChange={(e) => setCourtDutyFeeInput(e.target.value)}
-                        placeholder="შეიყვანეთ ბაჟის თანხა"
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        მომდევნო სასამართლო სხდომა:
-                      </label>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="date"
-                          value={nextHearingDate}
-                          onChange={(e) => setNextHearingDate(e.target.value)}
-                          className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
-                        />
-                        {nextHearingDate && (
-                          <button
-                            type="button"
-                            onClick={() => setNextHearingDate('')}
-                            title="თარიღის გასუფთავება"
-                            className="px-2 py-2 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs cursor-pointer"
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
                         სასამართლო ინსტანცია:
@@ -818,38 +1127,25 @@ export default function LegalCaseModal({
 
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
-                        სასამართლოს საქმის N:
+                        მომდევნო სასამართლო სხდომა:
                       </label>
-                      <input
-                        type="text"
-                        value={courtCaseNumberInput}
-                        onChange={(e) => setCourtCaseNumberInput(e.target.value)}
-                        placeholder="მაგ: #3/1142-24"
-                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        მოსამართლე / პრიორიტეტი:
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="flex items-center gap-1.5">
                         <input
-                          type="text"
-                          value={judgeNameInput}
-                          onChange={(e) => setJudgeNameInput(e.target.value)}
-                          placeholder="მოსამართლე"
-                          className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary"
+                          type="date"
+                          value={nextHearingDate}
+                          onChange={(e) => setNextHearingDate(e.target.value)}
+                          className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
                         />
-                        <select
-                          value={priority}
-                          onChange={(e) => setPriority(e.target.value)}
-                          className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-primary"
-                        >
-                          <option value="HIGH">მაღალი</option>
-                          <option value="MEDIUM">საშუალო</option>
-                          <option value="LOW">დაბალი</option>
-                        </select>
+                        {nextHearingDate && (
+                          <button
+                            type="button"
+                            onClick={() => setNextHearingDate('')}
+                            title="თარიღის გასუფთავება"
+                            className="px-2 py-2 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -962,9 +1258,10 @@ export default function LegalCaseModal({
                   </div>
                 </div>
 
-                {/* Verified Documents Organized by Type Folders */}
+                {/* Legal Documents Organized by Type Folders & Supporting Debt Proofs */}
                 <div className="space-y-3">
-                  {renderDocumentsWorkspace('დამოწმებული დოკუმენტაცია & რეესტრები', 'verified_user', true)}
+                  {renderDocumentsWorkspace('იურიდიული დოკუმენტაცია', 'verified_user', true)}
+                  {renderSupportingDocumentsWorkspace()}
                   {legalCase.legalOpinion && (
                     <div className="p-3 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs">
                       <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
