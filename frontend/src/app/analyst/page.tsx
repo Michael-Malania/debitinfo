@@ -25,10 +25,15 @@ import {
 import {
   evaluateDebtStatute,
   buildOriginationDateForRemainingDays,
+  getTodayUtcMidnight,
 } from '@/utils/statute';
 
 export default function AnalystPage() {
   const router = useRouter();
+  const [todayUtcMs, setTodayUtcMs] = useState<number | null>(null);
+  useEffect(() => {
+    setTodayUtcMs(getTodayUtcMidnight());
+  }, []);
   const {
     unreadCount: chatUnreadCount,
     unreadItems: chatUnreadItems,
@@ -1350,6 +1355,7 @@ export default function AnalystPage() {
   ]);
 
   const riskZoneClaims = useMemo(() => {
+    if (todayUtcMs === null) return [];
     const items: any[] = [];
     const seenKeys = new Set<string>();
 
@@ -1374,6 +1380,7 @@ export default function AnalystPage() {
         deb.debtOriginationDate,
         Number(deb.overdueDays || deb.daysOverdue || 0),
         deb.statuteExpiredAt,
+        todayUtcMs,
       );
       // Only claims within 1..180 days of 3-year statute stay in Risk Zone;
       // anything <= 0 days remaining automatically moves to Expired Consignments.
@@ -1407,7 +1414,7 @@ export default function AnalystPage() {
     // Also include active DB DebtClaims from getStatuteLimitations that aren't in StagedRegistryItem
     const apiApproaching = statuteData?.approachingClaims || [];
     apiApproaching.forEach((c: any) => {
-      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt, todayUtcMs);
       if (!statute || !statute.isInRiskZone) return;
       if (isAlreadySeen({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber })) {
         return;
@@ -1444,8 +1451,8 @@ export default function AnalystPage() {
         { id: 'rz-6', caseNumber: 'DI-2024-4328', debtorName: 'შპს აგრო გრუპი', personalId: '406889911', creditorName: 'სს ლიბერთი ბანკი', amount: 41200, targetRemaining: 145 },
       ];
       sampleConfigs.forEach((sc) => {
-        const origDate = buildOriginationDateForRemainingDays(sc.targetRemaining);
-        const statute = evaluateDebtStatute(origDate);
+        const origDate = buildOriginationDateForRemainingDays(sc.targetRemaining, todayUtcMs);
+        const statute = evaluateDebtStatute(origDate, undefined, undefined, todayUtcMs);
         if (!statute || !statute.isInRiskZone) return;
         items.push({
           ...sc,
@@ -1461,7 +1468,7 @@ export default function AnalystPage() {
     }
 
     return items.sort((a, b) => a.daysRemaining - b.daysRemaining);
-  }, [excelDebtors, statuteData]);
+  }, [excelDebtors, statuteData, todayUtcMs]);
 
   // Split risk zone claims into active and archived
   const activeRiskZoneClaims = useMemo(() => {
@@ -1721,6 +1728,7 @@ export default function AnalystPage() {
   ]);
 
   const expiredConsignments = useMemo(() => {
+    if (todayUtcMs === null) return [];
     const list: any[] = [];
     const seenKeys = new Set<string>();
 
@@ -1745,6 +1753,7 @@ export default function AnalystPage() {
         deb.debtOriginationDate,
         Number(deb.overdueDays || deb.daysOverdue || 0),
         deb.statuteExpiredAt,
+        todayUtcMs,
       );
       if (!statute || !statute.isExpired) return;
 
@@ -1775,7 +1784,7 @@ export default function AnalystPage() {
 
     const apiLostClaims = statuteData?.lostClaims || [];
     apiLostClaims.forEach((c: any) => {
-      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt);
+      const statute = evaluateDebtStatute(c.debtOriginationDate, c.daysOverdue, c.statuteExpiredAt, todayUtcMs);
       if (!statute || !statute.isExpired) return;
       if (isAlreadySeen({ claimId: c.id, caseNumber: c.caseNumber, personalId: c.personalId, agreementNumber: c.agreementNumber })) {
         return;
@@ -1863,7 +1872,7 @@ export default function AnalystPage() {
 
     defaultExpiredRaw.forEach((raw) => {
       if (list.some((x) => x.caseNumber === raw.caseNumber || x.personalId === raw.personalId)) return;
-      const statute = evaluateDebtStatute(raw.originationDate);
+      const statute = evaluateDebtStatute(raw.originationDate, undefined, undefined, todayUtcMs);
       if (!statute || !statute.isExpired) return;
       list.push({
         id: raw.id,
@@ -1893,7 +1902,7 @@ export default function AnalystPage() {
     );
 
     return activeList.sort((a, b) => (b.expiredTimestamp || 0) - (a.expiredTimestamp || 0));
-  }, [excelDebtors, statuteData, writtenOffConsignmentIds]);
+  }, [excelDebtors, statuteData, writtenOffConsignmentIds, todayUtcMs]);
 
   const expiredSummary = useMemo(() => {
     const totalGel = expiredConsignments.reduce((s: number, c: any) => s + (c.amount || 0), 0);

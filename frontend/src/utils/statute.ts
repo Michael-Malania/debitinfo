@@ -102,8 +102,10 @@ export function evaluateDebtStatute(
   debtOriginationDate?: string | Date | null,
   fallbackOverdueDays?: number | null,
   explicitStatuteExpiredAt?: string | Date | null,
+  referenceTodayMs?: number,
 ): StatuteEvaluation | null {
-  const todayMs = getTodayUtcMidnight();
+  const todayMs =
+    typeof referenceTodayMs === 'number' ? referenceTodayMs : getTodayUtcMidnight();
   let origParts = parseCalendarDateParts(debtOriginationDate);
   const explicitExpParts = parseCalendarDateParts(explicitStatuteExpiredAt);
 
@@ -145,8 +147,13 @@ export function evaluateDebtStatute(
 }
 
 /** Returns an origination date YYYY-MM-DD whose 3-year expiry lands today + offsetDays. */
-export function buildOriginationDateForRemainingDays(daysRemainingFrom3Years: number): string {
-  const expiryMs = getTodayUtcMidnight() + Math.round(daysRemainingFrom3Years) * MS_PER_DAY;
+export function buildOriginationDateForRemainingDays(
+  daysRemainingFrom3Years: number,
+  referenceTodayMs?: number,
+): string {
+  const todayMs =
+    typeof referenceTodayMs === 'number' ? referenceTodayMs : getTodayUtcMidnight();
+  const expiryMs = todayMs + Math.round(daysRemainingFrom3Years) * MS_PER_DAY;
   const origParts = addCalendarYears(utcMsToParts(expiryMs), -STATUTE_YEARS);
   return formatUtcIsoDate(partsToUtcMs(origParts));
 }
