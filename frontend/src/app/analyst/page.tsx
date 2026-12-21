@@ -231,12 +231,23 @@ export default function AnalystPage() {
     dfDirectorName, dfDirectorPersonalId, dfDirectorPhone, dfDirectorEmail,
   ]);
 
+  const isActiveDebtorRecord = (d: any) => {
+    const amt = Number(d.currentAmount ?? d.remainingAmount ?? d.amount ?? 0);
+    const claimSt = String(d.claimStatus || '').toUpperCase();
+    const stagedSt = String(d.status || '').toUpperCase();
+    return amt > 0 && claimSt !== 'SETTLED' && claimSt !== 'CLEAN' && stagedSt !== 'CLOSED';
+  };
+
   const physicalDebtorsList = useMemo(() => {
-    return excelDebtors.filter((d) => (d.entityType || 'PHYSICAL').toUpperCase() === 'PHYSICAL');
+    return excelDebtors.filter(
+      (d) => isActiveDebtorRecord(d) && (d.entityType || 'PHYSICAL').toUpperCase() === 'PHYSICAL'
+    );
   }, [excelDebtors]);
 
   const legalDebtorsList = useMemo(() => {
-    return excelDebtors.filter((d) => (d.entityType || '').toUpperCase() === 'LEGAL');
+    return excelDebtors.filter(
+      (d) => isActiveDebtorRecord(d) && (d.entityType || '').toUpperCase() === 'LEGAL'
+    );
   }, [excelDebtors]);
 
   const availableCreditorsList = useMemo(() => {
@@ -309,13 +320,11 @@ export default function AnalystPage() {
         return false;
       }
 
-      // Loan Status filter (გადახდილი, აქტიური, დავაშია, ვადაგადაცილებული და ა.შ.)
+      // Loan Status filter (აქტიური, დავაშია, ვადაგადაცილებული და ა.შ.)
       if (dfClaimStatus !== 'ALL') {
         const curStatus = (d.claimStatus || '').toUpperCase();
         const curText = (d.claimStatusText || '');
-        if (dfClaimStatus === 'SETTLED') {
-          if (curStatus !== 'SETTLED' && curText !== 'გადახდილი' && amt !== 0) return false;
-        } else if (dfClaimStatus === 'ACTIVE') {
+        if (dfClaimStatus === 'ACTIVE') {
           if (curStatus !== 'ACTIVE' && curText !== 'აქტიური') return false;
         } else if (dfClaimStatus === 'DISPUTED') {
           if (curStatus !== 'DISPUTED' && curText !== 'დავაშია') return false;
@@ -4384,7 +4393,6 @@ export default function AnalystPage() {
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
                   >
                     <option value="ALL">ყველა სტატუსი</option>
-                    <option value="SETTLED">გადახდილი</option>
                     <option value="ACTIVE">აქტიური</option>
                     <option value="OVERDUE">ვადაგადაცილებული</option>
                     <option value="DISPUTED">დავაშია</option>
@@ -4595,7 +4603,6 @@ export default function AnalystPage() {
                     className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary"
                   >
                     <option value="ALL">ყველა სტატუსი</option>
-                    <option value="SETTLED">გადახდილი</option>
                     <option value="ACTIVE">აქტიური</option>
                     <option value="OVERDUE">ვადაგადაცილებული</option>
                     <option value="DISPUTED">დავაშია</option>

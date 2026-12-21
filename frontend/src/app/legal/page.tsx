@@ -7,7 +7,7 @@ import { authService, legalService } from '@/services';
 import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
 import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
-import LegalHeader from '@/components/legal/LegalHeader';
+import LegalHeader, { LegalHeaderUser } from '@/components/legal/LegalHeader';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -278,7 +278,7 @@ function buildExcelRows(list: DetailedLegalCase[]) {
       'სასამართლოს N': c.courtCaseNumber || '—',
       'ტიპი': c.debtor.isCompany ? 'იურიდიული პირი' : 'ფიზიკური პირი',
       'პ/ნ ან ს/კ': c.debtor.identification,
-      'მოვალე / კომპანია': c.debtor.name,
+      'დებიტორი': c.debtor.name,
       'სახელი': c.debtor.isCompany ? '—' : firstName,
       'გვარი': c.debtor.isCompany ? '—' : lastName,
       'დირექტორი': c.debtor.directorName || '—',
@@ -307,7 +307,7 @@ function buildExcelRows(list: DetailedLegalCase[]) {
 export default function LegalPortalPage() {
   const router = useRouter();
   const [authChecking, setAuthChecking] = useState(true);
-  const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
+  const [user, setUser] = useState<LegalHeaderUser | null>(null);
 
   const [entityTab, setEntityTab] = useState<EntityTab>('ALL');
   const [loading, setLoading] = useState(true);
@@ -343,7 +343,15 @@ export default function LegalPortalPage() {
         if (!authService.canAccessPage(u, '/legal')) {
           return;
         }
-        setUser(u);
+        setUser(u as LegalHeaderUser);
+        if (!u.staffProfile?.fullName) {
+          authService
+            .getMe()
+            .then((fresh) => {
+              if (fresh) setUser(fresh as LegalHeaderUser);
+            })
+            .catch(() => {});
+        }
       } catch {
         router.push(`${getStaffLoginPath()}?redirect=/legal`);
       } finally {
@@ -390,11 +398,6 @@ export default function LegalPortalPage() {
 
   const physicalCount = useMemo(() => cases.filter((c) => !c.debtor.isCompany).length, [cases]);
   const legalCount = useMemo(() => cases.filter((c) => c.debtor.isCompany).length, [cases]);
-
-  const totalRegistryDebt = useMemo(
-    () => cases.reduce((sum, c) => sum + Number(c.amounts.totalClaim || 0), 0),
-    [cases],
-  );
 
   const entityBaseList = useMemo(() => {
     if (entityTab === 'PHYSICAL') return cases.filter((c) => !c.debtor.isCompany);
@@ -543,27 +546,6 @@ export default function LegalPortalPage() {
         <section className="w-full flex-1 flex flex-col">
           <div className="px-4 sm:px-6 pt-5 pb-4 space-y-4">
           <MonitoringReadOnlyAlert />
-          {/* Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="size-11 rounded-xl bg-primary text-white flex items-center justify-center shadow-sm shrink-0">
-                <span className="material-symbols-outlined text-[22px]">balance</span>
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                    იურიდიული საქმეების რეესტრი
-                  </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono">
-                    სადავო ჯამი: {totalRegistryDebt.toLocaleString('ka-GE')} ₾
-                  </span>
-                </div>
-                <p className="text-body-sm font-body-sm text-text-muted mt-0.5">
-                  იურიდიული დავების, სარჩელებისა და მოვალეთა მონაცემების ერთიანი რეესტრი (ფიზიკური და იურიდიული პირები)
-                </p>
-              </div>
-            </div>
-          </div>
 
           {/* Debtors-Registry Style Controls Toolbar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200">
@@ -814,7 +796,7 @@ export default function LegalPortalPage() {
 
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                    მოვალე / კომპანია
+                    დებიტორი
                   </label>
                   <input
                     type="text"
@@ -1065,7 +1047,11 @@ export default function LegalPortalPage() {
 
           {/* Full-Width Edge-to-Edge Table */}
           <div className="overflow-x-auto w-full border-y border-border-subtle flex-1">
-            <table className="w-full text-left border-collapse min-w-[1280px]">
+            <table
+              className={`w-full text-left border-collapse ${
+                entityTab === 'ALL' ? 'min-w-[820px]' : 'min-w-[1280px]'
+              }`}
+            >
               <thead>
                 <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-3 w-11 text-center">
@@ -1081,10 +1067,7 @@ export default function LegalPortalPage() {
                   {entityTab === 'ALL' && (
                     <>
                       <th className="py-3.5 px-3">პ/ნ ან ს/კ</th>
-                      <th className="py-3.5 px-3">მოვალე / კომპანია</th>
-                      <th className="py-3.5 px-3">ტელეფონი</th>
-                      <th className="py-3.5 px-3">ელ-ფოსტა</th>
-                      <th className="py-3.5 px-3">იურიდიული მისამართი</th>
+                      <th className="py-3.5 px-3">დებიტორი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
                       <th className="py-3.5 px-3">სადავო დავალიანება</th>
                       <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
@@ -1128,7 +1111,7 @@ export default function LegalPortalPage() {
               <tbody className="divide-y divide-border-subtle text-xs bg-white">
                 {loading && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 9 : 12} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 6 : 12} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                         sync
                       </span>
@@ -1139,7 +1122,7 @@ export default function LegalPortalPage() {
 
                 {!loading && filteredCases.length === 0 && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 9 : 12} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 6 : 12} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                         folder_off
                       </span>
@@ -1298,11 +1281,6 @@ export default function LegalPortalPage() {
                                   )}
                                 </div>
                               </div>
-                            </td>
-                            {phoneCell}
-                            {emailCell}
-                            <td className="py-3.5 px-3 min-w-[200px] text-text-secondary">
-                              {c.debtor.legalAddress || '—'}
                             </td>
                             {creditorCell}
                             {debtCell}

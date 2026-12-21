@@ -5,13 +5,13 @@ import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { authService, legalService } from '@/services';
 import { getStaffLoginPath, resolveBrowserPortalMode } from '@/services/portalMode';
-import LegalHeader from '@/components/legal/LegalHeader';
+import LegalHeader, { LegalHeaderUser } from '@/components/legal/LegalHeader';
 import PaginationBar, { paginateItems } from '@/components/PaginationBar';
 
 export default function LegalBonusesPage() {
   const router = useRouter();
   const [authChecking, setAuthChecking] = useState(true);
-  const [user, setUser] = useState<{ name?: string; email?: string; role?: string } | null>(null);
+  const [user, setUser] = useState<LegalHeaderUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -36,7 +36,15 @@ export default function LegalBonusesPage() {
         if (!authService.canAccessPage(u, '/legal/bonuses')) {
           return;
         }
-        setUser(u);
+        setUser(u as LegalHeaderUser);
+        if (!u.staffProfile?.fullName) {
+          authService
+            .getMe()
+            .then((fresh) => {
+              if (fresh) setUser(fresh as LegalHeaderUser);
+            })
+            .catch(() => {});
+        }
       } catch {
         router.push(`${getStaffLoginPath()}?redirect=/legal/bonuses`);
       } finally {
@@ -256,7 +264,7 @@ export default function LegalBonusesPage() {
             <thead>
               <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
                 <th className="py-3 px-4">საქმის N</th>
-                <th className="py-3 px-4">მოვალე / კომპანია</th>
+                <th className="py-3 px-4">დებიტორი</th>
                 <th className="py-3 px-4">პ/ნ ან ს/კ</th>
                 <th className="py-3 px-4">კრედიტორი</th>
                 <th className="py-3 px-4 text-right">სადავო მოთხოვნა</th>

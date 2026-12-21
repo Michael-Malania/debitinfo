@@ -7,6 +7,33 @@ import DebitinfoLogo from '@/components/DebitinfoLogo';
 import { authService, AuthUser, blogService, INITIAL_BLOG_POSTS, cmsService, resolveMediaUrl } from '@/services';
 import { BlogPost } from '@/types';
 
+const TAILORED_PRICING_SERVICES = [
+  {
+    title: 'კონსიგნაციისა და საკრედიტო რისკების შეფასება',
+    detail: 'კონტრაგენტის გადახდისუნარიანობის გადამოწმება და საკრედიტო ლიმიტების რეკომენდაცია',
+  },
+  {
+    title: 'დებიტორული დავალიანებების ამოღება',
+    detail: 'წინასასამართლო მოლაპარაკებები, კრედიტ მენეჯმენტი და ვიზიტები',
+  },
+  {
+    title: 'იურიდიული მხარდაჭერა და დავების წარმოება',
+    detail: 'სარჩელების მომზადება, სასამართლო და სააღსრულებლო წარმოება',
+  },
+  {
+    title: 'პორტფელის მონიტორინგი და ანალიტიკა',
+    detail: 'დებიტორების სტატუსი, გადახდის გრაფიკები და ხანდაზმულობის კონტროლი',
+  },
+  {
+    title: 'RS.GE სინქრონიზაცია და დოკუმენტბრუნვა',
+    detail: 'სასაქონლო ზედნადებებისა და დავალიანების დოკუმენტაციის აღრიცხვა',
+  },
+  {
+    title: 'პერსონალური მენეჯერი და კონსულტაცია',
+    detail: 'ინდივიდუალური სტრატეგია თითოეული კომპანიისა და საქმისთვის',
+  },
+];
+
 export default function LandingPage() {
   const [isOps, setIsOps] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
@@ -77,7 +104,6 @@ export default function LandingPage() {
   const [searchMode, setSearchMode] = useState('personal');
   const [searchValue, setSearchValue] = useState('');
   const [searchResultVisible, setSearchResultVisible] = useState(false);
-  const [pricingTier, setPricingTier] = useState('individual');
 
   if (isOps) {
     return <OpsPage />;
@@ -413,159 +439,85 @@ export default function LandingPage() {
     {pricingSec?.isVisible !== false && (
     <section className="py-16 lg:py-24 bg-surface-bg" id="pricing">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
-        {/* Header & Segmented Switch */}
+        {/* Header */}
         <div className="text-center max-w-3xl mx-auto mb-12">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-card border border-border-subtle text-label-md font-label-md text-primary-container mb-3 shadow-xs">
-            <span className="material-symbols-outlined text-sm">payments</span>
-            {pC.badge || 'გამჭვირვალე ფასები'}
+            <span className="material-symbols-outlined text-sm">tune</span>
+            {pC.badge && pC.badge !== 'გამჭვირვალე ფასები' ? pC.badge : 'მორგებული პირობები'}
           </div>
           <h2 className="text-headline-xl font-headline-xl text-text-primary tracking-tight mb-4">
-            {pC.title || 'მოქნილი ტარიფები ყველა ტიპის მომხმარებლისთვის'}
+            {pC.title && pC.title !== 'მოქნილი ტარიფები ყველა ტიპის მომხმარებლისთვის'
+              ? pC.title
+              : 'თქვენს ბიზნესზე მორგებული ტარიფები'}
           </h2>
           <p className="text-body-lg font-body-lg text-text-muted">
-            {pC.subtitle || 'შეარჩიეთ თქვენს მოთხოვნებზე მორგებული პაკეტი პირადი საკრედიტო ისტორიის მონიტორინგისთვის ან კორპორაციული რისკების სამართავად.'}
+            {pC.subtitle && pC.subtitle !== 'შეარჩიეთ თქვენს მოთხოვნებზე მორგებული პაკეტი პირადი საკრედიტო ისტორიის მონიტორინგისთვის ან კორპორაციული რისკების სამართავად.'
+              ? pC.subtitle
+              : 'მიმდინარე ეტაპზე თანამშრომლობის პირობებს და ტარიფს განვსაზღვრავთ ინდივიდუალურად — თქვენი პორტფელის მოცულობისა და არჩეული სერვისების მიხედვით.'}
           </p>
-          {/* Toggle Control */}
-          <div className="inline-flex items-center p-1.5 bg-surface-card rounded-xl border border-border-subtle mt-8 shadow-xs">
-            <button className={`px-5 py-2 rounded-lg text-body-md font-body-md transition-all cursor-pointer ${pricingTier === 'individual' ? 'font-semibold bg-primary-container text-on-primary shadow-xs' : 'text-text-muted hover:text-text-primary'}`} id="pricing-btn-ind" onClick={() => setPricingTier('individual')} type="button">
-              ფიზიკური პირი
-            </button>
-            <button className={`px-5 py-2 rounded-lg text-body-md font-body-md transition-all cursor-pointer ${pricingTier === 'corporate' ? 'font-semibold bg-primary-container text-on-primary shadow-xs' : 'text-text-muted hover:text-text-primary'}`} id="pricing-btn-corp" onClick={() => setPricingTier('corporate')} type="button">
-              იურიდიული პირი (კომპანია)
-            </button>
-          </div>
         </div>
-        {/* 3 Tier Pricing Cards (Bento style) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
-          {/* Card 1: Free Tier */}
-          <div className="bg-surface-card rounded-xl border border-border-subtle p-7 shadow-sm flex flex-col justify-between hover:border-text-muted transition-all">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full bg-surface-bg border border-border-subtle text-label-md font-label-md text-text-muted">
-                  საწყისი
-                </span>
-                <span className="material-symbols-outlined text-text-muted">person</span>
-              </div>
-              <h3 className="text-headline-md font-headline-md text-text-primary mb-2">საბაზისო / სტარტი</h3>
-              <p className="text-body-sm font-body-sm text-text-muted mb-6">იდეალურია მოქალაქეებისთვის საკუთარი სტატუსის შესამოწმებლად.</p>
-              <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border-subtle">
-                <span className="text-headline-xl font-data-mono-lg text-text-primary">0 ₾</span>
-                <span className="text-body-sm font-body-sm text-text-muted">/ უფასო</span>
-              </div>
-              {/* Features */}
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  პირადი შემოწმება
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  1 გადამოწმება თვეში
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  SMS შეტყობინება
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  საბაზისო რეიტინგი
-                </li>
-              </ul>
-            </div>
-            <Link className="w-full py-2.5 px-4 rounded-lg border border-border-subtle text-primary-container font-body-md text-body-md font-semibold hover:bg-surface-bg transition-colors text-center" href="/register">
-              დაიწყე უფასოდ
-            </Link>
-          </div>
-          {/* Card 2: Professional / Standard (Highlighted) */}
-          <div className="bg-surface-card rounded-xl border-2 border-primary-container p-7 shadow-md flex flex-col justify-between relative transform md:-translate-y-2">
-            {/* Popular Badge */}
+
+        {/* Single Tailored Pricing Card */}
+        <div className="max-w-2xl mx-auto">
+          <div className="bg-surface-card rounded-2xl border-2 border-primary-container p-8 sm:p-10 shadow-md relative flex flex-col justify-between">
             <div className="absolute -top-3.5 left-1/2 transform -translate-x-1/2">
-              <span className="px-3 py-1 rounded-full bg-accent-mint text-text-primary font-label-md text-label-md font-bold uppercase tracking-wider shadow-xs border border-surface-card">
-                რეკომენდებული
+              <span className="px-3.5 py-1 rounded-full bg-accent-mint text-text-primary font-label-md text-label-md font-bold uppercase tracking-wider shadow-xs border border-surface-card whitespace-nowrap">
+                ინდივიდუალური შეთავაზება
               </span>
             </div>
+
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="px-3 py-1 rounded-full bg-primary-container/10 text-label-md font-label-md text-primary-container font-medium">
-                  პოპულარული
+                  მორგებული ვარიანტი
                 </span>
-                <span className="material-symbols-outlined text-primary-container">stars</span>
+                <span className="material-symbols-outlined text-primary-container">handshake</span>
               </div>
-              <h3 className="text-headline-md font-headline-md text-text-primary mb-2">პროფესიონალი / ბიზნეს სტანდარტი</h3>
-              <p className="text-body-sm font-body-sm text-text-muted mb-6">მცირე ბიზნესისა და აქტიური მეწარმეებისთვის.</p>
-              <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border-subtle">
-                <span className="text-headline-xl font-data-mono-lg text-text-primary" id="price-card-2">{pricingTier === 'individual' ? '49 ₾' : '89 ₾'}</span>
-                <span className="text-body-sm font-body-sm text-text-muted">/ თვე</span>
+
+              <h3 className="text-headline-md font-headline-md text-text-primary mb-2">
+                ინდივიდუალური სერვისების პაკეტი
+              </h3>
+              <p className="text-body-sm font-body-sm text-text-muted mb-6">
+                სრული მომსახურება კონსიგნაციის რისკების შეფასებიდან დებიტორული დავალიანებების ამოღებამდე.
+              </p>
+
+              <div className="flex flex-wrap items-baseline gap-2 mb-6 pb-6 border-b border-border-subtle">
+                <span className="text-headline-lg font-headline-lg text-text-primary font-bold">
+                  შეთანხმებით
+                </span>
+                <span className="text-body-sm font-body-sm text-text-muted">
+                  / ინდივიდუალურად მორგებული პირობები
+                </span>
               </div>
-              {/* Features */}
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check_circle</span>
-                  <strong>ულიმიტო გადამოწმება</strong>
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check_circle</span>
-                  დეტალური საკრედიტო ისტორია
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check_circle</span>
-                  ავტომატური მონიტორინგი
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check_circle</span>
-                  იურიდიული მხარდაჭერის კონსულტაცია
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check_circle</span>
-                  PDF ოფიციალური ამონაწერი
-                </li>
+
+              <div className="text-label-md font-label-md font-semibold text-text-primary mb-4">
+                სერვისების ჩამონათვალი:
+              </div>
+              <ul className="space-y-3.5 mb-8">
+                {TAILORED_PRICING_SERVICES.map((service) => (
+                  <li key={service.title} className="flex items-start gap-3">
+                    <span className="material-symbols-outlined text-accent-mint text-lg mt-0.5 shrink-0">
+                      check_circle
+                    </span>
+                    <div>
+                      <div className="text-body-md font-body-md font-semibold text-text-primary">
+                        {service.title}
+                      </div>
+                      <div className="text-body-sm font-body-sm text-text-muted">
+                        {service.detail}
+                      </div>
+                    </div>
+                  </li>
+                ))}
               </ul>
             </div>
-            <Link className="w-full py-3 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-body-md text-body-md font-semibold transition-colors shadow-sm cursor-pointer text-center" href="/register">
-              პაკეტის არჩევა
-            </Link>
-          </div>
-          {/* Card 3: Enterprise */}
-          <div className="bg-surface-card rounded-xl border border-border-subtle p-7 shadow-sm flex flex-col justify-between hover:border-text-muted transition-all">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full bg-surface-bg border border-border-subtle text-label-md font-label-md text-text-muted">
-                  ენტერპრაიზი
-                </span>
-                <span className="material-symbols-outlined text-text-muted">apartment</span>
-              </div>
-              <h3 className="text-headline-md font-headline-md text-text-primary mb-2">კორპორაციული / ენტერპრაიზი</h3>
-              <p className="text-body-sm font-body-sm text-text-muted mb-6">მსხვილი სადისტრიბუციო და ფინანსური ინსტიტუტებისთვის.</p>
-              <div className="flex items-baseline gap-1 mb-6 pb-6 border-b border-border-subtle">
-                <span className="text-headline-xl font-data-mono-lg text-text-primary" id="price-card-3">{pricingTier === 'individual' ? '199 ₾' : '349 ₾'}</span>
-                <span className="text-body-sm font-body-sm text-text-muted">/ თვე</span>
-              </div>
-              {/* Features */}
-              <ul className="space-y-3 mb-8">
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  API ინტეგრაცია (REST API)
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  მრავალმომხმარებლიანი წვდომა
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  პორტფელის მასიური ანალიზი
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  პერსონალური მენეჯერი
-                </li>
-                <li className="flex items-center gap-2 text-body-md font-body-md text-text-primary">
-                  <span className="material-symbols-outlined text-accent-mint text-base">check</span>
-                  24/7 პრიორიტეტული მხარდაჭერა
-                </li>
-              </ul>
-            </div>
-            <Link className="w-full py-2.5 px-4 rounded-lg border border-border-subtle text-primary-container font-body-md text-body-md font-semibold hover:bg-surface-bg transition-colors text-center" href="/contact">
-              დაგვიკავშირდით
+
+            <Link
+              className="w-full py-3.5 px-6 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-body-md text-body-md font-semibold transition-all shadow-sm cursor-pointer text-center flex items-center justify-center gap-2 active:scale-[0.99]"
+              href="/contact"
+            >
+              <span>დაგვიკავშირდით</span>
+              <span className="material-symbols-outlined text-base">arrow_forward</span>
             </Link>
           </div>
         </div>

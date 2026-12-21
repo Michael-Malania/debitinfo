@@ -5,11 +5,55 @@ import Link from 'next/link';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 import DebitinfoLogo from '@/components/DebitinfoLogo';
 
+export interface LegalHeaderUser {
+  name?: string;
+  email?: string;
+  role?: string;
+  staffProfile?: {
+    fullName?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+  individualProfile?: {
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+}
+
 interface LegalHeaderProps {
   activeNav: 'registry' | 'bonuses';
-  user: { name?: string; email?: string; role?: string } | null;
+  user: LegalHeaderUser | null;
   onLogout: () => void;
   bonusPercent?: number;
+}
+
+function resolveUserDisplayName(user: LegalHeaderUser | null): string {
+  if (!user) return '';
+  const staffFull = user.staffProfile?.fullName?.trim();
+  if (staffFull) return staffFull;
+
+  const staffCombined = [user.staffProfile?.firstName, user.staffProfile?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  if (staffCombined) return staffCombined;
+
+  const indCombined = [user.individualProfile?.firstName, user.individualProfile?.lastName]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  if (indCombined) return indCombined;
+
+  return user.name?.trim() || user.email || '';
+}
+
+function resolveAvatarInitials(fullName: string): string {
+  if (!fullName) return 'იუ';
+  const words = fullName.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase();
+  }
+  return fullName.substring(0, 2).toUpperCase();
 }
 
 /**
@@ -21,11 +65,16 @@ export default function LegalHeader({
   onLogout,
   bonusPercent,
 }: LegalHeaderProps) {
+  const roleLabel =
+    user?.role === 'ADMIN' ? 'სისტემური ადმინისტრატორი' : 'იურისტი';
+  const fullName = resolveUserDisplayName(user);
+  const avatarInitials = resolveAvatarInitials(fullName);
+
   return (
     <header className="sticky top-0 z-30 bg-surface-card border-b border-border-subtle px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         <Link href="/legal" className="flex items-center group">
-          <DebitinfoLogo size="md" subtitle="იურიდიული დეპარტამენტის პორტალი" />
+          <DebitinfoLogo size="md" />
         </Link>
 
         {/* Dedicated Navigation Buttons: Case Registry vs Earned Bonuses */}
@@ -39,7 +88,7 @@ export default function LegalHeader({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">balance</span>
-            <span>საქმეების რეესტრი</span>
+            <span>რეესტრი</span>
           </Link>
 
           <Link
@@ -70,15 +119,13 @@ export default function LegalHeader({
       <div className="flex items-center gap-3">
         <StaffNotificationBell />
         <div className="text-right hidden sm:block">
-          <p className="text-xs font-bold text-text-primary">
-            {user?.name || 'მთავარი იურისტი'}
-          </p>
-          <p className="text-[11px] text-text-muted">
-            {user?.role === 'ADMIN' ? 'HR / სისტემური ადმინისტრატორი' : 'სასამართლო წარმომადგენლობა'}
-          </p>
+          <p className="text-xs font-bold text-text-primary">{roleLabel}</p>
+          {fullName && (
+            <p className="text-[11px] text-text-muted">{fullName}</p>
+          )}
         </div>
         <div className="size-9 rounded-full bg-blue-50 text-primary flex items-center justify-center font-bold text-xs border border-blue-200">
-          {user?.name ? user.name.substring(0, 2).toUpperCase() : 'იუ'}
+          {avatarInitials}
         </div>
         <button
           type="button"

@@ -119,6 +119,15 @@ export const REASON_CATEGORIES_META: Record<
     legalBasis: 'სამოქალაქო კოდექსის 448-ე მუხლი (ვალის პატიების ორმხრივი ხელშეკრულება)',
     description: 'კრედიტორსა და მოვალეს შორის ორმხრივი მორიგების აქტი, ნაწილობრივი დაფარვა ან სრული პატიება.',
   },
+  PAID_OFF: {
+    title: 'სრულად გადახდილი / დაფარული დავალიანება',
+    shortTitle: 'სრულად გადახდილი',
+    badge: 'გადახდილი (0 ₾)',
+    color: 'emerald',
+    icon: 'paid',
+    legalBasis: 'საქართველოს სამოქალაქო კოდექსის 427-ე მუხლი — ვალდებულების შეწყვეტა ჯეროვანი შესრულებით (სრული დაფარვა)',
+    description: 'დავალიანება სრულად დაიფარა გადახდით (ნაშთი: 0 ₾) და ავტომატურად გადავიდა ჩამოწერილი ვალების რეესტრში.',
+  },
 };
 
 export default function WrittenOffDebtsPage() {
@@ -522,7 +531,7 @@ export default function WrittenOffDebtsPage() {
                 ჩამოწერილი ვალების რეესტრი
               </span>
               <span className="text-xs text-slate-400">
-                სოციალური, შშმ, გაკოტრებისა და ხანდაზმულობის აქტები
+                სოციალური, შშმ, გაკოტრების, ხანდაზმულობისა და სრულად დაფარული ვალების აქტები
               </span>
             </div>
           </div>
@@ -929,6 +938,8 @@ export default function WrittenOffDebtsPage() {
                             className={`font-mono font-bold text-sm ${
                               item.status === 'REVERSED'
                                 ? 'text-slate-400 line-through'
+                                : item.reasonCategory === 'PAID_OFF'
+                                ? 'text-emerald-700'
                                 : 'text-rose-700'
                             }`}
                           >
@@ -937,6 +948,10 @@ export default function WrittenOffDebtsPage() {
                           {item.status === 'REVERSED' ? (
                             <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold mt-0.5 bg-amber-100 text-amber-800 border border-amber-300">
                               ანულირებულია (ვალი აღდგა)
+                            </span>
+                          ) : item.reasonCategory === 'PAID_OFF' ? (
+                            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold mt-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              სრულად დაფარული (0 ₾)
                             </span>
                           ) : (
                             <span

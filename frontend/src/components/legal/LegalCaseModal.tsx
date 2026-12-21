@@ -14,15 +14,6 @@ const COURT_INSTANCE_OPTIONS = [
   'არბიტრაჟი',
 ];
 
-const LEGAL_STAGE_OPTIONS = [
-  { id: 'OFFICIAL_WARNING', label: 'გაფრთხილება' },
-  { id: 'LAWSUIT_PREPARATION', label: 'სარჩელის მომზადება' },
-  { id: 'COURT_PROCEEDINGS', label: 'სასამართლო' },
-  { id: 'SETTLEMENT', label: 'მორიგება' },
-  { id: 'ENFORCEMENT', label: 'სააღსრულებო' },
-  { id: 'CLOSED', label: 'დასრულებული' },
-] as const;
-
 const DOC_FOLDERS = [
   {
     id: 'LAWSUIT',
@@ -89,10 +80,10 @@ export default function LegalCaseModal({
   onExportSingle,
 }: LegalCaseModalProps) {
   const { isMonitoringMode, disabledTitle } = useMonitoringMode();
-  const [activeTab, setActiveTab] = useState<'dossier' | 'timeline' | 'control'>('dossier');
+  const [activeTab, setActiveTab] = useState<'dossier' | 'timeline'>('dossier');
+  const [showRequisitesEditor, setShowRequisitesEditor] = useState(false);
 
-  // Control Center State
-  const [currentStage, setCurrentStage] = useState<string>('LAWSUIT_PREPARATION');
+  // Manual Penalty / Court Requisites State
   const [priority, setPriority] = useState<string>('HIGH');
   const [nextHearingDate, setNextHearingDate] = useState<string>('');
   const [penaltyAmountInput, setPenaltyAmountInput] = useState<string>('0');
@@ -100,11 +91,6 @@ export default function LegalCaseModal({
   const [courtInstanceInput, setCourtInstanceInput] = useState<string>('');
   const [courtCaseNumberInput, setCourtCaseNumberInput] = useState<string>('');
   const [judgeNameInput, setJudgeNameInput] = useState<string>('');
-  const [recoveredAmountInput, setRecoveredAmountInput] = useState<string>('');
-  const [opinionText, setOpinionText] = useState<string>('');
-  const [warningSent, setWarningSent] = useState(false);
-  const [lawsuitDrafted, setLawsuitDrafted] = useState(false);
-  const [dutyPaid, setDutyPaid] = useState(false);
   const [savingAction, setSavingAction] = useState(false);
 
   // Add Legal Document Form State
@@ -125,7 +111,6 @@ export default function LegalCaseModal({
 
   useEffect(() => {
     if (!legalCase) return;
-    setCurrentStage(legalCase.stage || 'LAWSUIT_PREPARATION');
     setPriority(legalCase.priority || 'MEDIUM');
     setNextHearingDate(
       legalCase.nextHearingDate ? String(legalCase.nextHearingDate).slice(0, 10) : ''
@@ -141,19 +126,11 @@ export default function LegalCaseModal({
     setCourtInstanceInput(legalCase.courtInstance || '');
     setCourtCaseNumberInput(legalCase.courtCaseNumber || '');
     setJudgeNameInput(legalCase.judgeName || '');
-    setRecoveredAmountInput(
-      legalCase.recoveredAmount !== null && legalCase.recoveredAmount !== undefined
-        ? String(legalCase.recoveredAmount)
-        : ''
-    );
-    setOpinionText(legalCase.legalOpinion || '');
-    setWarningSent(Boolean(legalCase.checklistWarningSent));
-    setLawsuitDrafted(Boolean(legalCase.checklistLawsuitDrafted));
-    setDutyPaid(Boolean(legalCase.checklistDutyPaid));
     if (prevCaseIdRef.current !== legalCase.id) {
       prevCaseIdRef.current = legalCase.id;
       setShowAddDocForm(false);
       setOpenFolderId(null);
+      setShowRequisitesEditor(false);
       setActiveTab('dossier');
       setLocalToast(null);
     }
@@ -166,17 +143,14 @@ export default function LegalCaseModal({
     setTimeout(() => setLocalToast(null), 4000);
   };
 
-  const handleSaveControlCenter = async () => {
+  const handleSaveManualRequisites = async () => {
     try {
       setSavingAction(true);
       const parsedPenalty = penaltyAmountInput.trim() === '' ? 0 : Number(penaltyAmountInput);
       const parsedDuty =
         courtDutyFeeInput.trim() === '' ? null : Number(courtDutyFeeInput);
-      const parsedRecovered =
-        recoveredAmountInput.trim() === '' ? null : Number(recoveredAmountInput);
 
       const updated = await legalService.updateCase(legalCase.id, {
-        stage: currentStage,
         priority,
         nextHearingDate: nextHearingDate || null,
         penaltyAmount: Number.isNaN(parsedPenalty) ? undefined : Math.max(0, parsedPenalty),
@@ -186,26 +160,14 @@ export default function LegalCaseModal({
             : Number.isNaN(parsedDuty)
               ? undefined
               : Math.max(0, parsedDuty),
-        recoveredAmount:
-          currentStage === 'CLOSED'
-            ? parsedRecovered === null
-              ? null
-              : Number.isNaN(parsedRecovered)
-                ? undefined
-                : Math.max(0, parsedRecovered)
-            : undefined,
         courtInstance: courtInstanceInput.trim() || undefined,
         courtCaseNumber: courtCaseNumberInput.trim() || undefined,
         judgeName: judgeNameInput.trim() || undefined,
-        legalOpinion: opinionText,
-        checklistWarningSent: warningSent,
-        checklistLawsuitDrafted: lawsuitDrafted,
-        checklistDutyPaid: dutyPaid,
       });
 
       if (updated) {
         onCaseUpdated(updated);
-        showToast('საქმის ფინანსური და საპროცესო მონაცემები წარმატებით შეინახა ბაზაში!');
+        showToast('პირგასამტეხლო, სახელმწიფო ბაჟი და სასამართლო რეკვიზიტები შენახულია!');
       }
     } catch (err) {
       console.error('Update failed:', err);
@@ -556,85 +518,96 @@ export default function LegalCaseModal({
 
       <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-600/30 border border-blue-400/40 text-blue-300 flex items-center justify-center font-bold shadow-inner shrink-0">
+        <div className="px-6 py-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+          <div className="flex items-start gap-4 min-w-0 flex-1">
+            <div className="size-12 rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-300 flex items-center justify-center shadow-inner shrink-0 mt-0.5">
               <span className="material-symbols-outlined text-2xl">
                 {legalCase.debtor.isCompany ? 'domain' : 'gavel'}
               </span>
             </div>
-            <div>
+
+            <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-bold text-base sm:text-lg text-white">
-                  {legalCase.debtor.name}
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30 font-mono text-xs font-bold">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-400/30 font-mono text-[11px] font-bold tracking-wide">
                   #{legalCase.caseNumber}
                 </span>
                 {legalCase.courtCaseNumber && (
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 font-mono text-[11px]">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-800/90 text-slate-200 border border-slate-700 font-mono text-[11px]">
                     სასამართლო: {legalCase.courtCaseNumber}
                   </span>
                 )}
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                     ratingGrade === 'C'
-                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                       : ratingGrade === 'B'
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                      : 'bg-teal-500/20 text-teal-300 border-teal-500/30'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-teal-500/15 text-teal-300 border-teal-500/30'
                   }`}
                 >
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      ratingGrade === 'C'
+                        ? 'bg-rose-400'
+                        : ratingGrade === 'B'
+                        ? 'bg-amber-400'
+                        : 'bg-teal-400'
+                    }`}
+                  />
                   Grade {ratingGrade}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
-                <span className="font-mono">
-                  {legalCase.debtor.isCompany ? 'ს/კ' : 'პ/ნ'}:{' '}
-                  <strong className="text-slate-200">{legalCase.debtor.identification}</strong>
+
+              <h3 className="font-bold text-lg sm:text-xl text-white tracking-tight truncate">
+                {legalCase.debtor.name}
+              </h3>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 font-mono">
+                  <span className="material-symbols-outlined text-[14px] text-slate-400">
+                    badge
+                  </span>
+                  <span className="text-slate-400">
+                    {legalCase.debtor.isCompany ? 'ს/კ' : 'პ/ნ'}:
+                  </span>
+                  <strong className="text-white">{legalCase.debtor.identification}</strong>
                 </span>
-                <span>•</span>
-                <span>
-                  კრედიტორი:{' '}
-                  <strong className="text-slate-200">
+
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80">
+                  <span className="material-symbols-outlined text-[14px] text-slate-400">
+                    account_balance
+                  </span>
+                  <span className="text-slate-400">კრედიტორი:</span>
+                  <strong className="text-white font-semibold">
                     {legalCase.creditorName || 'სს ლიდერ კრედიტი'}
-                  </strong>
-                </span>
-                <span>•</span>
-                <span>
-                  სრული მოთხოვნა:{' '}
-                  <strong className="text-rose-300 font-mono">
-                    {legalCase.amounts.totalClaim.toLocaleString('ka-GE')} ₾
                   </strong>
                 </span>
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-white hover:bg-slate-800 p-2 rounded-xl transition cursor-pointer self-start sm:self-center"
-            title="დახურვა"
-          >
-            <span className="material-symbols-outlined text-2xl">close</span>
-          </button>
+          <div className="flex items-center justify-end gap-3 shrink-0 self-start">
+            <button
+              type="button"
+              onClick={onClose}
+              className="size-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+              title="დახურვა"
+            >
+              <span className="material-symbols-outlined text-xl">close</span>
+            </button>
+          </div>
         </div>
 
         {/* Sub-Tabs Navigation */}
         <div className="bg-slate-100 border-b border-slate-200 px-5 flex items-center gap-2 overflow-x-auto shrink-0 py-2">
           {[
-            { id: 'dossier', label: '📋 დოსიე & დოკუმენტაცია' },
-            {
-              id: 'timeline',
-              label: `🕒 ქრონოლოგია & ლოგი (${legalCase.timelineEvents?.length || 0})`,
-            },
-            { id: 'control', label: '⚖️ იურიდიული ქმედებების მართვა' },
+            { id: 'dossier', label: '📋 დოკუმენტაცია' },
+            { id: 'timeline', label: '🕒 ისტორია' },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as 'dossier' | 'timeline')}
               className={`px-3.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-white text-blue-700 shadow-sm border border-slate-200/80'
@@ -682,15 +655,24 @@ export default function LegalCaseModal({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div
+                  className={`p-4 rounded-xl border transition-colors ${
+                    showRequisitesEditor
+                      ? 'bg-blue-50/40 border-primary/40 ring-1 ring-primary/15'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 text-xs font-semibold">ჯარიმა / პირგასამტეხლო</span>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('control')}
-                      className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                      onClick={() => setShowRequisitesEditor((prev) => !prev)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-primary text-[11px] font-bold text-primary transition cursor-pointer"
                     >
-                      რედაქტირება
+                      <span className="material-symbols-outlined text-[13px]">
+                        {showRequisitesEditor ? 'expand_less' : 'edit'}
+                      </span>
+                      <span>{showRequisitesEditor ? 'დახურვა' : 'რედაქტირება'}</span>
                     </button>
                   </div>
                   <div className="text-xl font-bold font-mono text-slate-900 mt-1">
@@ -710,7 +692,7 @@ export default function LegalCaseModal({
                     {legalCase.amounts.daysOverdue} დღე
                   </div>
                   <div className="text-[11px] text-amber-700 mt-1">
-                    წარმოქმნა:{' '}
+                    ვალის წარმოქმნის თარიღი:{' '}
                     {legalCase.debtOriginationDate
                       ? String(legalCase.debtOriginationDate).slice(0, 10)
                       : '—'}
@@ -729,6 +711,170 @@ export default function LegalCaseModal({
                   </div>
                 </div>
               </div>
+
+              {/* Manual Penalty, State Fee & Court Requisites Editor (attached to Penalty / Fee card) */}
+              {showRequisitesEditor && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-primary/25 shadow-xs space-y-3 animate-fadeIn">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-primary">
+                        tune
+                      </span>
+                      <span className="text-xs font-bold text-slate-800">
+                        პირგასამტეხლო, სახელმწიფო ბაჟი და სასამართლო რეკვიზიტები (ხელით მართვა)
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-600">
+                      ძირი: {legalCase.amounts.principalAmount.toLocaleString('ka-GE')} ₾ •{' '}
+                      განახლებული მოთხოვნა:{' '}
+                      <strong className="text-rose-700">
+                        {Math.max(
+                          0,
+                          legalCase.amounts.totalClaim -
+                            legalCase.amounts.penaltyAmount +
+                            (Number(penaltyAmountInput) || 0),
+                        ).toLocaleString('ka-GE')}{' '}
+                        ₾
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        პირგასამტეხლო / ჯარიმა (₾):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={penaltyAmountInput}
+                        onChange={(e) => setPenaltyAmountInput(e.target.value)}
+                        placeholder="0.00"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        სახელმწიფო ბაჟი (₾):
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={courtDutyFeeInput}
+                        onChange={(e) => setCourtDutyFeeInput(e.target.value)}
+                        placeholder="შეიყვანეთ ბაჟის თანხა"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        მომდევნო სასამართლო სხდომა:
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="date"
+                          value={nextHearingDate}
+                          onChange={(e) => setNextHearingDate(e.target.value)}
+                          className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
+                        />
+                        {nextHearingDate && (
+                          <button
+                            type="button"
+                            onClick={() => setNextHearingDate('')}
+                            title="თარიღის გასუფთავება"
+                            className="px-2 py-2 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        სასამართლო ინსტანცია:
+                      </label>
+                      <select
+                        value={courtInstanceInput}
+                        onChange={(e) => setCourtInstanceInput(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-primary cursor-pointer"
+                      >
+                        <option value="">აირჩიეთ სასამართლო ინსტანცია...</option>
+                        {courtInstanceInput &&
+                          !COURT_INSTANCE_OPTIONS.includes(courtInstanceInput) && (
+                            <option value={courtInstanceInput}>{courtInstanceInput}</option>
+                          )}
+                        {COURT_INSTANCE_OPTIONS.map((inst) => (
+                          <option key={inst} value={inst}>
+                            {inst}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        სასამართლოს საქმის N:
+                      </label>
+                      <input
+                        type="text"
+                        value={courtCaseNumberInput}
+                        onChange={(e) => setCourtCaseNumberInput(e.target.value)}
+                        placeholder="მაგ: #3/1142-24"
+                        className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">
+                        მოსამართლე / პრიორიტეტი:
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="text"
+                          value={judgeNameInput}
+                          onChange={(e) => setJudgeNameInput(e.target.value)}
+                          placeholder="მოსამართლე"
+                          className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary"
+                        />
+                        <select
+                          value={priority}
+                          onChange={(e) => setPriority(e.target.value)}
+                          className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-primary"
+                        >
+                          <option value="HIGH">მაღალი</option>
+                          <option value="MEDIUM">საშუალო</option>
+                          <option value="LOW">დაბალი</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowRequisitesEditor(false)}
+                      className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
+                    >
+                      დახურვა
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveManualRequisites}
+                      disabled={savingAction || isMonitoringMode}
+                      title={disabledTitle}
+                      className="px-4 py-2 bg-primary hover:bg-[#0A37CA] text-white font-bold text-xs rounded-lg shadow-sm active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">save</span>
+                      <span>{savingAction ? 'ინახება...' : 'ცვლილებების შენახვა'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Completed Stage Outcome: Recovered Amount & Lawyer Bonus */}
               {legalCase.stage === 'CLOSED' && (
@@ -760,13 +906,6 @@ export default function LegalCaseModal({
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('control')}
-                    className="px-3.5 py-2 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition cursor-pointer self-start sm:self-center shrink-0"
-                  >
-                    ამოღებული თანხის შეყვანა / შეცვლა
-                  </button>
                 </div>
               )}
 
@@ -941,304 +1080,6 @@ export default function LegalCaseModal({
                     ინტერაქციების ისტორია ჯერჯერობით ცარიელია.
                   </p>
                 )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: LEGAL ACTION CONTROL CENTER */}
-          {activeTab === 'control' && (
-            <div className="space-y-4">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <label className="text-xs font-bold text-slate-700">
-                    სამართლებრივი ეტაპის გადაყვანა:
-                  </label>
-                  {currentStage !== legalCase.stage && (
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
-                        არჩეულია ახალი ეტაპი (შეინახეთ დასაფიქსირებლად)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleSaveControlCenter}
-                        disabled={savingAction || isMonitoringMode}
-                        title={disabledTitle}
-                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                      >
-                        {savingAction ? '...' : 'ეტაპის შენახვა'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 bg-slate-100 border border-slate-200 rounded-xl text-center text-xs font-medium">
-                  {LEGAL_STAGE_OPTIONS.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      disabled={isMonitoringMode}
-                      title={disabledTitle}
-                      onClick={() => setCurrentStage(st.id)}
-                      className={`py-2 px-2 rounded-lg transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                        currentStage === st.id
-                          ? 'bg-primary text-white font-bold shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Document Folders Grouped by Type */}
-              {renderDocumentsWorkspace('საქმის დოკუმენტების საქაღალდეები (ტიპების მიხედვით)', 'folder_open', true)}
-
-              {currentStage === 'CLOSED' && (
-                <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-emerald-700 text-lg">
-                        workspace_premium
-                      </span>
-                      <span className="text-xs font-bold text-emerald-950">
-                        დასრულებული საქმე — ამოღებული თანხა &amp; იურისტის ბონუსი
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-bold text-emerald-800 bg-white px-2.5 py-1 rounded-lg border border-emerald-200 font-mono">
-                      მოქმედი ბონუსი ({legalCase.legalBonusPercent ?? 5}%):{' '}
-                      {(
-                        ((Number(recoveredAmountInput) || 0) * (legalCase.legalBonusPercent ?? 5)) /
-                        100
-                      ).toLocaleString('ka-GE')}{' '}
-                      ₾
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                    <div>
-                      <label className="text-xs font-bold text-emerald-900 block mb-1">
-                        ამოღებული თანხა (₾):
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={recoveredAmountInput}
-                        onChange={(e) => setRecoveredAmountInput(e.target.value)}
-                        placeholder="შეიყვანეთ საბოლოოდ ამოღებული თანხა..."
-                        className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-emerald-600"
-                      />
-                    </div>
-                    <p className="text-[11px] text-emerald-800 leading-relaxed pt-4">
-                      ბონუსის პროცენტს განსაზღვრავს ანალიტიკოსი თავისი პორტალიდან — პროცენტის შეცვლა ავტომატურად განაახლებს ყველა დასრულებულ საქმეზე გამომუშავებულ ბონუსს.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800">
-                    პირგასამტეხლო, სახელმწიფო ბაჟი და სასამართლო რეკვიზიტები (ხელით მართვა)
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-600">
-                    ძირი: {legalCase.amounts.principalAmount.toLocaleString('ka-GE')} ₾ •{' '}
-                    განახლებული მოთხოვნა:{' '}
-                    <strong className="text-rose-700">
-                      {Math.max(
-                        0,
-                        legalCase.amounts.totalClaim -
-                          legalCase.amounts.penaltyAmount +
-                          (Number(penaltyAmountInput) || 0),
-                      ).toLocaleString('ka-GE')}{' '}
-                      ₾
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      პირგასამტეხლო / ჯარიმა (₾):
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={penaltyAmountInput}
-                      onChange={(e) => setPenaltyAmountInput(e.target.value)}
-                      placeholder="0.00"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      სახელმწიფო ბაჟი (₾):
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={courtDutyFeeInput}
-                      onChange={(e) => setCourtDutyFeeInput(e.target.value)}
-                      placeholder="შეიყვანეთ ბაჟის თანხა"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold focus:outline-none focus:border-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      მომდევნო სასამართლო სხდომა:
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="date"
-                        value={nextHearingDate}
-                        onChange={(e) => setNextHearingDate(e.target.value)}
-                        className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
-                      />
-                      {nextHearingDate && (
-                        <button
-                          type="button"
-                          onClick={() => setNextHearingDate('')}
-                          title="თარიღის გასუფთავება"
-                          className="px-2 py-2 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs cursor-pointer"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      სასამართლო ინსტანცია:
-                    </label>
-                    <select
-                      value={courtInstanceInput}
-                      onChange={(e) => setCourtInstanceInput(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-primary cursor-pointer"
-                    >
-                      <option value="">აირჩიეთ სასამართლო ინსტანცია...</option>
-                      {courtInstanceInput &&
-                        !COURT_INSTANCE_OPTIONS.includes(courtInstanceInput) && (
-                          <option value={courtInstanceInput}>{courtInstanceInput}</option>
-                        )}
-                      {COURT_INSTANCE_OPTIONS.map((inst) => (
-                        <option key={inst} value={inst}>
-                          {inst}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      სასამართლოს საქმის N:
-                    </label>
-                    <input
-                      type="text"
-                      value={courtCaseNumberInput}
-                      onChange={(e) => setCourtCaseNumberInput(e.target.value)}
-                      placeholder="მაგ: #3/1142-24"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono focus:outline-none focus:border-primary"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">
-                      მოსამართლე / პრიორიტეტი:
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="text"
-                        value={judgeNameInput}
-                        onChange={(e) => setJudgeNameInput(e.target.value)}
-                        placeholder="მოსამართლე"
-                        className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-primary"
-                      />
-                      <select
-                        value={priority}
-                        onChange={(e) => setPriority(e.target.value)}
-                        className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium focus:outline-none focus:border-primary"
-                      >
-                        <option value="HIGH">მაღალი</option>
-                        <option value="MEDIUM">საშუალო</option>
-                        <option value="LOW">დაბალი</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5">
-                <span className="text-xs font-bold text-slate-700 block">
-                  სავალდებულო საკონტროლო ეტაპები:
-                </span>
-                <label className="flex items-center gap-2.5 text-xs text-slate-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={warningSent}
-                    onChange={(e) => setWarningSent(e.target.checked)}
-                    className="w-4 h-4 rounded text-primary border-slate-300 focus:ring-primary cursor-pointer"
-                  />
-                  <span className={warningSent ? 'line-through text-slate-500' : 'font-medium'}>
-                    გაფრთხილების წერილი გაგზავნილია
-                  </span>
-                </label>
-                <label className="flex items-center gap-2.5 text-xs text-slate-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={lawsuitDrafted}
-                    onChange={(e) => setLawsuitDrafted(e.target.checked)}
-                    className="w-4 h-4 rounded text-primary border-slate-300 focus:ring-primary cursor-pointer"
-                  />
-                  <span className="font-medium">სარჩელის პროექტი შედგენილია</span>
-                </label>
-                <label className="flex items-center gap-2.5 text-xs text-rose-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={dutyPaid}
-                    onChange={(e) => setDutyPaid(e.target.checked)}
-                    className="w-4 h-4 rounded text-primary border-slate-300 focus:ring-primary cursor-pointer"
-                  />
-                  <span className="font-semibold">
-                    სახელმწიფო ბაჟი (
-                    {courtDutyFeeInput.trim() !== '' && !Number.isNaN(Number(courtDutyFeeInput))
-                      ? `${Number(courtDutyFeeInput).toLocaleString('ka-GE')} ₾`
-                      : 'თანხა მითითებული არაა'}
-                    ) გადახდილია
-                  </span>
-                </label>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  იურიდიული დასკვნა / სამართლებრივი შენიშვნა:
-                </label>
-                <textarea
-                  value={opinionText}
-                  onChange={(e) => setOpinionText(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg p-3 text-xs focus:outline-none focus:border-primary"
-                  placeholder="ჩაწერეთ იურიდიული კომენტარი ან დასკვნა საქმის მიმდინარეობის შესახებ..."
-                  rows={3}
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleSaveControlCenter}
-                  disabled={savingAction || isMonitoringMode}
-                  title={disabledTitle}
-                  className="px-5 py-2.5 bg-primary hover:bg-[#0A37CA] text-white font-bold text-xs rounded-lg shadow-sm active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <span className="material-symbols-outlined text-[18px]">verified</span>
-                  <span>
-                    {savingAction ? 'ინახება ბაზაში...' : 'სტატუსის განახლება და დაფიქსირება'}
-                  </span>
-                </button>
               </div>
             </div>
           )}

@@ -425,10 +425,205 @@ export class AnalystService implements OnModuleInit {
     );
   }
 
+  private isMigratingSettledDebtors = false;
+
+  /**
+   * Migrates any zero-balance or SETTLED/CLOSED debtor obligations into WrittenOffDebt (reasonCategory: PAID_OFF)
+   * so settled accounts leave the active Debtors Registry cleanly.
+   */
+  async ensureSettledDebtorsMigratedToWrittenOff() {
+    if (this.isMigratingSettledDebtors) return;
+    this.isMigratingSettledDebtors = true;
+    try {
+      const settledClaims = await this.prisma.debtClaim.findMany({
+        where: {
+          OR: [{ status: ClaimStatus.SETTLED }, { remainingAmount: { lte: 0 } }],
+          writtenOffDebts: { none: { status: { not: 'REVERSED' } } },
+        },
+        include: {
+          debtor: { include: { individualProfile: true, companyProfile: true } },
+          creditor: { include: { companyProfile: true, individualProfile: true } },
+        },
+      });
+
+      for (const c of settledClaims) {
+        const debtorPin = c.debtor?.companyProfile?.taxId || c.debtor?.personalId || '';
+        const existingAct = await this.prisma.writtenOffDebt.findFirst({
+          where: {
+            status: { not: 'REVERSED' },
+            OR: [
+              { claimId: c.id },
+              ...(c.caseNumber ? [{ caseNumber: c.caseNumber }] : []),
+            ],
+          },
+        });
+
+        const matchingStaged = await this.prisma.stagedRegistryItem.findFirst({
+          where: {
+            type: 'DEBTOR',
+            OR: [
+              { matchedUserId: c.debtorId },
+              ...(c.agreementNumber ? [{ agreementNumber: c.agreementNumber }] : []),
+              ...(debtorPin ? [{ personalId: debtorPin }, { taxId: debtorPin }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        if (matchingStaged && (Number(matchingStaged.amount || 0) > 0 || matchingStaged.status !== 'CLOSED')) {
+          await this.prisma.stagedRegistryItem.update({
+            where: { id: matchingStaged.id },
+            data: {
+              amount: 0,
+              status: 'CLOSED',
+              matchedUserId: c.debtorId || matchingStaged.matchedUserId,
+            },
+          });
+        }
+
+        if (c.status !== ClaimStatus.SETTLED || Number(c.remainingAmount || 0) > 0) {
+          await this.prisma.debtClaim.update({
+            where: { id: c.id },
+            data: {
+              remainingAmount: 0,
+              status: ClaimStatus.SETTLED,
+            },
+          });
+        }
+
+        if (existingAct) continue;
+
+        const dName =
+          c.debtor?.companyProfile?.companyName ||
+          `${c.debtor?.individualProfile?.firstName || ''} ${c.debtor?.individualProfile?.lastName || ''}`.trim() ||
+          matchingStaged?.name ||
+          c.debtor?.email ||
+          'მოვალე';
+        const cName =
+          c.creditor?.companyProfile?.companyName ||
+          `${c.creditor?.individualProfile?.firstName || ''} ${c.creditor?.individualProfile?.lastName || ''}`.trim() ||
+          matchingStaged?.creditorName ||
+          c.creditor?.email ||
+          'კრედიტორი';
+        const cTaxId = c.creditor?.companyProfile?.taxId || c.creditor?.personalId || null;
+        const cleanPin = debtorPin || matchingStaged?.personalId || '00000000000';
+        const initAmt = Math.max(Number(c.initialAmount || 0), 0);
+        const year = new Date().getFullYear();
+        const actNumber = `ACT-PAID-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+        await this.prisma.writtenOffDebt.create({
+          data: {
+            caseNumber: c.caseNumber || `PAID-${year}-${Date.now().toString().slice(-5)}`,
+            debtorName: dName,
+            personalId: cleanPin,
+            entityType: c.debtor?.entityType || (cleanPin.length === 9 ? 'LEGAL' : 'PHYSICAL'),
+            creditorName: cName,
+            creditorTaxId: cTaxId,
+            claimId: c.id,
+            debtorUserId: c.debtorId,
+            stagedItemId: matchingStaged?.id || null,
+            originalAmount: initAmt,
+            writtenOffAmount: initAmt,
+            currency: c.currency || 'GEL',
+            reasonCategory: 'PAID_OFF',
+            reasonDescription: `დავალიანება სრულად დაიფარა გადახდით (ნაშთი: 0 ₾). საქმე № ${c.caseNumber}.`,
+            actNumber,
+            status: 'APPROVED',
+            writtenOffByName: 'სისტემა (ავტომატური დაფარვა)',
+            writtenOffDate: c.lastActivityAt || c.updatedAt || new Date(),
+          },
+        });
+      }
+
+      // Migrate standalone 0-balance / CLOSED staged debtors with no DebtClaim or already settled DebtClaim
+      const zeroStagedDebtors = await this.prisma.stagedRegistryItem.findMany({
+        where: {
+          type: 'DEBTOR',
+          creditorName: { not: null },
+          OR: [{ amount: { lte: 0 } }, { status: 'CLOSED' }],
+          writtenOffDebts: { none: { status: { not: 'REVERSED' } } },
+        },
+      });
+
+      for (const sd of zeroStagedDebtors) {
+        const pin = (sd.taxId || sd.personalId || '').trim();
+        if (!pin) continue;
+
+        const linkedClaim = await this.prisma.debtClaim.findFirst({
+          where: {
+            OR: [
+              ...(sd.agreementNumber ? [{ agreementNumber: sd.agreementNumber }] : []),
+              ...(sd.matchedUserId ? [{ debtorId: sd.matchedUserId }] : []),
+              { debtor: { personalId: pin } },
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        // Do not auto-close if a linked active claim still has unpaid balance > 0
+        if (linkedClaim && Number(linkedClaim.remainingAmount || 0) > 0 && linkedClaim.status !== ClaimStatus.SETTLED) {
+          continue;
+        }
+
+        const existingAct = await this.prisma.writtenOffDebt.findFirst({
+          where: {
+            status: { not: 'REVERSED' },
+            OR: [
+              { stagedItemId: sd.id },
+              ...(linkedClaim ? [{ claimId: linkedClaim.id }] : []),
+              { personalId: pin, creditorName: sd.creditorName || '' },
+            ],
+          },
+        });
+
+        if (sd.status !== 'CLOSED' || Number(sd.amount || 0) > 0) {
+          await this.prisma.stagedRegistryItem.update({
+            where: { id: sd.id },
+            data: { amount: 0, status: 'CLOSED' },
+          });
+        }
+
+        if (existingAct) continue;
+
+        const year = new Date().getFullYear();
+        const actNumber = `ACT-PAID-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
+        const caseNumber = linkedClaim?.caseNumber || `PAID-${sd.agreementNumber || pin.slice(-4)}-${Date.now().toString().slice(-4)}`;
+        const amt = linkedClaim ? Number(linkedClaim.initialAmount || 0) : Math.max(Number(sd.amount || 0), 0);
+
+        await this.prisma.writtenOffDebt.create({
+          data: {
+            caseNumber,
+            debtorName: sd.name || `${sd.firstName || ''} ${sd.lastName || ''}`.trim() || 'მოვალე',
+            personalId: pin,
+            entityType: sd.entityType === 'LEGAL' || pin.length === 9 ? 'LEGAL' : 'PHYSICAL',
+            creditorName: sd.creditorName || 'კრედიტორი',
+            claimId: linkedClaim?.id || null,
+            debtorUserId: sd.matchedUserId || linkedClaim?.debtorId || null,
+            stagedItemId: sd.id,
+            originalAmount: amt,
+            writtenOffAmount: amt,
+            currency: 'GEL',
+            reasonCategory: 'PAID_OFF',
+            reasonDescription: `დავალიანება სრულად დაიფარა / ნაშთი 0 ₾.`,
+            actNumber,
+            status: 'APPROVED',
+            writtenOffByName: 'სისტემა (ავტომატური დაფარვა)',
+            writtenOffDate: sd.updatedAt || new Date(),
+          },
+        });
+      }
+    } catch (e) {
+      this.logger.warn(`ensureSettledDebtorsMigratedToWrittenOff warning: ${(e as Error)?.message}`);
+    } finally {
+      this.isMigratingSettledDebtors = false;
+    }
+  }
+
   /**
    * Get Debtors registry records with comprehensive filtering across all Excel template fields
    */
   async getExcelDebtors(filters?: DebtorRegistryFilters) {
+    await this.ensureSettledDebtorsMigratedToWrittenOff();
     const where: any = { type: 'DEBTOR' };
 
     if (filters?.entityType) {
@@ -646,6 +841,13 @@ export class AnalystService implements OnModuleInit {
       }
     }
 
+    const activeWrittenOffRows = await this.prisma.writtenOffDebt.findMany({
+      where: { status: 'APPROVED' },
+      select: { claimId: true, stagedItemId: true, caseNumber: true },
+    });
+    const writtenOffClaimIds = new Set(activeWrittenOffRows.map((w) => w.claimId).filter(Boolean));
+    const writtenOffStagedIds = new Set(activeWrittenOffRows.map((w) => w.stagedItemId).filter(Boolean));
+
     return debtors
       .filter((d) => !!(d.creditorName && d.creditorName.trim()))
       .map((d) => {
@@ -662,6 +864,18 @@ export class AnalystService implements OnModuleInit {
         // Remaining / Current amount (მიმდინარე დავალიანება)
         const currentAmount = claim ? Number(claim.remainingAmount) : Number(d.amount || 0);
         const initialAmount = claim ? Number(claim.initialAmount) : Number(d.amount || 0);
+        const isSettledOrWrittenOff =
+          currentAmount <= 0 ||
+          claim?.status === ClaimStatus.SETTLED ||
+          claim?.status === ClaimStatus.CLEAN ||
+          (d.status || '').toUpperCase() === 'CLOSED' ||
+          writtenOffStagedIds.has(d.id) ||
+          (claim?.id ? writtenOffClaimIds.has(claim.id) : false);
+
+        return { d, matched, claim, currentAmount, initialAmount, isSettledOrWrittenOff };
+      })
+      .filter((entry) => !entry.isSettledOrWrittenOff)
+      .map(({ d, matched, claim, currentAmount, initialAmount }) => {
 
       // Determine loan/claim status: SETTLED -> 'გადახდილი', ACTIVE -> 'აქტიური', DISPUTED -> 'დავაშია', etc.
       let claimStatus = 'ACTIVE';
@@ -3201,6 +3415,7 @@ export class AnalystService implements OnModuleInit {
     if (count === 0) {
       await this.seedInitialWrittenOffDebts();
     }
+    await this.ensureSettledDebtorsMigratedToWrittenOff();
 
     const where: any = {};
 
@@ -3333,6 +3548,8 @@ export class AnalystService implements OnModuleInit {
         deceasedAmount: byCategory['DECEASED']?.amount || 0,
         creditorForgivenessCount: byCategory['CREDITOR_FORGIVENESS']?.count || 0,
         creditorForgivenessAmount: byCategory['CREDITOR_FORGIVENESS']?.amount || 0,
+        paidOffCount: byCategory['PAID_OFF']?.count || 0,
+        paidOffAmount: byCategory['PAID_OFF']?.amount || 0,
         byCategory,
       },
     };

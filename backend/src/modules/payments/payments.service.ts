@@ -344,7 +344,8 @@ export class PaymentsService {
         include: {
           claim: {
             include: {
-              debtor: true,
+              debtor: { include: { individualProfile: true, companyProfile: true } },
+              creditor: { include: { companyProfile: true, individualProfile: true } },
             },
           },
         },
@@ -470,6 +471,70 @@ export class PaymentsService {
               matchedUserId: receipt.debtorId || exactStaged.matchedUserId,
             },
           });
+        }
+
+        if (newRemaining === 0) {
+          const existingPaidAct = await tx.writtenOffDebt.findFirst({
+            where: {
+              status: { not: 'REVERSED' },
+              OR: [
+                { claimId: receipt.claimId },
+                ...(receipt.claim.caseNumber ? [{ caseNumber: receipt.claim.caseNumber }] : []),
+                ...(exactStaged?.id ? [{ stagedItemId: exactStaged.id }] : []),
+              ],
+            },
+          });
+
+          if (!existingPaidAct) {
+            const dName =
+              receipt.debtorName ||
+              receipt.claim.debtor?.companyProfile?.companyName ||
+              `${receipt.claim.debtor?.individualProfile?.firstName || ''} ${receipt.claim.debtor?.individualProfile?.lastName || ''}`.trim() ||
+              debtorPin ||
+              'მოვალე';
+            const cName =
+              receipt.creditorName ||
+              receipt.claim.creditor?.companyProfile?.companyName ||
+              `${receipt.claim.creditor?.individualProfile?.firstName || ''} ${receipt.claim.creditor?.individualProfile?.lastName || ''}`.trim() ||
+              'კრედიტორი';
+            const cTaxId =
+              receipt.claim.creditor?.companyProfile?.taxId ||
+              receipt.claim.creditor?.personalId ||
+              null;
+            const initialAmt = Math.max(Number(receipt.claim.initialAmount || 0), paidAmt);
+            const cleanPinVal = debtorPin || exactStaged?.personalId || '00000000000';
+            const year = new Date().getFullYear();
+            const actNo = `ACT-PAID-${year}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+            await tx.writtenOffDebt.create({
+              data: {
+                caseNumber: receipt.claim.caseNumber || `PAID-${year}-${Date.now().toString().slice(-5)}`,
+                debtorName: dName,
+                personalId: cleanPinVal,
+                entityType: receipt.claim.debtor?.entityType || (cleanPinVal.length === 9 ? 'LEGAL' : 'PHYSICAL'),
+                creditorName: cName,
+                creditorTaxId: cTaxId,
+                claimId: receipt.claimId,
+                debtorUserId: receipt.debtorId || receipt.claim.debtorId || null,
+                stagedItemId: exactStaged?.id || null,
+                originalAmount: initialAmt,
+                writtenOffAmount: initialAmt,
+                currency: receipt.claim.currency || 'GEL',
+                reasonCategory: 'PAID_OFF',
+                reasonDescription: `დავალიანება სრულად დაიფარა გადახდით (დარჩენილი ნაშთი: 0 ₾). ქვითარი № ${receipt.receiptNumber}.`,
+                actNumber: actNo,
+                proofDocumentName: receipt.receiptFileUrl
+                  ? receipt.receiptFileUrl.split('/').pop() || `payment_${receipt.receiptNumber}.pdf`
+                  : `payment_${receipt.receiptNumber}.pdf`,
+                proofDocumentUrl: receipt.receiptFileUrl || null,
+                proofDocumentType: 'application/pdf',
+                status: 'APPROVED',
+                writtenOffByUserId: updated.confirmedByUserId || null,
+                writtenOffByName: updated.confirmedByUserName || 'ბუღალტერია / ავტომატური დაფარვა',
+                writtenOffDate: updated.confirmedAt || new Date(),
+              },
+            });
+          }
         }
       }
 
