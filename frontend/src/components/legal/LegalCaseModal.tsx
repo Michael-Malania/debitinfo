@@ -5,6 +5,11 @@ import { DetailedLegalCase } from '@/types';
 import { legalService, resolveMediaUrl } from '@/services';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import {
+  formatDateDdMmYyyy,
+  getStatuteHighlightState,
+  getTodayUtcMidnight,
+} from '@/utils/statute';
 
 interface ProofFileLike {
   id?: string;
@@ -59,11 +64,16 @@ function getProofFileVisuals(doc: ProofFileLike, idx: number) {
 
   const resolvedHref = doc.fileUrl ? resolveMediaUrl(doc.fileUrl) : '';
   const docSize = doc.sizeFormatted || doc.fileSize || '';
-  const rawDate = doc.uploadedAt || doc.createdAt || '';
+  const rawDateStr = doc.uploadedAt || doc.createdAt || '';
+  const formattedDate = rawDateStr
+    ? /^\d{4}-\d{2}-\d{2}/.test(String(rawDateStr))
+      ? formatDateDdMmYyyy(String(rawDateStr))
+      : String(rawDateStr).slice(0, 10)
+    : '';
   const metaParts = [
     doc.fileName && doc.fileName !== displayName ? doc.fileName : '',
     docSize,
-    rawDate ? String(rawDate).slice(0, 10) : '',
+    formattedDate,
   ].filter(Boolean);
 
   return {
@@ -210,6 +220,11 @@ export default function LegalCaseModal({
   const [activeTab, setActiveTab] = useState<'dossier' | 'timeline'>('dossier');
   const [showRequisitesEditor, setShowRequisitesEditor] = useState(false);
   const [showCreditorInfo, setShowCreditorInfo] = useState(false);
+  const [todayUtcMs, setTodayUtcMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setTodayUtcMs(getTodayUtcMidnight());
+  }, []);
 
   // Court Instance & Hearing Editor State
   const [nextHearingDate, setNextHearingDate] = useState<string>('');
@@ -1125,14 +1140,44 @@ export default function LegalCaseModal({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
-                  <div className="text-amber-800 text-xs font-semibold">ვალის წარმოქმნის თარიღი</div>
-                  <div className="text-xl font-bold font-mono text-amber-900 mt-1">
-                    {legalCase.debtOriginationDate
-                      ? String(legalCase.debtOriginationDate).slice(0, 10)
-                      : '—'}
-                  </div>
-                </div>
+                {(() => {
+                  const { tone, tooltip } = getStatuteHighlightState(
+                    legalCase.debtOriginationDate,
+                    legalCase.amounts.daysOverdue,
+                    todayUtcMs,
+                  );
+                  const cardCls =
+                    tone === 'EXPIRED'
+                      ? 'bg-rose-50/90 border-rose-300'
+                      : tone === 'WARNING'
+                      ? 'bg-yellow-50/90 border-yellow-300'
+                      : 'bg-slate-50 border-slate-200';
+                  const titleCls =
+                    tone === 'EXPIRED'
+                      ? 'text-rose-700'
+                      : tone === 'WARNING'
+                      ? 'text-yellow-800'
+                      : 'text-slate-500';
+                  const valueCls =
+                    tone === 'EXPIRED'
+                      ? 'text-rose-800'
+                      : tone === 'WARNING'
+                      ? 'text-yellow-900'
+                      : 'text-slate-900';
+
+                  return (
+                    <div className={`p-4 rounded-xl border ${cardCls}`} title={tooltip}>
+                      <div className={`text-xs font-semibold ${titleCls}`}>
+                        ვალის წარმოქმნის თარიღი
+                      </div>
+                      <div className={`text-xl font-bold font-mono mt-1 ${valueCls}`}>
+                        {legalCase.debtOriginationDate
+                          ? formatDateDdMmYyyy(legalCase.debtOriginationDate)
+                          : '—'}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div
                   className={`p-4 rounded-xl border transition-colors ${
@@ -1167,7 +1212,7 @@ export default function LegalCaseModal({
                   <div className="text-blue-800 text-xs font-semibold">სასამართლო / სხდომა</div>
                   <div className="text-sm font-bold text-blue-950 mt-1.5">
                     {legalCase.nextHearingDate
-                      ? new Date(legalCase.nextHearingDate).toLocaleDateString('ka-GE')
+                      ? formatDateDdMmYyyy(legalCase.nextHearingDate)
                       : 'ჩანიშვნის მოლოდინში'}
                   </div>
                   <div className="text-[11px] text-blue-700 mt-1 truncate">
@@ -1416,7 +1461,7 @@ export default function LegalCaseModal({
                                   <div>
                                     <span className="text-slate-500 block">ვალის წარმოქმნა:</span>
                                     <span className="font-mono font-semibold text-slate-800">
-                                      {new Date(legalCase.debtOriginationDate).toLocaleDateString('ka-GE')}
+                                      {formatDateDdMmYyyy(legalCase.debtOriginationDate)}
                                     </span>
                                   </div>
                                 )}

@@ -9,7 +9,11 @@ import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalHeader, { LegalHeaderUser } from '@/components/legal/LegalHeader';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
-import { evaluateDebtStatute, getTodayUtcMidnight } from '@/utils/statute';
+import {
+  formatDateDdMmYyyy,
+  getStatuteHighlightState,
+  getTodayUtcMidnight,
+} from '@/utils/statute';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
 
@@ -107,7 +111,7 @@ function splitPersonName(c: DetailedLegalCase): { firstName: string; lastName: s
   };
 }
 
-function formatShortDate(iso?: string | null): string {
+function formatIsoDate(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -195,7 +199,7 @@ function matchesLegalFilters(c: DetailedLegalCase, f: LegalFiltersState): boolea
     return false;
   }
 
-  const dateStr = formatShortDate(c.debtOriginationDate || c.createdAt);
+  const dateStr = formatIsoDate(c.debtOriginationDate || c.createdAt);
   if (f.dateFrom && dateStr !== '—' && dateStr < f.dateFrom) {
     return false;
   }
@@ -230,10 +234,10 @@ function buildExcelRows(list: DetailedLegalCase[]) {
       'ძირი თანხა (₾)': Number(c.amounts.principalAmount || 0),
       'ჯარიმა / საურავი (₾)': Number(c.amounts.penaltyAmount || 0),
       'ვადაგადაცილება (დღე)': Number(c.amounts.daysOverdue || 0),
-      'ვალის წარმოქმნის თარიღი': formatShortDate(c.debtOriginationDate || c.createdAt),
+      'ვალის წარმოქმნის თარიღი': formatDateDdMmYyyy(c.debtOriginationDate || c.createdAt),
       'პრიორიტეტი': priorityInfo.label,
       'რეიტინგი': `Grade ${c.amounts.riskRating || 'E'}`,
-      'მომდევნო სხდომა': formatShortDate(c.nextHearingDate),
+      'მომდევნო სხდომა': formatDateDdMmYyyy(c.nextHearingDate),
       'სააღსრულებო ფურცელი': c.executionSheetNumber || '—',
       'ამოღებული თანხა (₾)': c.recoveredAmount ?? 0,
       'გამომუშავებული ბონუსი (₾)': c.earnedBonus ?? 0,
@@ -897,7 +901,7 @@ export default function LegalPortalPage() {
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-blue-200 font-mono text-[11px] font-semibold text-blue-700">
                         <span className="material-symbols-outlined text-[13px]">event</span>
-                        სხდომა / ვადა: {hDate ? formatShortDate(hDate) : 'მიმდინარე'}
+                        სხდომა / ვადა: {hDate ? formatDateDdMmYyyy(hDate) : 'მიმდინარე'}
                       </span>
                     </div>
                   );
@@ -1058,14 +1062,13 @@ export default function LegalPortalPage() {
                     const isSelected = selectedCaseIds.includes(c.id);
                     const { firstName, lastName } = splitPersonName(c);
                     const rawOrigDate = c.debtOriginationDate || c.createdAt;
-                    const origDateStr = formatShortDate(rawOrigDate);
-                    const statute =
-                      todayUtcMs !== null
-                        ? evaluateDebtStatute(rawOrigDate, c.amounts.daysOverdue, null, todayUtcMs)
-                        : null;
-                    const isNearOrExpiredStatute = Boolean(
-                      statute && (statute.isInRiskZone || statute.isExpired),
-                    );
+                    const origDateStr = formatDateDdMmYyyy(rawOrigDate);
+                    const { tone: statuteTone, tooltip: statuteTooltip } =
+                      getStatuteHighlightState(
+                        rawOrigDate,
+                        c.amounts.daysOverdue,
+                        todayUtcMs,
+                      );
                     const displayPhone = c.debtor.phone || c.debtor.directorPhone;
                     const displayEmail = c.debtor.email || c.debtor.directorEmail;
 
@@ -1142,14 +1145,17 @@ export default function LegalPortalPage() {
 
                     const originationDateCell = (
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        {isNearOrExpiredStatute ? (
+                        {statuteTone === 'EXPIRED' ? (
                           <span
-                            title={
-                              statute?.isExpired
-                                ? `ხანდაზმულობის 3-წლიანი ვადა ამოიწურა (${statute.statuteExpiredAtStr})`
-                                : `ხანდაზმულობამდე დარჩა ${statute?.daysRemaining} დღე (ვადა: ${statute?.statuteExpiredAtStr})`
-                            }
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-bold text-xs"
+                            title={statuteTooltip}
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300 font-mono font-bold text-xs"
+                          >
+                            {origDateStr}
+                          </span>
+                        ) : statuteTone === 'WARNING' ? (
+                          <span
+                            title={statuteTooltip}
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-yellow-100 text-yellow-900 border border-yellow-300 font-mono font-bold text-xs"
                           >
                             {origDateStr}
                           </span>

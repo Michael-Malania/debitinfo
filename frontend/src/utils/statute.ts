@@ -88,6 +88,57 @@ export function formatUtcIsoDate(utcMs: number): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+/** Formats any valid ISO/Date string as DD.MM.YYYY for Georgian UI display. */
+export function formatDateDdMmYyyy(value?: string | Date | null): string {
+  const parts = parseCalendarDateParts(value);
+  if (!parts) return '—';
+  const dd = String(parts.day).padStart(2, '0');
+  const mm = String(parts.month + 1).padStart(2, '0');
+  return `${dd}.${mm}.${parts.year}`;
+}
+
+export type StatuteDisplayTone = 'EXPIRED' | 'WARNING' | 'NORMAL';
+
+/** Classifies 3-year statute state into EXPIRED (red), <=90d WARNING (yellow), or NORMAL. */
+export function getStatuteHighlightState(
+  debtOriginationDate?: string | Date | null,
+  fallbackOverdueDays?: number | null,
+  referenceTodayMs?: number | null,
+): {
+  tone: StatuteDisplayTone;
+  statute: StatuteEvaluation | null;
+  tooltip: string | undefined;
+} {
+  if (typeof referenceTodayMs !== 'number') {
+    return { tone: 'NORMAL', statute: null, tooltip: undefined };
+  }
+  const statute = evaluateDebtStatute(
+    debtOriginationDate,
+    fallbackOverdueDays,
+    null,
+    referenceTodayMs,
+  );
+  if (!statute) {
+    return { tone: 'NORMAL', statute: null, tooltip: undefined };
+  }
+  const expiryLabel = formatDateDdMmYyyy(statute.statuteExpiredAtStr);
+  if (statute.isExpired) {
+    return {
+      tone: 'EXPIRED',
+      statute,
+      tooltip: `ხანდაზმულობის 3-წლიანი ვადა გადაცილებულია (ვადა: ${expiryLabel})`,
+    };
+  }
+  if (statute.daysRemaining <= 90) {
+    return {
+      tone: 'WARNING',
+      statute,
+      tooltip: `ხანდაზმულობამდე დარჩა ${statute.daysRemaining} დღე (ვადა: ${expiryLabel})`,
+    };
+  }
+  return { tone: 'NORMAL', statute, tooltip: undefined };
+}
+
 export function getTodayUtcMidnight(): number {
   const now = new Date();
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
