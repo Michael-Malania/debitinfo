@@ -131,11 +131,11 @@ export default function HrEmployeeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="bg-surface-bg rounded-2xl max-w-5xl w-full shadow-2xl border border-border-subtle overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-surface-bg rounded-2xl w-full max-w-[96vw] 2xl:max-w-[1600px] min-h-[82vh] max-h-[95vh] shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Employee Card Header (CRM Modal Format) */}
