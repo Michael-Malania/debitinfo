@@ -16,6 +16,7 @@ import {
 } from '@/utils/statute';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
+type StatuteFilterOption = 'ALL' | 'WARNING' | 'EXPIRED' | 'ATTENTION' | 'NORMAL';
 
 interface LegalFiltersState {
   search: string;
@@ -28,7 +29,7 @@ interface LegalFiltersState {
   creditorName: string;
   legalAddress: string;
   actualAddress: string;
-  priority: string;
+  statuteStatus: StatuteFilterOption;
   rating: string;
   minAmount: string;
   maxAmount: string;
@@ -47,20 +48,13 @@ const INITIAL_FILTERS: LegalFiltersState = {
   creditorName: '',
   legalAddress: '',
   actualAddress: '',
-  priority: 'ALL',
+  statuteStatus: 'ALL',
   rating: 'ALL',
   minAmount: '',
   maxAmount: '',
   dateFrom: '',
   dateTo: '',
 };
-
-const PRIORITY_OPTIONS = [
-  { value: 'ALL', label: 'ყველა პრიორიტეტი' },
-  { value: 'HIGH', label: 'მაღალი (HIGH)' },
-  { value: 'MEDIUM', label: 'საშუალო (MEDIUM)' },
-  { value: 'LOW', label: 'დაბალი (LOW)' },
-];
 
 const RATING_OPTIONS = ['ALL', 'A', 'B', 'C'];
 
@@ -118,7 +112,11 @@ function formatIsoDate(iso?: string | null): string {
   return d.toISOString().split('T')[0];
 }
 
-function matchesLegalFilters(c: DetailedLegalCase, f: LegalFiltersState): boolean {
+function matchesLegalFilters(
+  c: DetailedLegalCase,
+  f: LegalFiltersState,
+  todayUtcMs: number | null,
+): boolean {
   const q = f.search.trim().toLowerCase();
   if (q) {
     const haystack = [
@@ -184,8 +182,16 @@ function matchesLegalFilters(c: DetailedLegalCase, f: LegalFiltersState): boolea
   if (f.actualAddress.trim() && !(c.debtor.actualAddress || '').toLowerCase().includes(f.actualAddress.trim().toLowerCase())) {
     return false;
   }
-  if (f.priority !== 'ALL' && c.priority !== f.priority) {
-    return false;
+  if (f.statuteStatus !== 'ALL') {
+    const { tone } = getStatuteHighlightState(
+      c.debtOriginationDate || c.createdAt,
+      c.amounts.daysOverdue,
+      todayUtcMs,
+    );
+    if (f.statuteStatus === 'WARNING' && tone !== 'WARNING') return false;
+    if (f.statuteStatus === 'EXPIRED' && tone !== 'EXPIRED') return false;
+    if (f.statuteStatus === 'ATTENTION' && tone !== 'WARNING' && tone !== 'EXPIRED') return false;
+    if (f.statuteStatus === 'NORMAL' && tone !== 'NORMAL') return false;
   }
   if (f.rating !== 'ALL' && (c.amounts.riskRating || '').toUpperCase() !== f.rating) {
     return false;
@@ -351,9 +357,26 @@ export default function LegalPortalPage() {
     return cases;
   }, [cases, entityTab]);
 
+  const statuteCounts = useMemo(() => {
+    let warning = 0;
+    let expired = 0;
+    let normal = 0;
+    for (const c of entityBaseList) {
+      const { tone } = getStatuteHighlightState(
+        c.debtOriginationDate || c.createdAt,
+        c.amounts.daysOverdue,
+        todayUtcMs,
+      );
+      if (tone === 'EXPIRED') expired++;
+      else if (tone === 'WARNING') warning++;
+      else normal++;
+    }
+    return { warning, expired, normal };
+  }, [entityBaseList, todayUtcMs]);
+
   const filteredCases = useMemo(
-    () => entityBaseList.filter((c) => matchesLegalFilters(c, filters)),
-    [entityBaseList, filters],
+    () => entityBaseList.filter((c) => matchesLegalFilters(c, filters, todayUtcMs)),
+    [entityBaseList, filters, todayUtcMs],
   );
 
   const filteredTotalAmount = useMemo(
@@ -389,7 +412,7 @@ export default function LegalPortalPage() {
     if (filters.creditorName.trim()) count++;
     if (filters.legalAddress.trim()) count++;
     if (filters.actualAddress.trim()) count++;
-    if (filters.priority !== 'ALL') count++;
+    if (filters.statuteStatus !== 'ALL') count++;
     if (filters.rating !== 'ALL') count++;
     if (filters.minAmount.trim()) count++;
     if (filters.maxAmount.trim()) count++;
@@ -659,22 +682,80 @@ export default function LegalPortalPage() {
                 </button>
               </div>
 
+              {/* Quick Statute Control Filter Chips */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => updateFilter('statuteStatus', 'ALL')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    filters.statuteStatus === 'ALL'
+                      ? 'bg-slate-800 text-white border-slate-800'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  ყველა ({entityBaseList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateFilter('statuteStatus', 'WARNING')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    filters.statuteStatus === 'WARNING'
+                      ? 'bg-yellow-500 text-slate-950 border-yellow-600 shadow-2xs'
+                      : 'bg-yellow-50 text-yellow-900 border-yellow-300 hover:bg-yellow-100'
+                  }`}
+                >
+                  მიახლოებული ხანდაზმულობასთან ≤ 90 დღე ({statuteCounts.warning})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateFilter('statuteStatus', 'EXPIRED')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    filters.statuteStatus === 'EXPIRED'
+                      ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
+                      : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                  }`}
+                >
+                  ხანდაზმული სესხები ({statuteCounts.expired})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateFilter('statuteStatus', 'ATTENTION')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                    filters.statuteStatus === 'ATTENTION'
+                      ? 'bg-amber-600 text-white border-amber-700 shadow-2xs'
+                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                  }`}
+                >
+                  საკონტროლო ერთად ({statuteCounts.warning + statuteCounts.expired})
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                 {/* Select Dropdowns Grouped Together First */}
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                    პრიორიტეტი
+                    ხანდაზმულობის კონტროლი
                   </label>
                   <select
-                    value={filters.priority}
-                    onChange={(e) => updateFilter('priority', e.target.value)}
+                    value={filters.statuteStatus}
+                    onChange={(e) =>
+                      updateFilter('statuteStatus', e.target.value as StatuteFilterOption)
+                    }
                     className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs font-medium outline-none focus:border-primary cursor-pointer"
                   >
-                    {PRIORITY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
+                    <option value="ALL">ყველა სესხი ({entityBaseList.length})</option>
+                    <option value="WARNING">
+                      მიახლოებული ≤ 90 დღე ({statuteCounts.warning})
+                    </option>
+                    <option value="EXPIRED">
+                      ხანდაზმული სესხები ({statuteCounts.expired})
+                    </option>
+                    <option value="ATTENTION">
+                      ყველა საკონტროლო ({statuteCounts.warning + statuteCounts.expired})
+                    </option>
+                    <option value="NORMAL">
+                      ჩვეულებრივი ({statuteCounts.normal})
+                    </option>
                   </select>
                 </div>
 

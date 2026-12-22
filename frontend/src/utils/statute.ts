@@ -121,15 +121,15 @@ export function getStatuteHighlightState(
   if (!statute) {
     return { tone: 'NORMAL', statute: null, tooltip: undefined };
   }
-  const expiryLabel = formatDateDdMmYyyy(statute.statuteExpiredAtStr);
   if (statute.isExpired) {
     return {
       tone: 'EXPIRED',
       statute,
-      tooltip: `ხანდაზმულობის 3-წლიანი ვადა გადაცილებულია (ვადა: ${expiryLabel})`,
+      tooltip: 'ხანდაზმული სესხი',
     };
   }
   if (statute.daysRemaining <= 90) {
+    const expiryLabel = formatDateDdMmYyyy(statute.statuteExpiredAtStr);
     return {
       tone: 'WARNING',
       statute,
