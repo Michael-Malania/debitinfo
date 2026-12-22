@@ -845,94 +845,123 @@ export default function LegalCaseModal({
 
       <div className="relative w-full max-w-[96vw] 2xl:max-w-[1600px] min-h-[82vh] max-h-[95vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
-          <div className="flex items-start gap-4 min-w-0 flex-1">
-            <div className="size-12 rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-300 flex items-center justify-center shadow-inner shrink-0 mt-0.5">
-              <span className="material-symbols-outlined text-2xl">
-                {legalCase.debtor.isCompany ? 'domain' : 'gavel'}
+        <div className="px-6 py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 text-white border-b border-slate-800 shrink-0 space-y-3">
+          {/* Top Case Metadata & Close Row */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-400/30 font-mono text-[11px] font-bold tracking-wide">
+                #{legalCase.caseNumber}
+              </span>
+              {legalCase.courtCaseNumber && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-800/90 text-slate-200 border border-slate-700 font-mono text-[11px]">
+                  სასამართლო: {legalCase.courtCaseNumber}
+                </span>
+              )}
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                  ratingGrade === 'C'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    : ratingGrade === 'B'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : 'bg-teal-500/15 text-teal-300 border-teal-500/30'
+                }`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    ratingGrade === 'C'
+                      ? 'bg-rose-400'
+                      : ratingGrade === 'B'
+                      ? 'bg-amber-400'
+                      : 'bg-teal-400'
+                  }`}
+                />
+                Grade {ratingGrade}
               </span>
             </div>
 
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-400/30 font-mono text-[11px] font-bold tracking-wide">
-                  #{legalCase.caseNumber}
-                </span>
-                {legalCase.courtCaseNumber && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-800/90 text-slate-200 border border-slate-700 font-mono text-[11px]">
-                    სასამართლო: {legalCase.courtCaseNumber}
-                  </span>
-                )}
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                    ratingGrade === 'C'
-                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                      : ratingGrade === 'B'
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                      : 'bg-teal-500/15 text-teal-300 border-teal-500/30'
-                  }`}
-                >
-                  <span
-                    className={`size-1.5 rounded-full ${
-                      ratingGrade === 'C'
-                        ? 'bg-rose-400'
-                        : ratingGrade === 'B'
-                        ? 'bg-amber-400'
-                        : 'bg-teal-400'
-                    }`}
-                  />
-                  Grade {ratingGrade}
-                </span>
-              </div>
-
-              <h3 className="font-bold text-lg sm:text-xl text-white tracking-tight truncate">
-                {legalCase.debtor.name}
-              </h3>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 font-mono">
-                  <span className="material-symbols-outlined text-[14px] text-slate-400">
-                    badge
-                  </span>
-                  <span className="text-slate-400">
-                    {legalCase.debtor.isCompany ? 'ს/კ' : 'პ/ნ'}:
-                  </span>
-                  <strong className="text-white">{legalCase.debtor.identification}</strong>
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCreditorInfo((prev) => !prev)}
-                  title="კრედიტორის ბაზისური მონაცემების ნახვა"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition cursor-pointer ${
-                    showCreditorInfo
-                      ? 'bg-blue-500/20 border-blue-400/60 text-white'
-                      : 'bg-slate-800/80 border-slate-700/80 hover:border-blue-400/50 hover:bg-slate-800'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[14px] text-blue-300">
-                    account_balance
-                  </span>
-                  <span className="text-slate-400">კრედიტორი:</span>
-                  <strong className="text-white font-semibold">
-                    {legalCase.creditor?.name || legalCase.creditorName || 'სს ლიდერ კრედიტი'}
-                  </strong>
-                  <span className="material-symbols-outlined text-[15px] text-slate-400">
-                    {showCreditorInfo ? 'expand_less' : 'expand_more'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 shrink-0 self-start">
             <button
               type="button"
               onClick={onClose}
-              className="size-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
+              className="size-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
               title="დახურვა"
             >
               <span className="material-symbols-outlined text-xl">close</span>
+            </button>
+          </div>
+
+          {/* Separated Debtor (Left) & Creditor (Right) Side-by-Side Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Debtor Side */}
+            <div className="p-3.5 rounded-xl bg-slate-800/65 border border-slate-700/85 flex items-start gap-3 min-w-0">
+              <div className="size-10 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                <span className="material-symbols-outlined text-xl">
+                  {legalCase.debtor.isCompany ? 'domain' : 'person'}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-200 border border-amber-400/35 text-[10px] font-bold uppercase tracking-wider">
+                    დებიტორი
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {legalCase.debtor.isCompany ? 'იურიდიული პირი' : 'ფიზიკური პირი'}
+                  </span>
+                </div>
+                <h3 className="font-bold text-base sm:text-lg text-white tracking-tight truncate" title={legalCase.debtor.name}>
+                  {legalCase.debtor.name}
+                </h3>
+                {legalCase.debtor.identification && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-300">
+                    <span className="text-slate-400">
+                      {legalCase.debtor.isCompany ? 'ს/კ' : 'პ/ნ'}:
+                    </span>
+                    <strong className="text-white">{legalCase.debtor.identification}</strong>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Creditor Side */}
+            <button
+              type="button"
+              onClick={() => setShowCreditorInfo((prev) => !prev)}
+              title="კრედიტორის ბაზისური მონაცემების ნახვა"
+              className={`p-3.5 rounded-xl border flex items-start gap-3 min-w-0 text-left transition cursor-pointer ${
+                showCreditorInfo
+                  ? 'bg-blue-500/20 border-blue-400/60'
+                  : 'bg-blue-950/35 border-blue-400/30 hover:border-blue-400/55 hover:bg-blue-900/40'
+              }`}
+            >
+              <div className="size-10 rounded-lg bg-blue-500/20 border border-blue-400/35 text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
+                <span className="material-symbols-outlined text-xl">account_balance</span>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded-md bg-blue-500/25 text-blue-200 border border-blue-400/40 text-[10px] font-bold uppercase tracking-wider">
+                    კრედიტორი
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-300 shrink-0">
+                    <span>{showCreditorInfo ? 'დაკეცვა' : 'დეტალები'}</span>
+                    <span className="material-symbols-outlined text-[16px]">
+                      {showCreditorInfo ? 'expand_less' : 'expand_more'}
+                    </span>
+                  </span>
+                </div>
+                <div
+                  className="font-bold text-base sm:text-lg text-white tracking-tight truncate"
+                  title={legalCase.creditor?.name || legalCase.creditorName || 'სს ლიდერ კრედიტი'}
+                >
+                  {legalCase.creditor?.name || legalCase.creditorName || 'სს ლიდერ კრედიტი'}
+                </div>
+                {legalCase.creditor?.identification && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-300">
+                    <span className="text-slate-400">
+                      {legalCase.creditor.isCompany ? 'ს/კ' : 'პ/ნ'}:
+                    </span>
+                    <strong className="text-white">{legalCase.creditor.identification}</strong>
+                  </div>
+                )}
+              </div>
             </button>
           </div>
         </div>
@@ -1467,14 +1496,6 @@ export default function LegalCaseModal({
                 <div className="space-y-3">
                   {renderDocumentsWorkspace('იურიდიული დოკუმენტაცია', 'verified_user', true)}
                   {renderSupportingDocumentsWorkspace()}
-                  {legalCase.legalOpinion && (
-                    <div className="p-3 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                        იურისტის დასკვნა:
-                      </span>
-                      <p className="leading-relaxed">{legalCase.legalOpinion}</p>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
