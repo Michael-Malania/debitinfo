@@ -9,6 +9,7 @@ import { DetailedLegalCase } from '@/types';
 import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalHeader, { LegalHeaderUser } from '@/components/legal/LegalHeader';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
+import { evaluateDebtStatute, getTodayUtcMidnight } from '@/utils/statute';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
 
@@ -23,7 +24,6 @@ interface LegalFiltersState {
   creditorName: string;
   legalAddress: string;
   actualAddress: string;
-  stage: string;
   priority: string;
   rating: string;
   minAmount: string;
@@ -43,7 +43,6 @@ const INITIAL_FILTERS: LegalFiltersState = {
   creditorName: '',
   legalAddress: '',
   actualAddress: '',
-  stage: 'ALL',
   priority: 'ALL',
   rating: 'ALL',
   minAmount: '',
@@ -51,16 +50,6 @@ const INITIAL_FILTERS: LegalFiltersState = {
   dateFrom: '',
   dateTo: '',
 };
-
-const STAGE_OPTIONS = [
-  { value: 'ALL', label: 'ყველა სამართლებრივი ეტაპი' },
-  { value: 'OFFICIAL_WARNING', label: 'ოფიციალური გაფრთხილება' },
-  { value: 'LAWSUIT_PREPARATION', label: 'სარჩელის მომზადება' },
-  { value: 'COURT_PROCEEDINGS', label: 'სასამართლო წარმოება' },
-  { value: 'SETTLEMENT', label: 'მორიგების ეტაპი' },
-  { value: 'ENFORCEMENT', label: 'სააღსრულებო ფურცელი' },
-  { value: 'CLOSED', label: 'დასრულებული' },
-];
 
 const PRIORITY_OPTIONS = [
   { value: 'ALL', label: 'ყველა პრიორიტეტი' },
@@ -70,53 +59,6 @@ const PRIORITY_OPTIONS = [
 ];
 
 const RATING_OPTIONS = ['ALL', 'A', 'B', 'C'];
-
-function getStageBadge(stage: string) {
-  switch (stage) {
-    case 'LAWSUIT_PREPARATION':
-      return {
-        label: 'სარჩელის მომზადება',
-        cls: 'bg-purple-50 text-purple-700 border-purple-200',
-        dot: 'bg-purple-500',
-      };
-    case 'OFFICIAL_WARNING':
-      return {
-        label: 'ოფიციალური გაფრთხილება',
-        cls: 'bg-amber-50 text-amber-700 border-amber-200',
-        dot: 'bg-amber-500',
-      };
-    case 'COURT_PROCEEDINGS':
-      return {
-        label: 'სასამართლო წარმოება',
-        cls: 'bg-blue-50 text-blue-700 border-blue-200',
-        dot: 'bg-blue-600',
-      };
-    case 'SETTLEMENT':
-      return {
-        label: 'მორიგების ეტაპი',
-        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        dot: 'bg-emerald-500',
-      };
-    case 'ENFORCEMENT':
-      return {
-        label: 'სააღსრულებო ფურცელი',
-        cls: 'bg-slate-100 text-slate-700 border-slate-300',
-        dot: 'bg-slate-600',
-      };
-    case 'CLOSED':
-      return {
-        label: 'დასრულებული',
-        cls: 'bg-slate-100 text-slate-500 border-slate-200',
-        dot: 'bg-slate-400',
-      };
-    default:
-      return {
-        label: stage || 'უცნობი',
-        cls: 'bg-slate-100 text-slate-700 border-slate-200',
-        dot: 'bg-slate-400',
-      };
-  }
-}
 
 function getPriorityBadge(priority: string) {
   switch (priority) {
@@ -238,9 +180,6 @@ function matchesLegalFilters(c: DetailedLegalCase, f: LegalFiltersState): boolea
   if (f.actualAddress.trim() && !(c.debtor.actualAddress || '').toLowerCase().includes(f.actualAddress.trim().toLowerCase())) {
     return false;
   }
-  if (f.stage !== 'ALL' && c.stage !== f.stage) {
-    return false;
-  }
   if (f.priority !== 'ALL' && c.priority !== f.priority) {
     return false;
   }
@@ -269,7 +208,6 @@ function matchesLegalFilters(c: DetailedLegalCase, f: LegalFiltersState): boolea
 
 function buildExcelRows(list: DetailedLegalCase[]) {
   return list.map((c, idx) => {
-    const stageInfo = getStageBadge(c.stage);
     const priorityInfo = getPriorityBadge(c.priority);
     const { firstName, lastName } = splitPersonName(c);
     return {
@@ -288,12 +226,11 @@ function buildExcelRows(list: DetailedLegalCase[]) {
       'იურიდიული მისამართი': c.debtor.legalAddress || '—',
       'ფაქტობრივი მისამართი': c.debtor.actualAddress || '—',
       'კრედიტორი': c.creditorName || '—',
-      'სადავო დავალიანება (₾)': Number(c.amounts.totalClaim || 0),
+      'თანხა (₾)': Number(c.amounts.totalClaim || 0),
       'ძირი თანხა (₾)': Number(c.amounts.principalAmount || 0),
       'ჯარიმა / საურავი (₾)': Number(c.amounts.penaltyAmount || 0),
       'ვადაგადაცილება (დღე)': Number(c.amounts.daysOverdue || 0),
-      'წარმოქმნის თარიღი': formatShortDate(c.debtOriginationDate || c.createdAt),
-      'სამართლებრივი ეტაპი': stageInfo.label,
+      'ვალის წარმოქმნის თარიღი': formatShortDate(c.debtOriginationDate || c.createdAt),
       'პრიორიტეტი': priorityInfo.label,
       'რეიტინგი': `Grade ${c.amounts.riskRating || 'E'}`,
       'მომდევნო სხდომა': formatShortDate(c.nextHearingDate),
@@ -320,6 +257,11 @@ export default function LegalPortalPage() {
   const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
   const [modalCase, setModalCase] = useState<DetailedLegalCase | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [todayUtcMs, setTodayUtcMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setTodayUtcMs(getTodayUtcMidnight());
+  }, []);
 
   // Pagination (matching Debtors Registry)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -443,7 +385,6 @@ export default function LegalPortalPage() {
     if (filters.creditorName.trim()) count++;
     if (filters.legalAddress.trim()) count++;
     if (filters.actualAddress.trim()) count++;
-    if (filters.stage !== 'ALL') count++;
     if (filters.priority !== 'ALL') count++;
     if (filters.rating !== 'ALL') count++;
     if (filters.minAmount.trim()) count++;
@@ -716,23 +657,6 @@ export default function LegalPortalPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                 {/* Select Dropdowns Grouped Together First */}
-                <div>
-                  <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                    სამართლებრივი ეტაპი
-                  </label>
-                  <select
-                    value={filters.stage}
-                    onChange={(e) => updateFilter('stage', e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs font-medium outline-none focus:border-primary cursor-pointer"
-                  >
-                    {STAGE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
                     პრიორიტეტი
@@ -1036,8 +960,8 @@ export default function LegalPortalPage() {
               </span>
             </div>
             <div>
-              ნაჩვენები სადავო დავალიანების ჯამი:{' '}
-              <span className="font-mono font-bold text-rose-600 text-sm">
+              ნაჩვენები თანხის ჯამი:{' '}
+              <span className="font-mono font-bold text-slate-900 text-sm">
                 {filteredTotalAmount.toLocaleString('ka-GE')} ₾
               </span>
             </div>
@@ -1069,8 +993,8 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">პ/ნ ან ს/კ</th>
                       <th className="py-3.5 px-3">დებიტორი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">სადავო დავალიანება</th>
-                      <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
+                      <th className="py-3.5 px-3">თანხა</th>
+                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
                     </>
                   )}
 
@@ -1083,10 +1007,9 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">ელ-ფოსტა</th>
                       <th className="py-3.5 px-3">იურიდიული მისამართი</th>
                       <th className="py-3.5 px-3">ფაქტობრივი მისამართი</th>
-                      <th className="py-3.5 px-3">სადავო დავალიანება</th>
-                      <th className="py-3.5 px-3">წარმოქმნის თარიღი</th>
+                      <th className="py-3.5 px-3">თანხა</th>
+                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
                     </>
                   )}
 
@@ -1099,10 +1022,9 @@ export default function LegalPortalPage() {
                       <th className="py-3.5 px-3">დირექტორი</th>
                       <th className="py-3.5 px-3">დირექტორის პ/ნ</th>
                       <th className="py-3.5 px-3">იურიდიული მისამართი</th>
-                      <th className="py-3.5 px-3">სადავო დავალიანება</th>
-                      <th className="py-3.5 px-3">წარმოქმნის თარიღი</th>
+                      <th className="py-3.5 px-3">თანხა</th>
+                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
                       <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">სამართლებრივი ეტაპი</th>
                     </>
                   )}
                 </tr>
@@ -1111,7 +1033,7 @@ export default function LegalPortalPage() {
               <tbody className="divide-y divide-border-subtle text-xs bg-white">
                 {loading && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 6 : 12} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 6 : 11} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                         sync
                       </span>
@@ -1122,7 +1044,7 @@ export default function LegalPortalPage() {
 
                 {!loading && filteredCases.length === 0 && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 6 : 12} className="py-12 text-center text-text-muted">
+                    <td colSpan={entityTab === 'ALL' ? 6 : 11} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                         folder_off
                       </span>
@@ -1134,8 +1056,16 @@ export default function LegalPortalPage() {
                 {!loading &&
                   paginatedCases.map((c) => {
                     const isSelected = selectedCaseIds.includes(c.id);
-                    const stageBadge = getStageBadge(c.stage);
                     const { firstName, lastName } = splitPersonName(c);
+                    const rawOrigDate = c.debtOriginationDate || c.createdAt;
+                    const origDateStr = formatShortDate(rawOrigDate);
+                    const statute =
+                      todayUtcMs !== null
+                        ? evaluateDebtStatute(rawOrigDate, c.amounts.daysOverdue, null, todayUtcMs)
+                        : null;
+                    const isNearOrExpiredStatute = Boolean(
+                      statute && (statute.isInRiskZone || statute.isExpired),
+                    );
                     const displayPhone = c.debtor.phone || c.debtor.directorPhone;
                     const displayEmail = c.debtor.email || c.debtor.directorEmail;
 
@@ -1204,30 +1134,28 @@ export default function LegalPortalPage() {
 
                     const debtCell = (
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <p className="font-mono font-bold text-rose-600 text-[13px]">
+                        <p className="font-mono font-bold text-slate-900 text-[13px]">
                           {Number(c.amounts.totalClaim || 0).toLocaleString('ka-GE')} ₾
-                        </p>
-                        <p className="text-[10px] text-text-muted font-mono">
-                          ძირი: {Number(c.amounts.principalAmount || 0).toLocaleString('ka-GE')} ₾ •{' '}
-                          {c.amounts.daysOverdue} დღე
                         </p>
                       </td>
                     );
 
                     const originationDateCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap font-mono text-text-secondary">
-                        {formatShortDate(c.debtOriginationDate || c.createdAt)}
-                      </td>
-                    );
-
-                    const stageCell = (
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${stageBadge.cls}`}
-                        >
-                          <span className={`size-1.5 rounded-full ${stageBadge.dot}`} />
-                          {stageBadge.label}
-                        </span>
+                        {isNearOrExpiredStatute ? (
+                          <span
+                            title={
+                              statute?.isExpired
+                                ? `ხანდაზმულობის 3-წლიანი ვადა ამოიწურა (${statute.statuteExpiredAtStr})`
+                                : `ხანდაზმულობამდე დარჩა ${statute?.daysRemaining} დღე (ვადა: ${statute?.statuteExpiredAtStr})`
+                            }
+                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-bold text-xs"
+                          >
+                            {origDateStr}
+                          </span>
+                        ) : (
+                          <span className="font-mono text-text-secondary">{origDateStr}</span>
+                        )}
                       </td>
                     );
 
@@ -1284,7 +1212,7 @@ export default function LegalPortalPage() {
                             </td>
                             {creditorCell}
                             {debtCell}
-                            {stageCell}
+                            {originationDateCell}
                           </>
                         )}
 
@@ -1308,7 +1236,6 @@ export default function LegalPortalPage() {
                             {debtCell}
                             {originationDateCell}
                             {creditorCell}
-                            {stageCell}
                           </>
                         )}
 
@@ -1332,7 +1259,6 @@ export default function LegalPortalPage() {
                             {debtCell}
                             {originationDateCell}
                             {creditorCell}
-                            {stageCell}
                           </>
                         )}
                       </tr>

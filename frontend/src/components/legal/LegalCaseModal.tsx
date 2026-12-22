@@ -1123,8 +1123,14 @@ export default function LegalCaseModal({
                   <div className="text-xl font-extrabold font-mono text-rose-800 mt-1">
                     {legalCase.amounts.totalClaim.toLocaleString('ka-GE')} ₾
                   </div>
-                  <div className="text-[11px] text-rose-700/80 mt-1 font-mono">
-                    ძირი: {legalCase.amounts.principalAmount.toLocaleString('ka-GE')} ₾
+                </div>
+
+                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                  <div className="text-amber-800 text-xs font-semibold">ვალის წარმოქმნის თარიღი</div>
+                  <div className="text-xl font-bold font-mono text-amber-900 mt-1">
+                    {legalCase.debtOriginationDate
+                      ? String(legalCase.debtOriginationDate).slice(0, 10)
+                      : '—'}
                   </div>
                 </div>
 
@@ -1154,19 +1160,6 @@ export default function LegalCaseModal({
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
                     სასამართლო ინსტანცია
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
-                  <div className="text-amber-800 text-xs font-semibold">ვადაგადაცილება</div>
-                  <div className="text-xl font-bold font-mono text-amber-900 mt-1">
-                    {legalCase.amounts.daysOverdue} დღე
-                  </div>
-                  <div className="text-[11px] text-amber-700 mt-1">
-                    ვალის წარმოქმნის თარიღი:{' '}
-                    {legalCase.debtOriginationDate
-                      ? String(legalCase.debtOriginationDate).slice(0, 10)
-                      : '—'}
                   </div>
                 </div>
 
