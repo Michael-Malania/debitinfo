@@ -747,7 +747,7 @@ export default function StaffRegistryPage() {
                 {/* 3. Visitors Department Section */}
                 {deptSubTab === 'visitors' && (
                   <div className="space-y-5">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="bg-white p-4 rounded-xl border border-slate-200">
                         <div className="text-xs text-slate-500 font-semibold">სულ ვიზიტები</div>
                         <div className="text-xl font-bold font-mono text-slate-900 mt-1">48</div>
@@ -762,11 +762,6 @@ export default function StaffRegistryPage() {
                         <div className="text-xs text-slate-500 font-semibold">კონტაქტი მოვალესთან</div>
                         <div className="text-xl font-bold font-mono text-blue-600 mt-1">81%</div>
                         <div className="text-[11px] text-slate-400 mt-0.5">ადგილზე ნახვის კოეფიციენტი</div>
-                      </div>
-                      <div className="bg-white p-4 rounded-xl border border-slate-200">
-                        <div className="text-xs text-slate-500 font-semibold">GPS დამოწმება</div>
-                        <div className="text-xl font-bold font-mono text-slate-900 mt-1">94%</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5">ლოკაციის გადამოწმება</div>
                       </div>
                     </div>
                   </div>
@@ -917,7 +912,7 @@ export default function StaffRegistryPage() {
                       <span>თანამშრომლის შესრულებული სამუშაოს ანალიტიკა</span>
                     </h3>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className={`grid grid-cols-2 gap-3 ${selectedStaff.role === 'FIELD_OFFICER' ? 'sm:grid-cols-3' : 'sm:grid-cols-4'}`}>
                       {selectedStaff.role === 'OPERATOR' && (
                         <>
                           <div className="p-3.5 bg-blue-50/60 rounded-xl border border-blue-200/60">
@@ -1006,13 +1001,6 @@ export default function StaffRegistryPage() {
                               {(selectedStaff.metrics?.unreachable || 0) + (selectedStaff.metrics?.rescheduled || 0)}
                             </span>
                             <span className="text-[10px] text-amber-700">ხელახალი ვიზიტი</span>
-                          </div>
-                          <div className="p-3.5 bg-indigo-50/60 rounded-xl border border-indigo-200/60">
-                            <span className="text-[11px] text-indigo-900 block font-medium">GPS ვალიდაცია</span>
-                            <span className="text-2xl font-bold font-mono text-indigo-950 mt-1 block">
-                              {selectedStaff.metrics?.gpsVerifiedRatePct || 96}%
-                            </span>
-                            <span className="text-[10px] text-indigo-700">50მ რადიუსში ნამყოფი</span>
                           </div>
                         </>
                       )}

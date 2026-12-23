@@ -421,10 +421,27 @@ export class CrmService implements OnModuleInit {
       id: c.id,
       caseNumber: c.caseNumber,
       agreementNumber: c.agreementNumber,
+      isCompany: isLegal,
       debtorName,
       debtorPersonalId: c.debtor.personalId,
       debtorPhone: c.debtor.phone || '+995 599 00 00 00',
+      debtorEmail: c.debtor.email || null,
       debtorAddress: address || 'ქ. თბილისი',
+      directorName:
+        isLegal && c.debtor.companyProfile
+          ? `${c.debtor.companyProfile.directorName || ''} ${c.debtor.companyProfile.directorLastName || ''}`.trim() ||
+            null
+          : null,
+      directorPhone: isLegal ? c.debtor.companyProfile?.directorPhone || null : null,
+      directorEmail: isLegal ? c.debtor.companyProfile?.directorEmail || null : null,
+      accountantName:
+        isLegal && c.debtor.companyProfile
+          ? `${c.debtor.companyProfile.accountantName || ''} ${c.debtor.companyProfile.accountantLastName || ''}`.trim() ||
+            null
+          : null,
+      accountantPhone: isLegal ? c.debtor.companyProfile?.accountantPhone || null : null,
+      accountantEmail: isLegal ? c.debtor.companyProfile?.accountantEmail || null : null,
+      debtOriginationDate: c.debtOriginationDate || c.createdAt,
       creditorName: c.creditor?.companyProfile?.companyName || c.creditor?.email,
       initialAmount: Number(c.initialAmount),
       remainingAmount: Number(c.remainingAmount),
@@ -496,6 +513,7 @@ export class CrmService implements OnModuleInit {
     });
 
     const operatorName = user?.staffProfile?.fullName || user?.email || 'კრედიტ მენეჯერი';
+    const emailNote = dto.email?.trim() ? `, ელ-ფოსტა: ${dto.email.trim()}` : '';
     await this.prisma.caseTimelineEvent.create({
       data: {
         claimId: claim.id,
@@ -503,7 +521,7 @@ export class CrmService implements OnModuleInit {
         department: 'CALL_CENTER',
         authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
         actionType: 'NOTE_ADDED',
-        description: `მოძიებული და დამატებულია ახალი საკონტაქტო ნომერი: ${dto.phone} (${dto.firstName} ${dto.lastName || ''} — ${dto.relationType || 'საკონტაქტო პირი'}). შიდა ჩანაწერი.`,
+        description: `მოძიებული და დამატებულია ახალი საკონტაქტო მონაცემი: ${dto.phone}${emailNote} (${dto.firstName} ${dto.lastName || ''} — ${dto.relationType || 'საკონტაქტო პირი'}). შიდა ჩანაწერი.`,
       },
     });
 

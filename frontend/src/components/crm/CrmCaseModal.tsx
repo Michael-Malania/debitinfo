@@ -91,12 +91,14 @@ export default function CrmCaseModal({
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedContactId, setCopiedContactId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   // Add Contact Inline Panel
   const [showAddContactForm, setShowAddContactForm] = useState(false);
   const [newContactPhone, setNewContactPhone] = useState('+995 ');
+  const [newContactEmail, setNewContactEmail] = useState('');
   const [newContactFirstName, setNewContactFirstName] = useState('');
   const [newContactLastName, setNewContactLastName] = useState('');
   const [newContactPosition, setNewContactPosition] = useState('მთავარი ბუღალტერი');
@@ -150,6 +152,8 @@ export default function CrmCaseModal({
   useEffect(() => {
     if (claimSummary?.id) {
       setClaimDetail(null);
+      setCopiedPhone(false);
+      setCopiedEmail(false);
       setIsEditingSchedule(false);
       setShowAddContactForm(false);
       fetchDetail(claimSummary.id);
@@ -193,15 +197,17 @@ export default function CrmCaseModal({
         firstName: newContactFirstName.trim(),
         lastName: newContactLastName.trim(),
         phone: newContactPhone.trim(),
+        email: newContactEmail.trim() || undefined,
         relationType: newContactPosition.trim(),
         notes: newContactNotes.trim(),
       });
       setNewContactPhone('+995 ');
+      setNewContactEmail('');
       setNewContactFirstName('');
       setNewContactLastName('');
       setNewContactNotes('');
       setShowAddContactForm(false);
-      flashBanner('ახალი საკონტაქტო ნომერი წარმატებით დაემატა!');
+      flashBanner('ახალი საკონტაქტო მონაცემი წარმატებით დაემატა!');
       await Promise.all([fetchDetail(activeClaim.id), Promise.resolve(onUpdated())]);
     } catch (err: any) {
       alert(err?.message || 'საკონტაქტო პირის დამატება ვერ მოხერხდა');
@@ -394,11 +400,11 @@ export default function CrmCaseModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="px-4 py-2 rounded-xl bg-rose-50/70 border border-rose-200 text-right">
-              <span className="text-[10px] font-bold text-rose-700 uppercase block">
-                მიმდინარე დავალიანება
+            <div className="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-right">
+              <span className="text-[10px] font-bold text-text-muted uppercase block">
+                თანხა
               </span>
-              <span className="text-lg font-extrabold font-mono text-rose-600">
+              <span className="text-lg font-extrabold font-mono text-slate-900">
                 {Number(activeClaim.remainingAmount || 0).toLocaleString('ka-GE')} ₾
               </span>
             </div>
@@ -471,49 +477,189 @@ export default function CrmCaseModal({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Left 6 cols: Outbound Phone & Discovered Internal Contacts */}
               <div className="lg:col-span-6 space-y-4">
-                {/* Outbound Dial Strip */}
-                <div className="bg-white border border-border-subtle rounded-xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-blue-50 border border-blue-200 text-primary flex items-center justify-center">
-                      <span className="material-symbols-outlined text-xl">contact_phone</span>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-sm text-text-primary">
-                          {activeClaim.debtorPhone}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-primary border border-blue-200 text-[10px] font-bold">
-                          ძირითადი ნომერი
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-text-muted mt-0.5">
-                        დაკავშირების შემდეგ მარჯვნივ აღრიცხეთ ზარის შედეგი
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(activeClaim.debtorPhone || '');
-                        setCopiedPhone(true);
-                        setTimeout(() => setCopiedPhone(false), 2000);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-slate-50 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <span className="material-symbols-outlined text-[15px]">
-                        {copiedPhone ? 'check' : 'content_copy'}
+                {/* Primary Contacts Card: Phone & Email */}
+                <div className="bg-white border border-border-subtle rounded-xl p-4 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle">
+                    <h3 className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-primary text-[17px]">
+                        contacts
                       </span>
-                      <span>{copiedPhone ? 'დაკოპირდა' : 'კოპირება'}</span>
-                    </button>
-                    <a
-                      href={`tel:${activeClaim.debtorPhone}`}
-                      className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1 shadow-2xs"
-                    >
-                      <span className="material-symbols-outlined text-[15px]">call</span>
-                      <span>დაკავშირება</span>
-                    </a>
+                      <span>ძირითადი საკონტაქტო მონაცემები</span>
+                    </h3>
+                    <span className="text-[11px] text-text-muted">
+                      ტელეფონი &amp; ელ-ფოსტა
+                    </span>
                   </div>
+
+                  {/* Primary Phone Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-lg bg-slate-50/80 border border-slate-200">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-9 rounded-lg bg-blue-50 border border-blue-200 text-primary flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-lg">contact_phone</span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-sm text-text-primary">
+                            {activeClaim.debtorPhone || '—'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-blue-50 text-primary border border-blue-200 text-[10px] font-bold">
+                            ტელეფონი
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-muted mt-0.5">
+                          ძირითადი საკონტაქტო ნომერი
+                        </p>
+                      </div>
+                    </div>
+                    {activeClaim.debtorPhone && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(activeClaim.debtorPhone || '');
+                            setCopiedPhone(true);
+                            setTimeout(() => setCopiedPhone(false), 2000);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">
+                            {copiedPhone ? 'check' : 'content_copy'}
+                          </span>
+                          <span>{copiedPhone ? 'დაკოპირდა' : 'კოპირება'}</span>
+                        </button>
+                        <a
+                          href={`tel:${activeClaim.debtorPhone}`}
+                          className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold flex items-center gap-1 shadow-2xs"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">call</span>
+                          <span>დაკავშირება</span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Primary Email Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-lg bg-slate-50/80 border border-slate-200">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-9 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                        <span className="material-symbols-outlined text-lg">mail</span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-xs sm:text-sm font-bold truncate ${
+                              activeClaim.debtorEmail ? 'text-text-primary' : 'text-text-muted font-medium'
+                            }`}
+                          >
+                            {activeClaim.debtorEmail || 'მითითებული არაა'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            ელ-ფოსტა
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-muted mt-0.5">
+                          დებიტორის ძირითადი ელექტრონული ფოსტა
+                        </p>
+                      </div>
+                    </div>
+                    {activeClaim.debtorEmail && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(activeClaim.debtorEmail || '');
+                            setCopiedEmail(true);
+                            setTimeout(() => setCopiedEmail(false), 2000);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-white hover:bg-slate-100 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">
+                            {copiedEmail ? 'check' : 'content_copy'}
+                          </span>
+                          <span>{copiedEmail ? 'დაკოპირდა' : 'კოპირება'}</span>
+                        </button>
+                        <a
+                          href={`mailto:${activeClaim.debtorEmail}`}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold flex items-center gap-1 shadow-2xs"
+                        >
+                          <span className="material-symbols-outlined text-[15px]">send</span>
+                          <span>მიწერა</span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Additional Legal Entity Contacts (Director / Accountant) if distinct */}
+                  {activeClaim.isCompany &&
+                    (activeClaim.directorEmail ||
+                      (activeClaim.directorPhone && activeClaim.directorPhone !== activeClaim.debtorPhone) ||
+                      activeClaim.accountantEmail ||
+                      activeClaim.accountantPhone) && (
+                      <div className="pt-1 space-y-1.5 text-xs">
+                        {(activeClaim.directorPhone || activeClaim.directorEmail) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                დირექტორი
+                              </span>
+                              {activeClaim.directorName && (
+                                <span className="font-semibold text-slate-800">
+                                  {activeClaim.directorName}
+                                </span>
+                              )}
+                              {activeClaim.directorPhone && (
+                                <a
+                                  href={`tel:${activeClaim.directorPhone}`}
+                                  className="font-mono text-primary hover:underline"
+                                >
+                                  {activeClaim.directorPhone}
+                                </a>
+                              )}
+                              {activeClaim.directorEmail && (
+                                <a
+                                  href={`mailto:${activeClaim.directorEmail}`}
+                                  className="text-indigo-700 hover:underline inline-flex items-center gap-1"
+                                >
+                                  <span className="material-symbols-outlined text-[13px]">mail</span>
+                                  {activeClaim.directorEmail}
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {(activeClaim.accountantPhone || activeClaim.accountantEmail) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                ბუღალტერი
+                              </span>
+                              {activeClaim.accountantName && (
+                                <span className="font-semibold text-slate-800">
+                                  {activeClaim.accountantName}
+                                </span>
+                              )}
+                              {activeClaim.accountantPhone && (
+                                <a
+                                  href={`tel:${activeClaim.accountantPhone}`}
+                                  className="font-mono text-primary hover:underline"
+                                >
+                                  {activeClaim.accountantPhone}
+                                </a>
+                              )}
+                              {activeClaim.accountantEmail && (
+                                <a
+                                  href={`mailto:${activeClaim.accountantEmail}`}
+                                  className="text-indigo-700 hover:underline inline-flex items-center gap-1"
+                                >
+                                  <span className="material-symbols-outlined text-[13px]">mail</span>
+                                  {activeClaim.accountantEmail}
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                 </div>
 
                 {/* Discovered Contacts List + Inline Form */}
@@ -605,6 +751,18 @@ export default function CrmCaseModal({
                             className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-primary"
                           />
                         </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            ელ-ფოსტა (არასავალდებულო)
+                          </label>
+                          <input
+                            type="email"
+                            value={newContactEmail}
+                            onChange={(e) => setNewContactEmail(e.target.value)}
+                            placeholder="example@domain.ge"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs outline-none focus:border-primary"
+                          />
+                        </div>
                       </div>
                       <input
                         type="text"
@@ -648,6 +806,15 @@ export default function CrmCaseModal({
                             <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
                               {cp.firstName} {cp.lastName}
                             </p>
+                            {cp.email && (
+                              <a
+                                href={`mailto:${cp.email}`}
+                                className="inline-flex items-center gap-1 text-[11px] text-indigo-700 hover:underline mt-0.5"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">mail</span>
+                                <span>{cp.email}</span>
+                              </a>
+                            )}
                             {cp.notes && <p className="text-[11px] text-slate-500">{cp.notes}</p>}
                           </div>
 

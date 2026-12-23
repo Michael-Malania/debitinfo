@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authService, opsBackendService } from '@/services';
@@ -75,6 +75,29 @@ export default function HrPage() {
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const statusDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isStatusDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        statusDropdownRef.current &&
+        !statusDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsStatusDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsStatusDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isStatusDropdownOpen]);
 
   // Detailed Table Filters (matching Analyst registry pattern, scoped to HR table fields)
   const [isHrFilterPanelOpen, setIsHrFilterPanelOpen] = useState(false);
@@ -1005,38 +1028,132 @@ export default function HrPage() {
 
             {/* FULL-WIDTH STANDARDIZED EMPLOYEE REGISTRY (CRM Work Queue Format) */}
             <section className="bg-surface-card border border-border-subtle rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-              {/* Department & Status Filter Tabs */}
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-border-subtle">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {[
-                    { key: 'ALL', label: `ყველა (${staffList.length})` },
-                    { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
-                    { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
-                    { key: 'OPERATOR', label: `კრედიტ მენეჯერები (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
-                    { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
-                    { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
-                    { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
-                    { key: 'PENDING', label: `⏳ მოლოდინში (${staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length})` },
-                    { key: 'ON_LEAVE', label: `🏖️ შვებულება (${staffList.filter((s) => s.employmentStatus === 'ON_LEAVE').length})` },
-                    { key: 'MATERNITY_LEAVE', label: `🤱 დეკრეტი (${staffList.filter((s) => s.employmentStatus === 'MATERNITY_LEAVE').length})` },
-                    { key: 'SICK_LEAVE', label: `🩺 ბიულეტინი (${staffList.filter((s) => s.employmentStatus === 'SICK_LEAVE').length})` },
-                    { key: 'TERMINATED', label: `🚫 გაშვებული (${staffList.filter((s) => s.employmentStatus === 'TERMINATED').length})` },
-                  ].map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setDeptFilter(tab.key)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
-                        deptFilter === tab.key
-                          ? 'bg-primary text-on-primary shadow-2xs'
-                          : 'text-text-muted hover:bg-slate-100 hover:text-text-primary'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {/* Department Tabs + Grouped Statuses Dropdown */}
+              {(() => {
+                const roleTabs = [
+                  { key: 'ALL', label: `ყველა (${staffList.length})` },
+                  { key: 'ANALYST', label: `ანალიტიკოსები (${staffList.filter((s) => s.role === 'ANALYST').length})` },
+                  { key: 'LEGAL', label: `იურისტები (${staffList.filter((s) => s.role === 'LEGAL').length})` },
+                  { key: 'OPERATOR', label: `კრედიტ მენეჯერები (${staffList.filter((s) => s.role === 'OPERATOR').length})` },
+                  { key: 'FIELD_OFFICER', label: `ვიზიტორები (${staffList.filter((s) => s.role === 'FIELD_OFFICER').length})` },
+                  { key: 'ACCOUNTANT', label: `ბუღალტერი (${staffList.filter((s) => s.role === 'ACCOUNTANT').length})` },
+                  { key: 'CONTENT_MANAGER', label: `კონტენტ მენეჯერი (${staffList.filter((s) => s.role === 'CONTENT_MANAGER').length})` },
+                ];
+                const statusOptions = [
+                  { key: 'PENDING', icon: '⏳', title: 'მოლოდინში', count: staffList.filter((s) => s.status === 'PENDING_ADMIN_APPROVAL').length },
+                  { key: 'ON_LEAVE', icon: '🏖️', title: 'შვებულება', count: staffList.filter((s) => s.employmentStatus === 'ON_LEAVE').length },
+                  { key: 'MATERNITY_LEAVE', icon: '🤱', title: 'დეკრეტი', count: staffList.filter((s) => s.employmentStatus === 'MATERNITY_LEAVE').length },
+                  { key: 'SICK_LEAVE', icon: '🩺', title: 'ბიულეტინი', count: staffList.filter((s) => s.employmentStatus === 'SICK_LEAVE').length },
+                  { key: 'TERMINATED', icon: '🚫', title: 'გაშვებული', count: staffList.filter((s) => s.employmentStatus === 'TERMINATED').length },
+                ];
+                const activeStatusOpt = statusOptions.find((o) => o.key === deptFilter);
+                const statusTotalCount = statusOptions.reduce((sum, o) => sum + o.count, 0);
+
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border-subtle">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {roleTabs.map((tab) => (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => {
+                            setDeptFilter(tab.key);
+                            setIsStatusDropdownOpen(false);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                            deptFilter === tab.key
+                              ? 'bg-primary text-on-primary shadow-2xs'
+                              : 'text-text-muted hover:bg-slate-100 hover:text-text-primary'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+
+                      {/* Grouped Employment & Approval Statuses Dropdown */}
+                      <div className="relative shrink-0" ref={statusDropdownRef}>
+                        <button
+                          type="button"
+                          onClick={() => setIsStatusDropdownOpen((prev) => !prev)}
+                          aria-expanded={isStatusDropdownOpen}
+                          aria-haspopup="listbox"
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                            activeStatusOpt
+                              ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                              : 'bg-slate-50/90 text-text-secondary border-slate-200 hover:bg-slate-100 hover:text-text-primary'
+                          }`}
+                        >
+                          <span>
+                            {activeStatusOpt
+                              ? `${activeStatusOpt.icon} ${activeStatusOpt.title} (${activeStatusOpt.count})`
+                              : `სტატუსები (${statusTotalCount})`}
+                          </span>
+                          <span className="material-symbols-outlined text-[16px]">
+                            {isStatusDropdownOpen ? 'expand_less' : 'expand_more'}
+                          </span>
+                        </button>
+
+                        {isStatusDropdownOpen && (
+                          <div
+                            role="listbox"
+                            className="absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 animate-fadeIn"
+                          >
+                            {statusOptions.map((opt) => {
+                              const isSelected = deptFilter === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  onClick={() => {
+                                    setDeptFilter(isSelected ? 'ALL' : opt.key);
+                                    setIsStatusDropdownOpen(false);
+                                  }}
+                                  className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-blue-50 text-primary font-bold'
+                                      : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-2">
+                                    <span>{opt.icon}</span>
+                                    <span>{opt.title}</span>
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full font-mono text-[11px] ${
+                                      isSelected
+                                        ? 'bg-primary text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {opt.count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+
+                            {activeStatusOpt && (
+                              <div className="mt-1 pt-1 border-t border-slate-100 px-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeptFilter('ALL');
+                                    setIsStatusDropdownOpen(false);
+                                  }}
+                                  className="w-full px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 text-center transition cursor-pointer"
+                                >
+                                  ყველა თანამშრომელზე დაბრუნება
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Active Selection Action Banner (Identical to CRM Work Registry) */}
               {selectedIds.length > 0 && (

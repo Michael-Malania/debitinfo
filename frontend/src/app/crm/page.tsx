@@ -11,6 +11,11 @@ import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 import DebitinfoLogo from '@/components/DebitinfoLogo';
+import {
+  formatDateDdMmYyyy,
+  getStatuteHighlightState,
+  getTodayUtcMidnight,
+} from '@/utils/statute';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -104,15 +109,6 @@ function formatShortDate(iso?: string | null): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toISOString().split('T')[0];
-}
-
-function formatNumericDate(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  return `${day}.${month}.${d.getFullYear()}`;
 }
 
 function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
@@ -234,11 +230,11 @@ function buildCrmExcelRows(list: any[]) {
       'იურიდიული მისამართი': item.legalAddress || '—',
       'ფაქტობრივი მისამართი': item.actualAddress || '—',
       'კრედიტორი': item.creditorName || '—',
-      'მიმდინარე დავალიანება (₾)': Number(item.remainingAmount || 0),
+      'თანხა (₾)': Number(item.remainingAmount || 0),
       'ძირი თანხა (₾)': Number(item.initialAmount || 0),
       'ჯარიმა (₾)': Number(item.penaltyAmount || 0),
       'ვადაგადაცილება (დღე)': Number(item.daysOverdue || 0),
-      'წარმოქმნის თარიღი': formatShortDate(item.debtOriginationDate),
+      'ვალის წარმოქმნის თარიღი': formatDateDdMmYyyy(item.debtOriginationDate || item.createdAt),
       'ბოლო სტატუსი': disp,
       'გრაფიკი': item.hasActiveSchedule ? 'აქტიური გრაფიკი' : 'გრაფიკის გარეშე',
       'რეიტინგი': `Grade ${item.rating || 'E'}`,
@@ -271,6 +267,11 @@ export default function CrmPage() {
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [todayUtcMs, setTodayUtcMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    setTodayUtcMs(getTodayUtcMidnight());
+  }, []);
 
   // Modal State
   const [modalClaim, setModalClaim] = useState<any | null>(null);
@@ -1271,45 +1272,16 @@ export default function CrmPage() {
                     მონიშვნის მოხსნა
                   </button>
 
-                  {/* Single-Record CRM Action Buttons (replacing the old right panel sections) */}
+                  {/* Single-Record Case File Action Button */}
                   {selectedIds.length === 1 && selectedList.length === 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openModalWithTab(selectedList[0], 'call')}
-                        className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">call</span>
-                        <span>ზარის აღრიცხვა &amp; კონტაქტები</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openModalWithTab(selectedList[0], 'schedule')}
-                        className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">calendar_month</span>
-                        <span>გადახდის გრაფიკი</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openModalWithTab(selectedList[0], 'documents')}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-primary font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">folder_shared</span>
-                        <span>დოკუმენტები</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openModalWithTab(selectedList[0], 'history')}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-100 text-slate-700 font-bold text-[11px] flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[15px]">history</span>
-                        <span>ისტორია</span>
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => openModalWithTab(selectedList[0], 'call')}
+                      className="px-3.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">folder_open</span>
+                      <span>საქმის ბარათი</span>
+                    </button>
                   )}
 
                   <button
@@ -1336,12 +1308,12 @@ export default function CrmPage() {
                   </span>
                 )}
                 <span className="hidden md:inline text-[11px] text-text-muted/80">
-                  • ჩანაწერის მონიშვნისას გამოჩნდება მოქმედებები • ორმაგი კლიკით იხსნება კონსოლი
+                  • ჩანაწერის მონიშვნისას გამოჩნდება მოქმედებები • ორმაგი კლიკით იხსნება საქმის ბარათი
                 </span>
               </div>
               <div>
-                ნაჩვენები დავალიანების ჯამი:{' '}
-                <span className="font-mono font-bold text-rose-600 text-sm">
+                ნაჩვენები თანხის ჯამი:{' '}
+                <span className="font-mono font-bold text-slate-900 text-sm">
                   {filteredTotalDebt.toLocaleString('ka-GE')} ₾
                 </span>
               </div>
@@ -1366,10 +1338,8 @@ export default function CrmPage() {
                       <>
                         <th className="py-3 px-4">პ/ნ ან ს/კ</th>
                         <th className="py-3 px-4">მოვალე / კომპანია</th>
-                        <th className="py-3 px-4">ტელეფონი</th>
-                        <th className="py-3 px-4">ელ-ფოსტა</th>
                         <th className="py-3 px-4">კრედიტორი</th>
-                        <th className="py-3 px-4">მიმდინარე დავალიანება</th>
+                        <th className="py-3 px-4">თანხა</th>
                         <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">გრაფიკი</th>
                       </>
@@ -1380,10 +1350,8 @@ export default function CrmPage() {
                         <th className="py-3 px-4">პირადი ნომერი (პ/ნ)</th>
                         <th className="py-3 px-4">სახელი</th>
                         <th className="py-3 px-4">გვარი</th>
-                        <th className="py-3 px-4">ტელეფონი</th>
-                        <th className="py-3 px-4">ელ-ფოსტა</th>
                         <th className="py-3 px-4">იურიდიული მისამართი</th>
-                        <th className="py-3 px-4">მიმდინარე დავალიანება</th>
+                        <th className="py-3 px-4">თანხა</th>
                         <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">კრედიტორი</th>
                       </>
@@ -1393,10 +1361,9 @@ export default function CrmPage() {
                       <>
                         <th className="py-3 px-4">საიდენტიფიკაციო კოდი (ს/კ)</th>
                         <th className="py-3 px-4">დასახელება</th>
-                        <th className="py-3 px-4">ტელეფონი</th>
                         <th className="py-3 px-4">დირექტორი</th>
                         <th className="py-3 px-4">იურიდიული მისამართი</th>
-                        <th className="py-3 px-4">მიმდინარე დავალიანება</th>
+                        <th className="py-3 px-4">თანხა</th>
                         <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                         <th className="py-3 px-4">კრედიტორი</th>
                       </>
@@ -1408,7 +1375,7 @@ export default function CrmPage() {
                   {loadingQueue && (
                     <tr>
                       <td
-                        colSpan={entityTab === 'PHYSICAL' ? 10 : 9}
+                        colSpan={entityTab === 'ALL' ? 7 : 8}
                         className="py-12 text-center text-text-muted"
                       >
                         <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
@@ -1422,7 +1389,7 @@ export default function CrmPage() {
                   {!loadingQueue && paginatedQueue.length === 0 && (
                     <tr>
                       <td
-                        colSpan={entityTab === 'PHYSICAL' ? 10 : 9}
+                        colSpan={entityTab === 'ALL' ? 7 : 8}
                         className="py-12 text-center text-text-muted"
                       >
                         <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
@@ -1456,40 +1423,6 @@ export default function CrmPage() {
                         </td>
                       );
 
-                      const phoneCell = (
-                        <td className="py-3 px-4 font-mono text-slate-700">
-                          <div className="flex items-center gap-1.5">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">
-                              call
-                            </span>
-                            <span>{item.debtorPhone}</span>
-                            {Number(item.contactsCount || 0) > 0 && (
-                              <span
-                                className="px-1.5 py-0.5 rounded bg-blue-50 text-primary text-[10px] font-bold"
-                                title="დამატებითი მოძიებული ნომრები"
-                              >
-                                +{item.contactsCount}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      );
-
-                      const emailCell = (
-                        <td className="py-3 px-4 text-slate-600">
-                          {item.debtorEmail ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              <span className="material-symbols-outlined text-[14px] text-slate-400">
-                                mail
-                              </span>
-                              {item.debtorEmail}
-                            </span>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                      );
-
                       const creditorCell = (
                         <td className="py-3 px-4">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-800 font-medium">
@@ -1503,7 +1436,7 @@ export default function CrmPage() {
 
                       const debtCell = (
                         <td className="py-3 px-4">
-                          <span className="font-mono font-bold text-rose-600 text-[13px]">
+                          <span className="font-mono font-bold text-slate-900 text-[13px]">
                             {Number(item.remainingAmount || 0).toLocaleString('ka-GE')} ₾
                           </span>
                           <span className="block text-[10px] text-text-muted font-mono">
@@ -1512,14 +1445,34 @@ export default function CrmPage() {
                         </td>
                       );
 
+                      const rawOrigDate = item.debtOriginationDate || item.createdAt;
+                      const origDateStr = formatDateDdMmYyyy(rawOrigDate);
+                      const { tone: statuteTone, tooltip: statuteTooltip } =
+                        getStatuteHighlightState(
+                          rawOrigDate,
+                          item.daysOverdue,
+                          todayUtcMs,
+                        );
+
                       const originationDateCell = (
-                        <td className="py-3 px-4">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono text-[11px] font-semibold">
-                            <span className="material-symbols-outlined text-[13px] text-primary">
-                              calendar_today
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {statuteTone === 'EXPIRED' ? (
+                            <span
+                              title={statuteTooltip}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300 font-mono font-bold text-xs"
+                            >
+                              {origDateStr}
                             </span>
-                            {formatNumericDate(item.debtOriginationDate || item.createdAt)}
-                          </span>
+                          ) : statuteTone === 'WARNING' ? (
+                            <span
+                              title={statuteTooltip}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-yellow-100 text-yellow-900 border border-yellow-300 font-mono font-bold text-xs"
+                            >
+                              {origDateStr}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-slate-700">{origDateStr}</span>
+                          )}
                         </td>
                       );
 
@@ -1565,8 +1518,6 @@ export default function CrmPage() {
                                   <span>{item.debtorName}</span>
                                 </div>
                               </td>
-                              {phoneCell}
-                              {emailCell}
                               {creditorCell}
                               {debtCell}
                               {originationDateCell}
@@ -1588,8 +1539,6 @@ export default function CrmPage() {
                               {idCell}
                               <td className="py-3 px-4 font-medium text-text-primary">{firstName}</td>
                               <td className="py-3 px-4 font-medium text-text-primary">{lastName}</td>
-                              {phoneCell}
-                              {emailCell}
                               <td
                                 className="py-3 px-4 text-slate-600 max-w-xs truncate"
                                 title={item.legalAddress || ''}
@@ -1608,7 +1557,6 @@ export default function CrmPage() {
                               <td className="py-3 px-4 font-semibold text-text-primary">
                                 {item.debtorName}
                               </td>
-                              {phoneCell}
                               <td className="py-3 px-4 text-slate-700">
                                 {item.directorName || '—'}
                               </td>

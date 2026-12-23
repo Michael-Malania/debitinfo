@@ -223,13 +223,6 @@ export default function FieldOfficerPage() {
                 </Link>
               )}
 
-              {/* GPS Status Pill */}
-              <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-accent-mint/15 text-slate-800 border border-accent-mint/30" title="GPS სიგნალი აქტიურია">
-                <span className="material-symbols-outlined text-[16px] text-emerald-600 animate-pulse" style={{ fontVariationSettings: '"FILL" 1' }}>
-                  my_location
-                </span>
-                <span className="text-body-sm font-body-sm font-medium">GPS აქტიური</span>
-              </div>
               <StaffNotificationBell />
               {/* Officer Logout */}
               <div className="flex items-center gap-2 pl-2 border-l border-border-subtle">
@@ -645,17 +638,11 @@ export default function FieldOfficerPage() {
 
                   {/* LOCATION & ADDRESS DETAILS */}
                   <div className="bg-surface-card rounded-xl border border-border-subtle p-5 shadow-sm space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary text-[22px]">pin_drop</span>
-                        <h3 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                          მისამართის რეკვიზიტები &amp; GPS
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent-mint/20 text-emerald-800 text-label-sm font-label-sm font-bold">
-                        <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-                        <span>GPS კოორდინატი: {selectedTask.latitude}, {selectedTask.longitude}</span>
-                      </div>
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-primary text-[22px]">pin_drop</span>
+                      <h3 className="text-headline-sm font-headline-sm font-bold text-text-primary">
+                        მისამართის რეკვიზიტები
+                      </h3>
                     </div>
                     <div className="bg-surface-bg p-3 rounded-lg border border-border-subtle">
                       <div className="text-label-md font-label-md text-text-muted mb-1 flex items-center gap-1">
