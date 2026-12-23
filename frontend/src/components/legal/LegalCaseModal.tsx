@@ -453,8 +453,6 @@ export default function LegalCaseModal({
     }
   };
 
-  const ratingGrade = legalCase.amounts.riskRating || 'B';
-
   const renderDocumentsWorkspace = (title: string, iconName: string, showCountBadge = false) => (
     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -872,26 +870,6 @@ export default function LegalCaseModal({
                   სასამართლო: {legalCase.courtCaseNumber}
                 </span>
               )}
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                  ratingGrade === 'C'
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                    : ratingGrade === 'B'
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                    : 'bg-teal-500/15 text-teal-300 border-teal-500/30'
-                }`}
-              >
-                <span
-                  className={`size-1.5 rounded-full ${
-                    ratingGrade === 'C'
-                      ? 'bg-rose-400'
-                      : ratingGrade === 'B'
-                      ? 'bg-amber-400'
-                      : 'bg-teal-400'
-                  }`}
-                />
-                Grade {ratingGrade}
-              </span>
             </div>
 
             <button

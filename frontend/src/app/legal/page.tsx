@@ -30,7 +30,6 @@ interface LegalFiltersState {
   legalAddress: string;
   actualAddress: string;
   statuteStatus: StatuteFilterOption;
-  rating: string;
   minAmount: string;
   maxAmount: string;
   dateFrom: string;
@@ -49,14 +48,11 @@ const INITIAL_FILTERS: LegalFiltersState = {
   legalAddress: '',
   actualAddress: '',
   statuteStatus: 'ALL',
-  rating: 'ALL',
   minAmount: '',
   maxAmount: '',
   dateFrom: '',
   dateTo: '',
 };
-
-const RATING_OPTIONS = ['ALL', 'A', 'B', 'C'];
 
 function getPriorityBadge(priority: string) {
   switch (priority) {
@@ -81,14 +77,6 @@ function getPriorityBadge(priority: string) {
         cls: 'bg-slate-100 text-slate-600 border-slate-200',
       };
   }
-}
-
-function getRatingBadgeClass(rating: string): string {
-  const grade = (rating || 'E').toUpperCase();
-  if (grade === 'A') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (grade === 'B') return 'bg-amber-50 text-amber-700 border-amber-200';
-  if (grade === 'C') return 'bg-orange-50 text-orange-700 border-orange-200';
-  return 'bg-rose-50 text-rose-700 border-rose-200';
 }
 
 function splitPersonName(c: DetailedLegalCase): { firstName: string; lastName: string } {
@@ -193,9 +181,6 @@ function matchesLegalFilters(
     if (f.statuteStatus === 'ATTENTION' && tone !== 'WARNING' && tone !== 'EXPIRED') return false;
     if (f.statuteStatus === 'NORMAL' && tone !== 'NORMAL') return false;
   }
-  if (f.rating !== 'ALL' && (c.amounts.riskRating || '').toUpperCase() !== f.rating) {
-    return false;
-  }
 
   const amount = Number(c.amounts.totalClaim || 0);
   if (f.minAmount.trim() !== '' && !Number.isNaN(Number(f.minAmount)) && amount < Number(f.minAmount)) {
@@ -242,7 +227,6 @@ function buildExcelRows(list: DetailedLegalCase[]) {
       'ვადაგადაცილება (დღე)': Number(c.amounts.daysOverdue || 0),
       'ვალის წარმოქმნის თარიღი': formatDateDdMmYyyy(c.debtOriginationDate || c.createdAt),
       'პრიორიტეტი': priorityInfo.label,
-      'რეიტინგი': `Grade ${c.amounts.riskRating || 'E'}`,
       'მომდევნო სხდომა': formatDateDdMmYyyy(c.nextHearingDate),
       'სააღსრულებო ფურცელი': c.executionSheetNumber || '—',
       'ამოღებული თანხა (₾)': c.recoveredAmount ?? 0,
@@ -413,7 +397,6 @@ export default function LegalPortalPage() {
     if (filters.legalAddress.trim()) count++;
     if (filters.actualAddress.trim()) count++;
     if (filters.statuteStatus !== 'ALL') count++;
-    if (filters.rating !== 'ALL') count++;
     if (filters.minAmount.trim()) count++;
     if (filters.maxAmount.trim()) count++;
     if (filters.dateFrom) count++;
@@ -759,23 +742,6 @@ export default function LegalPortalPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                    რეიტინგი
-                  </label>
-                  <select
-                    value={filters.rating}
-                    onChange={(e) => updateFilter('rating', e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs font-medium outline-none focus:border-primary cursor-pointer"
-                  >
-                    {RATING_OPTIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r === 'ALL' ? 'ყველა რეიტინგი' : `Grade ${r}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 {/* Text / Number / Date Filters */}
                 <div>
                   <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
@@ -962,7 +928,6 @@ export default function LegalPortalPage() {
                 {selectedCaseIds.length === 1 && selectedCasesList.length === 1 && (() => {
                   const sel = selectedCasesList[0];
                   const prio = getPriorityBadge(sel.priority);
-                  const rCls = getRatingBadgeClass(sel.amounts.riskRating);
                   const hDate = sel.nextHearingDate || sel.deadlineDate;
                   return (
                     <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l border-blue-200">
@@ -976,9 +941,6 @@ export default function LegalPortalPage() {
                       )}
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold border ${prio.cls}`}>
                         {prio.label}
-                      </span>
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border font-mono ${rCls}`}>
-                        • Grade {sel.amounts.riskRating || 'E'}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-blue-200 font-mono text-[11px] font-semibold text-blue-700">
                         <span className="material-symbols-outlined text-[13px]">event</span>
@@ -1056,11 +1018,7 @@ export default function LegalPortalPage() {
 
           {/* Full-Width Edge-to-Edge Table */}
           <div className="overflow-x-auto w-full border-y border-border-subtle flex-1">
-            <table
-              className={`w-full text-left border-collapse ${
-                entityTab === 'ALL' ? 'min-w-[820px]' : 'min-w-[1280px]'
-              }`}
-            >
+            <table className="w-full text-left border-collapse min-w-[820px]">
               <thead>
                 <tr className="bg-slate-50 border-b border-border-subtle text-label-md font-label-md text-text-muted uppercase tracking-wider whitespace-nowrap">
                   <th className="py-3.5 px-3 w-11 text-center">
@@ -1072,53 +1030,18 @@ export default function LegalPortalPage() {
                       className="size-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
                     />
                   </th>
-
-                  {entityTab === 'ALL' && (
-                    <>
-                      <th className="py-3.5 px-3">პ/ნ ან ს/კ</th>
-                      <th className="py-3.5 px-3">დებიტორი</th>
-                      <th className="py-3.5 px-3">კრედიტორი</th>
-                      <th className="py-3.5 px-3">თანხა</th>
-                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
-                    </>
-                  )}
-
-                  {entityTab === 'PHYSICAL' && (
-                    <>
-                      <th className="py-3.5 px-3">პირადი ნომერი (პ/ნ)</th>
-                      <th className="py-3.5 px-3">სახელი</th>
-                      <th className="py-3.5 px-3">გვარი</th>
-                      <th className="py-3.5 px-3">ტელეფონი</th>
-                      <th className="py-3.5 px-3">ელ-ფოსტა</th>
-                      <th className="py-3.5 px-3">იურიდიული მისამართი</th>
-                      <th className="py-3.5 px-3">ფაქტობრივი მისამართი</th>
-                      <th className="py-3.5 px-3">თანხა</th>
-                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
-                      <th className="py-3.5 px-3">კრედიტორი</th>
-                    </>
-                  )}
-
-                  {entityTab === 'LEGAL' && (
-                    <>
-                      <th className="py-3.5 px-3">საიდენტიფიკაციო კოდი (ს/კ)</th>
-                      <th className="py-3.5 px-3">დასახელება</th>
-                      <th className="py-3.5 px-3">ტელეფონი</th>
-                      <th className="py-3.5 px-3">ელ-ფოსტა</th>
-                      <th className="py-3.5 px-3">დირექტორი</th>
-                      <th className="py-3.5 px-3">დირექტორის პ/ნ</th>
-                      <th className="py-3.5 px-3">იურიდიული მისამართი</th>
-                      <th className="py-3.5 px-3">თანხა</th>
-                      <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
-                      <th className="py-3.5 px-3">კრედიტორი</th>
-                    </>
-                  )}
+                  <th className="py-3.5 px-3">პ/ნ ან ს/კ</th>
+                  <th className="py-3.5 px-3">დებიტორი</th>
+                  <th className="py-3.5 px-3">კრედიტორი</th>
+                  <th className="py-3.5 px-3">თანხა</th>
+                  <th className="py-3.5 px-3">ვალის წარმოქმნის თარიღი</th>
                 </tr>
               </thead>
 
               <tbody className="divide-y divide-border-subtle text-xs bg-white">
                 {loading && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 6 : 11} className="py-12 text-center text-text-muted">
+                    <td colSpan={6} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                         sync
                       </span>
@@ -1129,7 +1052,7 @@ export default function LegalPortalPage() {
 
                 {!loading && filteredCases.length === 0 && (
                   <tr>
-                    <td colSpan={entityTab === 'ALL' ? 6 : 11} className="py-12 text-center text-text-muted">
+                    <td colSpan={6} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                         folder_off
                       </span>
@@ -1141,7 +1064,6 @@ export default function LegalPortalPage() {
                 {!loading &&
                   paginatedCases.map((c) => {
                     const isSelected = selectedCaseIds.includes(c.id);
-                    const { firstName, lastName } = splitPersonName(c);
                     const rawOrigDate = c.debtOriginationDate || c.createdAt;
                     const origDateStr = formatDateDdMmYyyy(rawOrigDate);
                     const { tone: statuteTone, tooltip: statuteTooltip } =
@@ -1150,101 +1072,6 @@ export default function LegalPortalPage() {
                         c.amounts.daysOverdue,
                         todayUtcMs,
                       );
-                    const displayPhone = c.debtor.phone || c.debtor.directorPhone;
-                    const displayEmail = c.debtor.email || c.debtor.directorEmail;
-
-                    const idCell = (
-                      <td className="py-3.5 px-3 font-mono font-semibold text-text-primary whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span>{c.debtor.identification}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCopyId(e, c.debtor.identification)}
-                            title="კოპირება"
-                            className="p-1 rounded hover:bg-slate-100 text-text-muted hover:text-primary transition-colors cursor-pointer"
-                          >
-                            <span className="material-symbols-outlined text-[14px]">
-                              {copiedId === c.debtor.identification ? 'check' : 'content_copy'}
-                            </span>
-                          </button>
-                        </div>
-                      </td>
-                    );
-
-                    const phoneCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap text-text-secondary font-mono">
-                        {displayPhone ? (
-                          <span className="inline-flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">
-                              call
-                            </span>
-                            {displayPhone}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    );
-
-                    const emailCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap text-text-secondary">
-                        {displayEmail ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">
-                              mail
-                            </span>
-                            {displayEmail}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    );
-
-                    const creditorCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        {c.creditorName ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium">
-                            <span className="material-symbols-outlined text-[14px] text-slate-500">
-                              account_balance
-                            </span>
-                            {c.creditorName}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    );
-
-                    const debtCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <p className="font-mono font-bold text-slate-900 text-[13px]">
-                          {Number(c.amounts.totalClaim || 0).toLocaleString('ka-GE')} ₾
-                        </p>
-                      </td>
-                    );
-
-                    const originationDateCell = (
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        {statuteTone === 'EXPIRED' ? (
-                          <span
-                            title={statuteTooltip}
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300 font-mono font-bold text-xs"
-                          >
-                            {origDateStr}
-                          </span>
-                        ) : statuteTone === 'WARNING' ? (
-                          <span
-                            title={statuteTooltip}
-                            className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-yellow-100 text-yellow-900 border border-yellow-300 font-mono font-bold text-xs"
-                          >
-                            {origDateStr}
-                          </span>
-                        ) : (
-                          <span className="font-mono text-text-secondary">{origDateStr}</span>
-                        )}
-                      </td>
-                    );
 
                     return (
                       <tr
@@ -1269,85 +1096,86 @@ export default function LegalPortalPage() {
                           />
                         </td>
 
-                        {entityTab === 'ALL' && (
-                          <>
-                            {idCell}
-                            <td className="py-3.5 px-3">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`size-6 rounded-md flex items-center justify-center shrink-0 ${
-                                    c.debtor.isCompany
-                                      ? 'bg-indigo-50 text-indigo-600'
-                                      : 'bg-blue-50 text-primary'
-                                  }`}
-                                >
-                                  <span className="material-symbols-outlined text-[14px]">
-                                    {c.debtor.isCompany ? 'domain' : 'person'}
-                                  </span>
-                                </span>
-                                <div className="min-w-[160px]">
-                                  <p className="font-bold text-text-primary leading-snug">
-                                    {c.debtor.name}
-                                  </p>
-                                  {c.debtor.isCompany && c.debtor.directorName && (
-                                    <p className="text-[11px] text-text-muted">
-                                      დირ.: {c.debtor.directorName}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            {creditorCell}
-                            {debtCell}
-                            {originationDateCell}
-                          </>
-                        )}
+                        <td className="py-3.5 px-3 font-mono font-semibold text-text-primary whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{c.debtor.identification}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyId(e, c.debtor.identification)}
+                              title="კოპირება"
+                              className="p-1 rounded hover:bg-slate-100 text-text-muted hover:text-primary transition-colors cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">
+                                {copiedId === c.debtor.identification ? 'check' : 'content_copy'}
+                              </span>
+                            </button>
+                          </div>
+                        </td>
 
-                        {entityTab === 'PHYSICAL' && (
-                          <>
-                            {idCell}
-                            <td className="py-3.5 px-3 font-semibold text-text-primary whitespace-nowrap">
-                              {firstName}
-                            </td>
-                            <td className="py-3.5 px-3 font-semibold text-text-primary whitespace-nowrap">
-                              {lastName}
-                            </td>
-                            {phoneCell}
-                            {emailCell}
-                            <td className="py-3.5 px-3 min-w-[200px] text-text-secondary">
-                              {c.debtor.legalAddress || '—'}
-                            </td>
-                            <td className="py-3.5 px-3 min-w-[200px] text-text-secondary">
-                              {c.debtor.actualAddress || '—'}
-                            </td>
-                            {debtCell}
-                            {originationDateCell}
-                            {creditorCell}
-                          </>
-                        )}
+                        <td className="py-3.5 px-3">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`size-6 rounded-md flex items-center justify-center shrink-0 ${
+                                c.debtor.isCompany
+                                  ? 'bg-indigo-50 text-indigo-600'
+                                  : 'bg-blue-50 text-primary'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[14px]">
+                                {c.debtor.isCompany ? 'domain' : 'person'}
+                              </span>
+                            </span>
+                            <div className="min-w-[160px]">
+                              <p className="font-bold text-text-primary leading-snug">
+                                {c.debtor.name}
+                              </p>
+                              {c.debtor.isCompany && c.debtor.directorName && (
+                                <p className="text-[11px] text-text-muted">
+                                  დირ.: {c.debtor.directorName}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
 
-                        {entityTab === 'LEGAL' && (
-                          <>
-                            {idCell}
-                            <td className="py-3.5 px-3 font-bold text-text-primary min-w-[190px]">
-                              {c.debtor.name}
-                            </td>
-                            {phoneCell}
-                            {emailCell}
-                            <td className="py-3.5 px-3 whitespace-nowrap text-text-primary font-medium">
-                              {c.debtor.directorName || '—'}
-                            </td>
-                            <td className="py-3.5 px-3 whitespace-nowrap font-mono text-text-secondary">
-                              {c.debtor.directorPin || '—'}
-                            </td>
-                            <td className="py-3.5 px-3 min-w-[200px] text-text-secondary">
-                              {c.debtor.legalAddress || '—'}
-                            </td>
-                            {debtCell}
-                            {originationDateCell}
-                            {creditorCell}
-                          </>
-                        )}
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {c.creditorName ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium">
+                              <span className="material-symbols-outlined text-[14px] text-slate-500">
+                                account_balance
+                              </span>
+                              {c.creditorName}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          <p className="font-mono font-bold text-slate-900 text-[13px]">
+                            {Number(c.amounts.totalClaim || 0).toLocaleString('ka-GE')} ₾
+                          </p>
+                        </td>
+
+                        <td className="py-3.5 px-3 whitespace-nowrap">
+                          {statuteTone === 'EXPIRED' ? (
+                            <span
+                              title={statuteTooltip}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-300 font-mono font-bold text-xs"
+                            >
+                              {origDateStr}
+                            </span>
+                          ) : statuteTone === 'WARNING' ? (
+                            <span
+                              title={statuteTooltip}
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-yellow-100 text-yellow-900 border border-yellow-300 font-mono font-bold text-xs"
+                            >
+                              {origDateStr}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-text-secondary">{origDateStr}</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
