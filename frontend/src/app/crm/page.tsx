@@ -12,10 +12,14 @@ import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
 import DebitinfoLogo from '@/components/DebitinfoLogo';
 import {
+  StatuteFilterOption,
+  countStatuteTones,
   formatDateDdMmYyyy,
   getStatuteHighlightState,
   getTodayUtcMidnight,
+  matchesStatuteFilter,
 } from '@/utils/statute';
+import { StatuteFilterSelect } from '@/components/StatuteFilterControls';
 
 type CrmTab = 'calls' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
@@ -31,6 +35,7 @@ interface CrmFiltersState {
   address: string;
   disposition: string;
   priority: 'ALL' | 'HIGH' | 'CALLBACK';
+  statuteStatus: StatuteFilterOption;
   rating: string;
   scheduleFilter: 'ALL' | 'HAS_SCHEDULE' | 'NO_SCHEDULE';
   minAmount: string;
@@ -50,6 +55,7 @@ const INITIAL_CRM_FILTERS: CrmFiltersState = {
   address: '',
   disposition: 'ALL',
   priority: 'ALL',
+  statuteStatus: 'ALL',
   rating: 'ALL',
   scheduleFilter: 'ALL',
   minAmount: '',
@@ -111,7 +117,11 @@ function formatShortDate(iso?: string | null): string {
   return d.toISOString().split('T')[0];
 }
 
-function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
+function matchesCrmFilters(
+  item: any,
+  f: CrmFiltersState,
+  todayUtcMs: number | null,
+): boolean {
   const q = f.search.trim().toLowerCase();
   if (q) {
     const haystack = [
@@ -180,6 +190,17 @@ function matchesCrmFilters(item: any, f: CrmFiltersState): boolean {
     return false;
   }
   if (f.priority === 'CALLBACK' && item.lastDisposition !== 'CALLBACK') {
+    return false;
+  }
+
+  if (
+    !matchesStatuteFilter(
+      f.statuteStatus,
+      item.debtOriginationDate || item.createdAt,
+      item.daysOverdue,
+      todayUtcMs,
+    )
+  ) {
     return false;
   }
 
@@ -354,9 +375,36 @@ export default function CrmPage() {
     return queue;
   }, [queue, entityTab]);
 
+  const statuteCounts = useMemo(
+    () =>
+      countStatuteTones(
+        entityBaseList,
+        (item) => ({
+          debtOriginationDate: item.debtOriginationDate || item.createdAt,
+          daysOverdue: item.daysOverdue,
+        }),
+        todayUtcMs,
+      ),
+    [entityBaseList, todayUtcMs],
+  );
+
+  const scheduleCounts = useMemo(() => {
+    let withSchedule = 0;
+    let withoutSchedule = 0;
+    for (const item of entityBaseList) {
+      if (item.hasActiveSchedule) withSchedule++;
+      else withoutSchedule++;
+    }
+    return {
+      total: entityBaseList.length,
+      withSchedule,
+      withoutSchedule,
+    };
+  }, [entityBaseList]);
+
   const filteredQueue = useMemo(
-    () => entityBaseList.filter((item) => matchesCrmFilters(item, filters)),
-    [entityBaseList, filters],
+    () => entityBaseList.filter((item) => matchesCrmFilters(item, filters, todayUtcMs)),
+    [entityBaseList, filters, todayUtcMs],
   );
 
   const filteredTotalDebt = useMemo(
@@ -392,6 +440,7 @@ export default function CrmPage() {
     if (filters.address.trim()) count++;
     if (filters.disposition !== 'ALL') count++;
     if (filters.priority !== 'ALL') count++;
+    if (filters.statuteStatus !== 'ALL') count++;
     if (filters.rating !== 'ALL') count++;
     if (filters.scheduleFilter !== 'ALL') count++;
     if (filters.minAmount.trim()) count++;
@@ -1033,6 +1082,11 @@ export default function CrmPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+                  <StatuteFilterSelect
+                    value={filters.statuteStatus}
+                    counts={statuteCounts}
+                    onChange={(val) => updateFilter('statuteStatus', val)}
+                  />
                   <div>
                     <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
                       საქმის N / ხელშეკრულება
@@ -1138,9 +1192,9 @@ export default function CrmPage() {
                       onChange={(e) => updateFilter('scheduleFilter', e.target.value as any)}
                       className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary cursor-pointer"
                     >
-                      <option value="ALL">ყველა</option>
-                      <option value="HAS_SCHEDULE">აქტიური გრაფიკით</option>
-                      <option value="NO_SCHEDULE">გრაფიკის გარეშე</option>
+                      <option value="ALL">ყველა ({scheduleCounts.total})</option>
+                      <option value="HAS_SCHEDULE">გრაფიკით ({scheduleCounts.withSchedule})</option>
+                      <option value="NO_SCHEDULE">გრაფიკის გარეშე ({scheduleCounts.withoutSchedule})</option>
                     </select>
                   </div>
                   <div>
@@ -1334,50 +1388,19 @@ export default function CrmPage() {
                       />
                     </th>
 
-                    {entityTab === 'ALL' && (
-                      <>
-                        <th className="py-3 px-4">პ/ნ ან ს/კ</th>
-                        <th className="py-3 px-4">მოვალე / კომპანია</th>
-                        <th className="py-3 px-4">კრედიტორი</th>
-                        <th className="py-3 px-4">თანხა</th>
-                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
-                        <th className="py-3 px-4">გრაფიკი</th>
-                      </>
-                    )}
-
-                    {entityTab === 'PHYSICAL' && (
-                      <>
-                        <th className="py-3 px-4">პირადი ნომერი (პ/ნ)</th>
-                        <th className="py-3 px-4">სახელი</th>
-                        <th className="py-3 px-4">გვარი</th>
-                        <th className="py-3 px-4">იურიდიული მისამართი</th>
-                        <th className="py-3 px-4">თანხა</th>
-                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
-                        <th className="py-3 px-4">კრედიტორი</th>
-                      </>
-                    )}
-
-                    {entityTab === 'LEGAL' && (
-                      <>
-                        <th className="py-3 px-4">საიდენტიფიკაციო კოდი (ს/კ)</th>
-                        <th className="py-3 px-4">დასახელება</th>
-                        <th className="py-3 px-4">დირექტორი</th>
-                        <th className="py-3 px-4">იურიდიული მისამართი</th>
-                        <th className="py-3 px-4">თანხა</th>
-                        <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
-                        <th className="py-3 px-4">კრედიტორი</th>
-                      </>
-                    )}
+                    <th className="py-3 px-4">პ/ნ ან ს/კ</th>
+                    <th className="py-3 px-4">მოვალე / კომპანია</th>
+                    <th className="py-3 px-4">კრედიტორი</th>
+                    <th className="py-3 px-4">თანხა</th>
+                    <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
+                    <th className="py-3 px-4">გრაფიკი</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                   {loadingQueue && (
                     <tr>
-                      <td
-                        colSpan={entityTab === 'ALL' ? 7 : 8}
-                        className="py-12 text-center text-text-muted"
-                      >
+                      <td colSpan={7} className="py-12 text-center text-text-muted">
                         <span className="material-symbols-outlined text-2xl animate-spin text-primary block mx-auto mb-2">
                           sync
                         </span>
@@ -1388,10 +1411,7 @@ export default function CrmPage() {
 
                   {!loadingQueue && paginatedQueue.length === 0 && (
                     <tr>
-                      <td
-                        colSpan={entityTab === 'ALL' ? 7 : 8}
-                        className="py-12 text-center text-text-muted"
-                      >
+                      <td colSpan={7} className="py-12 text-center text-text-muted">
                         <span className="material-symbols-outlined text-3xl text-slate-300 block mx-auto mb-2">
                           call_end
                         </span>
@@ -1403,7 +1423,6 @@ export default function CrmPage() {
                   {!loadingQueue &&
                     paginatedQueue.map((item) => {
                       const isSelected = selectedIds.includes(item.id);
-                      const { firstName, lastName } = splitPersonName(item);
 
                       const idCell = (
                         <td className="py-3 px-4 font-mono font-bold text-text-primary text-[13px]">
@@ -1499,78 +1518,45 @@ export default function CrmPage() {
                             />
                           </td>
 
-                          {entityTab === 'ALL' && (
-                            <>
-                              {idCell}
-                              <td className="py-3 px-4 font-medium text-text-primary">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className={`size-6 rounded-md flex items-center justify-center shrink-0 ${
-                                      item.isCompany
-                                        ? 'bg-indigo-50 text-indigo-600'
-                                        : 'bg-blue-50 text-primary'
-                                    }`}
-                                  >
-                                    <span className="material-symbols-outlined text-[14px]">
-                                      {item.isCompany ? 'domain' : 'person'}
-                                    </span>
-                                  </span>
-                                  <span>{item.debtorName}</span>
-                                </div>
-                              </td>
-                              {creditorCell}
-                              {debtCell}
-                              {originationDateCell}
-                              <td className="py-3 px-4">
-                                {item.hasActiveSchedule ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">
-                                    <span className="material-symbols-outlined text-[13px]">event_available</span>
-                                    გრაფიკი
-                                  </span>
-                                ) : (
-                                  <span className="text-text-muted text-[11px]">—</span>
+                          {idCell}
+                          <td className="py-3 px-4 font-medium text-text-primary">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`size-6 rounded-md flex items-center justify-center shrink-0 ${
+                                  item.isCompany
+                                    ? 'bg-indigo-50 text-indigo-600'
+                                    : 'bg-blue-50 text-primary'
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-[14px]">
+                                  {item.isCompany ? 'domain' : 'person'}
+                                </span>
+                              </span>
+                              <div>
+                                <p className="font-medium text-text-primary leading-snug">
+                                  {item.debtorName}
+                                </p>
+                                {item.isCompany && item.directorName && (
+                                  <p className="text-[11px] text-text-muted">
+                                    დირ.: {item.directorName}
+                                  </p>
                                 )}
-                              </td>
-                            </>
-                          )}
-
-                          {entityTab === 'PHYSICAL' && (
-                            <>
-                              {idCell}
-                              <td className="py-3 px-4 font-medium text-text-primary">{firstName}</td>
-                              <td className="py-3 px-4 font-medium text-text-primary">{lastName}</td>
-                              <td
-                                className="py-3 px-4 text-slate-600 max-w-xs truncate"
-                                title={item.legalAddress || ''}
-                              >
-                                {item.legalAddress || '—'}
-                              </td>
-                              {debtCell}
-                              {originationDateCell}
-                              {creditorCell}
-                            </>
-                          )}
-
-                          {entityTab === 'LEGAL' && (
-                            <>
-                              {idCell}
-                              <td className="py-3 px-4 font-semibold text-text-primary">
-                                {item.debtorName}
-                              </td>
-                              <td className="py-3 px-4 text-slate-700">
-                                {item.directorName || '—'}
-                              </td>
-                              <td
-                                className="py-3 px-4 text-slate-600 max-w-xs truncate"
-                                title={item.legalAddress || ''}
-                              >
-                                {item.legalAddress || '—'}
-                              </td>
-                              {debtCell}
-                              {originationDateCell}
-                              {creditorCell}
-                            </>
-                          )}
+                              </div>
+                            </div>
+                          </td>
+                          {creditorCell}
+                          {debtCell}
+                          {originationDateCell}
+                          <td className="py-3 px-4">
+                            {item.hasActiveSchedule ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">
+                                <span className="material-symbols-outlined text-[13px]">event_available</span>
+                                გრაფიკი
+                              </span>
+                            ) : (
+                              <span className="text-text-muted text-[11px]">—</span>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}

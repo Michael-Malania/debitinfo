@@ -10,13 +10,16 @@ import LegalCaseModal from '@/components/legal/LegalCaseModal';
 import LegalHeader, { LegalHeaderUser } from '@/components/legal/LegalHeader';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import {
+  StatuteFilterOption,
+  countStatuteTones,
   formatDateDdMmYyyy,
   getStatuteHighlightState,
   getTodayUtcMidnight,
+  matchesStatuteFilter,
 } from '@/utils/statute';
+import { StatuteFilterSelect } from '@/components/StatuteFilterControls';
 
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
-type StatuteFilterOption = 'ALL' | 'WARNING' | 'EXPIRED' | 'ATTENTION' | 'NORMAL';
 
 interface LegalFiltersState {
   search: string;
@@ -170,16 +173,15 @@ function matchesLegalFilters(
   if (f.actualAddress.trim() && !(c.debtor.actualAddress || '').toLowerCase().includes(f.actualAddress.trim().toLowerCase())) {
     return false;
   }
-  if (f.statuteStatus !== 'ALL') {
-    const { tone } = getStatuteHighlightState(
+  if (
+    !matchesStatuteFilter(
+      f.statuteStatus,
       c.debtOriginationDate || c.createdAt,
       c.amounts.daysOverdue,
       todayUtcMs,
-    );
-    if (f.statuteStatus === 'WARNING' && tone !== 'WARNING') return false;
-    if (f.statuteStatus === 'EXPIRED' && tone !== 'EXPIRED') return false;
-    if (f.statuteStatus === 'ATTENTION' && tone !== 'WARNING' && tone !== 'EXPIRED') return false;
-    if (f.statuteStatus === 'NORMAL' && tone !== 'NORMAL') return false;
+    )
+  ) {
+    return false;
   }
 
   const amount = Number(c.amounts.totalClaim || 0);
@@ -341,22 +343,18 @@ export default function LegalPortalPage() {
     return cases;
   }, [cases, entityTab]);
 
-  const statuteCounts = useMemo(() => {
-    let warning = 0;
-    let expired = 0;
-    let normal = 0;
-    for (const c of entityBaseList) {
-      const { tone } = getStatuteHighlightState(
-        c.debtOriginationDate || c.createdAt,
-        c.amounts.daysOverdue,
+  const statuteCounts = useMemo(
+    () =>
+      countStatuteTones(
+        entityBaseList,
+        (c) => ({
+          debtOriginationDate: c.debtOriginationDate || c.createdAt,
+          daysOverdue: c.amounts.daysOverdue,
+        }),
         todayUtcMs,
-      );
-      if (tone === 'EXPIRED') expired++;
-      else if (tone === 'WARNING') warning++;
-      else normal++;
-    }
-    return { warning, expired, normal };
-  }, [entityBaseList, todayUtcMs]);
+      ),
+    [entityBaseList, todayUtcMs],
+  );
 
   const filteredCases = useMemo(
     () => entityBaseList.filter((c) => matchesLegalFilters(c, filters, todayUtcMs)),
@@ -665,82 +663,13 @@ export default function LegalPortalPage() {
                 </button>
               </div>
 
-              {/* Quick Statute Control Filter Chips */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => updateFilter('statuteStatus', 'ALL')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                    filters.statuteStatus === 'ALL'
-                      ? 'bg-slate-800 text-white border-slate-800'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  ყველა ({entityBaseList.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateFilter('statuteStatus', 'WARNING')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                    filters.statuteStatus === 'WARNING'
-                      ? 'bg-yellow-500 text-slate-950 border-yellow-600 shadow-2xs'
-                      : 'bg-yellow-50 text-yellow-900 border-yellow-300 hover:bg-yellow-100'
-                  }`}
-                >
-                  მიახლოებული ხანდაზმულობასთან ≤ 90 დღე ({statuteCounts.warning})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateFilter('statuteStatus', 'EXPIRED')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                    filters.statuteStatus === 'EXPIRED'
-                      ? 'bg-rose-600 text-white border-rose-700 shadow-2xs'
-                      : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
-                  }`}
-                >
-                  ხანდაზმული სესხები ({statuteCounts.expired})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateFilter('statuteStatus', 'ATTENTION')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                    filters.statuteStatus === 'ATTENTION'
-                      ? 'bg-amber-600 text-white border-amber-700 shadow-2xs'
-                      : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                  }`}
-                >
-                  საკონტროლო ერთად ({statuteCounts.warning + statuteCounts.expired})
-                </button>
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                 {/* Select Dropdowns Grouped Together First */}
-                <div>
-                  <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                    ხანდაზმულობის კონტროლი
-                  </label>
-                  <select
-                    value={filters.statuteStatus}
-                    onChange={(e) =>
-                      updateFilter('statuteStatus', e.target.value as StatuteFilterOption)
-                    }
-                    className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs font-medium outline-none focus:border-primary cursor-pointer"
-                  >
-                    <option value="ALL">ყველა სესხი ({entityBaseList.length})</option>
-                    <option value="WARNING">
-                      მიახლოებული ≤ 90 დღე ({statuteCounts.warning})
-                    </option>
-                    <option value="EXPIRED">
-                      ხანდაზმული სესხები ({statuteCounts.expired})
-                    </option>
-                    <option value="ATTENTION">
-                      ყველა საკონტროლო ({statuteCounts.warning + statuteCounts.expired})
-                    </option>
-                    <option value="NORMAL">
-                      ჩვეულებრივი ({statuteCounts.normal})
-                    </option>
-                  </select>
-                </div>
+                <StatuteFilterSelect
+                  value={filters.statuteStatus}
+                  counts={statuteCounts}
+                  onChange={(val) => updateFilter('statuteStatus', val)}
+                />
 
                 {/* Text / Number / Date Filters */}
                 <div>

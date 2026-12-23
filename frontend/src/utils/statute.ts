@@ -98,6 +98,14 @@ export function formatDateDdMmYyyy(value?: string | Date | null): string {
 }
 
 export type StatuteDisplayTone = 'EXPIRED' | 'WARNING' | 'NORMAL';
+export type StatuteFilterOption = 'ALL' | 'WARNING' | 'EXPIRED' | 'ATTENTION' | 'NORMAL';
+
+export interface StatuteToneCounts {
+  total: number;
+  warning: number;
+  expired: number;
+  normal: number;
+}
 
 /** Classifies 3-year statute state into EXPIRED (red), <=90d WARNING (yellow), or NORMAL. */
 export function getStatuteHighlightState(
@@ -137,6 +145,51 @@ export function getStatuteHighlightState(
     };
   }
   return { tone: 'NORMAL', statute, tooltip: undefined };
+}
+
+/** Returns true if a claim matches the selected statute filter option. */
+export function matchesStatuteFilter(
+  filter: StatuteFilterOption,
+  debtOriginationDate?: string | Date | null,
+  fallbackOverdueDays?: number | null,
+  referenceTodayMs?: number | null,
+): boolean {
+  if (filter === 'ALL') return true;
+  const { tone } = getStatuteHighlightState(
+    debtOriginationDate,
+    fallbackOverdueDays,
+    referenceTodayMs,
+  );
+  if (filter === 'WARNING') return tone === 'WARNING';
+  if (filter === 'EXPIRED') return tone === 'EXPIRED';
+  if (filter === 'ATTENTION') return tone === 'WARNING' || tone === 'EXPIRED';
+  return tone === 'NORMAL';
+}
+
+/** Counts claims across WARNING (<=90d), EXPIRED, and NORMAL statute buckets. */
+export function countStatuteTones<T>(
+  items: T[],
+  getDates: (item: T) => {
+    debtOriginationDate?: string | Date | null;
+    daysOverdue?: number | null;
+  },
+  referenceTodayMs?: number | null,
+): StatuteToneCounts {
+  let warning = 0;
+  let expired = 0;
+  let normal = 0;
+  for (const item of items) {
+    const { debtOriginationDate, daysOverdue } = getDates(item);
+    const { tone } = getStatuteHighlightState(
+      debtOriginationDate,
+      daysOverdue,
+      referenceTodayMs,
+    );
+    if (tone === 'EXPIRED') expired++;
+    else if (tone === 'WARNING') warning++;
+    else normal++;
+  }
+  return { total: items.length, warning, expired, normal };
 }
 
 export function getTodayUtcMidnight(): number {
