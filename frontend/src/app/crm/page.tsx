@@ -35,7 +35,6 @@ interface CrmFiltersState {
   directorName: string;
   address: string;
   disposition: string;
-  priority: 'ALL' | 'HIGH' | 'CALLBACK';
   statuteStatus: StatuteFilterOption;
   rating: string;
   scheduleFilter: 'ALL' | 'HAS_SCHEDULE' | 'NO_SCHEDULE';
@@ -55,7 +54,6 @@ const INITIAL_CRM_FILTERS: CrmFiltersState = {
   directorName: '',
   address: '',
   disposition: 'ALL',
-  priority: 'ALL',
   statuteStatus: 'ALL',
   rating: 'ALL',
   scheduleFilter: 'ALL',
@@ -184,13 +182,6 @@ function matchesCrmFilters(
 
   if (f.disposition === 'NEW' && item.lastDisposition) return false;
   if (f.disposition !== 'ALL' && f.disposition !== 'NEW' && item.lastDisposition !== f.disposition) {
-    return false;
-  }
-
-  if (f.priority === 'HIGH' && Number(item.daysOverdue || 0) < 60 && Number(item.remainingAmount || 0) < 10000) {
-    return false;
-  }
-  if (f.priority === 'CALLBACK' && item.lastDisposition !== 'CALLBACK') {
     return false;
   }
 
@@ -448,14 +439,6 @@ export default function CrmPage() {
     return counts;
   }, [entityBaseList]);
 
-  const highPriorityCount = useMemo(
-    () =>
-      entityBaseList.filter(
-        (item) => Number(item.daysOverdue || 0) >= 60 || Number(item.remainingAmount || 0) >= 10000,
-      ).length,
-    [entityBaseList],
-  );
-
   const statusDropdownOptions = useMemo(
     () => [
       { id: 'ALL', label: 'ყველა', count: dispositionCounts.ALL, dotCls: 'bg-primary' },
@@ -512,7 +495,6 @@ export default function CrmPage() {
     if (filters.directorName.trim()) count++;
     if (filters.address.trim()) count++;
     if (filters.disposition !== 'ALL') count++;
-    if (filters.priority !== 'ALL') count++;
     if (filters.statuteStatus !== 'ALL') count++;
     if (filters.rating !== 'ALL') count++;
     if (filters.scheduleFilter !== 'ALL') count++;
@@ -1212,7 +1194,6 @@ export default function CrmPage() {
                       const activeOpt =
                         statusDropdownOptions.find((o) => o.id === filters.disposition) ||
                         statusDropdownOptions[0];
-                      const isHigh = filters.priority === 'HIGH';
                       return (
                         <button
                           type="button"
@@ -1220,7 +1201,7 @@ export default function CrmPage() {
                           aria-expanded={isStatusMenuOpen}
                           aria-haspopup="listbox"
                           className={`w-full h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center justify-between gap-2 transition cursor-pointer ${
-                            filters.disposition !== 'ALL' || isHigh
+                            filters.disposition !== 'ALL'
                               ? 'bg-blue-50/70 border-primary/50 text-text-primary font-semibold'
                               : 'bg-white border-border-subtle text-text-primary hover:border-slate-300'
                           }`}
@@ -1230,11 +1211,6 @@ export default function CrmPage() {
                             <span className="truncate">
                               {activeOpt.label} ({activeOpt.count})
                             </span>
-                            {isHigh && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">
-                                მაღალი
-                              </span>
-                            )}
                           </span>
                           <span className="material-symbols-outlined text-[17px] text-slate-500 shrink-0">
                             {isStatusMenuOpen ? 'expand_less' : 'expand_more'}
@@ -1282,36 +1258,6 @@ export default function CrmPage() {
                             </button>
                           );
                         })}
-
-                        <div className="my-1.5 border-t border-slate-200/80" />
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateFilter(
-                              'priority',
-                              filters.priority === 'HIGH' ? 'ALL' : 'HIGH',
-                            );
-                            setIsStatusMenuOpen(false);
-                          }}
-                          className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
-                            filters.priority === 'HIGH'
-                              ? 'bg-rose-50 text-rose-700 font-bold'
-                              : 'text-rose-700 hover:bg-rose-50/70 font-semibold'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="material-symbols-outlined text-[15px] shrink-0">
-                              {filters.priority === 'HIGH' ? 'check_box' : 'check_box_outline_blank'}
-                            </span>
-                            <span className="truncate">
-                              მაღალი პრიორიტეტი (ვადაგადაცილებული)
-                            </span>
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-mono font-bold shrink-0">
-                            {highPriorityCount}
-                          </span>
-                        </button>
                       </div>
                     )}
                   </div>
