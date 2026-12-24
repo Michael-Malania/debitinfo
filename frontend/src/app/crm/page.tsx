@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
@@ -288,6 +288,8 @@ export default function CrmPage() {
 
   const [filters, setFilters] = useState<CrmFiltersState>(INITIAL_CRM_FILTERS);
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
+  const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
+  const statusMenuRef = useRef<HTMLDivElement>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [todayUtcMs, setTodayUtcMs] = useState<number | null>(null);
@@ -295,6 +297,24 @@ export default function CrmPage() {
   useEffect(() => {
     setTodayUtcMs(getTodayUtcMidnight());
   }, []);
+
+  useEffect(() => {
+    if (!isStatusMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target as Node)) {
+        setIsStatusMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsStatusMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isStatusMenuOpen]);
 
   // Modal State
   const [modalClaim, setModalClaim] = useState<any | null>(null);
@@ -427,6 +447,28 @@ export default function CrmPage() {
     }
     return counts;
   }, [entityBaseList]);
+
+  const highPriorityCount = useMemo(
+    () =>
+      entityBaseList.filter(
+        (item) => Number(item.daysOverdue || 0) >= 60 || Number(item.remainingAmount || 0) >= 10000,
+      ).length,
+    [entityBaseList],
+  );
+
+  const statusDropdownOptions = useMemo(
+    () => [
+      { id: 'ALL', label: 'ყველა', count: dispositionCounts.ALL, dotCls: 'bg-primary' },
+      { id: 'NEW', label: 'ახალი / დაურეკავი', count: dispositionCounts.NEW, dotCls: 'bg-slate-800' },
+      { id: 'PROMISE_TO_PAY', label: 'დათანხმდა გადახდას', count: dispositionCounts.PROMISE_TO_PAY, dotCls: 'bg-emerald-600' },
+      { id: 'CALLBACK', label: 'დაინიშნა გადარეკვა', count: dispositionCounts.CALLBACK, dotCls: 'bg-amber-600' },
+      { id: 'VOICEMAIL', label: 'არ იღებს ყურმილს', count: dispositionCounts.VOICEMAIL, dotCls: 'bg-slate-600' },
+      { id: 'REFUSED', label: 'უარი გადახდაზე', count: dispositionCounts.REFUSED, dotCls: 'bg-rose-600' },
+      { id: 'DISPUTE_RAISED', label: 'დავის გახსნა', count: dispositionCounts.DISPUTE_RAISED, dotCls: 'bg-purple-700' },
+      { id: 'WRONG_NUMBER', label: 'არასწორი ნომერი', count: dispositionCounts.WRONG_NUMBER, dotCls: 'bg-slate-400' },
+    ],
+    [dispositionCounts],
+  );
 
   const openDisputesCount = useMemo(
     () => disputes.filter((d) => d.status === 'OPEN' || d.status === 'UNDER_REVIEW').length,
@@ -871,8 +913,8 @@ export default function CrmPage() {
       ) : (
         <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 py-6 space-y-6">
           <MonitoringReadOnlyAlert />
-          {/* Compact 4-Card KPI Strip */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Compact 3-Card KPI Strip */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-surface-card rounded-xl border border-border-subtle p-4 shadow-2xs flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
@@ -890,25 +932,6 @@ export default function CrmPage() {
               </div>
               <div className="size-10 rounded-xl bg-blue-50 border border-blue-100 text-primary flex items-center justify-center">
                 <span className="material-symbols-outlined text-[20px]">support_agent</span>
-              </div>
-            </div>
-
-            <div className="bg-surface-card rounded-xl border border-border-subtle p-4 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">
-                  შედეგიანი მოლაპარაკება
-                </p>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-2xl font-extrabold font-mono text-emerald-600">
-                    {crmStats.promisesCount || 0}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                    დათანხმდა დაფარვას
-                  </span>
-                </div>
-              </div>
-              <div className="size-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
-                <span className="material-symbols-outlined text-[20px]">task_alt</span>
               </div>
             </div>
 
@@ -1115,87 +1138,6 @@ export default function CrmPage() {
                   </button>
                 </div>
 
-                {/* Status & Priority Control Strip integrated inside Filter Drawer */}
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center gap-1.5">
-                  {([
-                    {
-                      id: 'ALL',
-                      label: `ყველა (${dispositionCounts.ALL})`,
-                      activeCls: 'bg-primary text-white border-primary',
-                      inactiveCls: 'bg-slate-50 border-border-subtle text-text-secondary hover:bg-slate-100',
-                    },
-                    {
-                      id: 'NEW',
-                      label: `ახალი / დაურეკავი (${dispositionCounts.NEW})`,
-                      activeCls: 'bg-slate-800 text-white border-slate-800',
-                      inactiveCls: 'bg-slate-50 border-border-subtle text-slate-700 hover:bg-slate-100',
-                    },
-                    {
-                      id: 'PROMISE_TO_PAY',
-                      label: `დათანხმდა გადახდას (${dispositionCounts.PROMISE_TO_PAY})`,
-                      activeCls: 'bg-emerald-600 text-white border-emerald-600',
-                      inactiveCls: 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100',
-                    },
-                    {
-                      id: 'CALLBACK',
-                      label: `დაინიშნა გადარეკვა (${dispositionCounts.CALLBACK})`,
-                      activeCls: 'bg-amber-600 text-white border-amber-600',
-                      inactiveCls: 'bg-amber-50/70 border-amber-200 text-amber-900 hover:bg-amber-100',
-                    },
-                    {
-                      id: 'VOICEMAIL',
-                      label: `არ იღებს ყურმილს (${dispositionCounts.VOICEMAIL})`,
-                      activeCls: 'bg-slate-700 text-white border-slate-700',
-                      inactiveCls: 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70',
-                    },
-                    {
-                      id: 'REFUSED',
-                      label: `უარი გადახდაზე (${dispositionCounts.REFUSED})`,
-                      activeCls: 'bg-rose-600 text-white border-rose-600',
-                      inactiveCls: 'bg-rose-50/70 border-rose-200 text-rose-800 hover:bg-rose-100',
-                    },
-                    {
-                      id: 'DISPUTE_RAISED',
-                      label: `დავის გახსნა (${dispositionCounts.DISPUTE_RAISED})`,
-                      activeCls: 'bg-purple-700 text-white border-purple-700',
-                      inactiveCls: 'bg-purple-50/70 border-purple-200 text-purple-800 hover:bg-purple-100',
-                    },
-                    {
-                      id: 'WRONG_NUMBER',
-                      label: `არასწორი ნომერი (${dispositionCounts.WRONG_NUMBER})`,
-                      activeCls: 'bg-slate-600 text-white border-slate-600',
-                      inactiveCls: 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100',
-                    },
-                  ]).map((pill) => (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => updateFilter('disposition', pill.id)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                        filters.disposition === pill.id
-                          ? `${pill.activeCls} shadow-2xs`
-                          : pill.inactiveCls
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateFilter('priority', filters.priority === 'HIGH' ? 'ALL' : 'HIGH')
-                    }
-                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                      filters.priority === 'HIGH'
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                        : 'bg-white border-rose-200 text-rose-700 hover:bg-rose-50'
-                    }`}
-                  >
-                    მაღალი პრიორიტეტი (ვადაგადაცილებული)
-                  </button>
-                </div>
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                   <StatuteFilterSelect
                     value={filters.statuteStatus}
@@ -1262,24 +1204,116 @@ export default function CrmPage() {
                       className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
                     />
                   </div>
-                  <div>
+                  <div ref={statusMenuRef} className="relative">
                     <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      ბოლო სტატუსი
+                      სტატუსების კონტროლი
                     </label>
-                    <select
-                      value={filters.disposition}
-                      onChange={(e) => updateFilter('disposition', e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary cursor-pointer"
-                    >
-                      <option value="ALL">ყველა სტატუსი ({dispositionCounts.ALL})</option>
-                      <option value="NEW">ახალი / დაურეკავი ({dispositionCounts.NEW})</option>
-                      <option value="PROMISE_TO_PAY">დათანხმდა გადახდას ({dispositionCounts.PROMISE_TO_PAY})</option>
-                      <option value="CALLBACK">დაინიშნა გადარეკვა ({dispositionCounts.CALLBACK})</option>
-                      <option value="VOICEMAIL">არ იღებს ყურმილს ({dispositionCounts.VOICEMAIL})</option>
-                      <option value="REFUSED">უარი გადახდაზე ({dispositionCounts.REFUSED})</option>
-                      <option value="DISPUTE_RAISED">დავის გახსნა ({dispositionCounts.DISPUTE_RAISED})</option>
-                      <option value="WRONG_NUMBER">არასწორი ნომერი ({dispositionCounts.WRONG_NUMBER})</option>
-                    </select>
+                    {(() => {
+                      const activeOpt =
+                        statusDropdownOptions.find((o) => o.id === filters.disposition) ||
+                        statusDropdownOptions[0];
+                      const isHigh = filters.priority === 'HIGH';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setIsStatusMenuOpen((p) => !p)}
+                          aria-expanded={isStatusMenuOpen}
+                          aria-haspopup="listbox"
+                          className={`w-full h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center justify-between gap-2 transition cursor-pointer ${
+                            filters.disposition !== 'ALL' || isHigh
+                              ? 'bg-blue-50/70 border-primary/50 text-text-primary font-semibold'
+                              : 'bg-white border-border-subtle text-text-primary hover:border-slate-300'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <span className={`size-2 rounded-full shrink-0 ${activeOpt.dotCls}`} />
+                            <span className="truncate">
+                              {activeOpt.label} ({activeOpt.count})
+                            </span>
+                            {isHigh && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold shrink-0">
+                                მაღალი
+                              </span>
+                            )}
+                          </span>
+                          <span className="material-symbols-outlined text-[17px] text-slate-500 shrink-0">
+                            {isStatusMenuOpen ? 'expand_less' : 'expand_more'}
+                          </span>
+                        </button>
+                      );
+                    })()}
+
+                    {isStatusMenuOpen && (
+                      <div
+                        role="listbox"
+                        className="absolute left-0 mt-1.5 w-72 sm:w-80 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-40 animate-fadeIn"
+                      >
+                        {statusDropdownOptions.map((opt) => {
+                          const isSelected = filters.disposition === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                updateFilter('disposition', opt.id);
+                                setIsStatusMenuOpen(false);
+                              }}
+                              className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                                isSelected
+                                  ? 'bg-blue-50 text-primary font-bold'
+                                  : 'text-text-primary hover:bg-slate-50 font-medium'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className={`size-2 rounded-full shrink-0 ${opt.dotCls}`} />
+                                <span className="truncate">{opt.label}</span>
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold shrink-0 ${
+                                  isSelected
+                                    ? 'bg-primary text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {opt.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+
+                        <div className="my-1.5 border-t border-slate-200/80" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateFilter(
+                              'priority',
+                              filters.priority === 'HIGH' ? 'ALL' : 'HIGH',
+                            );
+                            setIsStatusMenuOpen(false);
+                          }}
+                          className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                            filters.priority === 'HIGH'
+                              ? 'bg-rose-50 text-rose-700 font-bold'
+                              : 'text-rose-700 hover:bg-rose-50/70 font-semibold'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="material-symbols-outlined text-[15px] shrink-0">
+                              {filters.priority === 'HIGH' ? 'check_box' : 'check_box_outline_blank'}
+                            </span>
+                            <span className="truncate">
+                              მაღალი პრიორიტეტი (ვადაგადაცილებული)
+                            </span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-mono font-bold shrink-0">
+                            {highPriorityCount}
+                          </span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
