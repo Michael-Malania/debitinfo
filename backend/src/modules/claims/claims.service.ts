@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { R2StorageService } from '../storage/r2-storage.service';
 
 @Injectable()
 export class ClaimsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly r2Storage: R2StorageService,
+  ) {}
 
   /**
    * Get all liabilities for the currently authenticated debtor
@@ -153,9 +157,105 @@ export class ClaimsService {
   }
 
   /**
-   * Open a dispute on a specific claim
+   * Upload a proof document for a dispute (Debtor / Admin only)
    */
-  async openDispute(debtorUserId: string, claimId: string, reason: string) {
+  async uploadDebtorDisputeDocument(user: any, req: any) {
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: 'documents',
+      prefix: 'debtor-dispute',
+      defaultName: 'dispute-proof.pdf',
+      missingFileMessage: 'ფაილი არ არის არჩეული',
+    });
+
+    const disputeId = uploaded.fields.disputeId?.trim();
+    const claimId = uploaded.fields.claimId?.trim();
+    const title = uploaded.fields.title?.trim() || uploaded.fileName;
+
+    if (disputeId || claimId) {
+      const targetDispute = disputeId
+        ? await this.prisma.dispute.findUnique({
+            where: { id: disputeId },
+            include: { claim: true },
+          })
+        : await this.prisma.dispute.findFirst({
+            where: { claimId },
+            orderBy: { createdAt: 'desc' },
+            include: { claim: true },
+          });
+
+      if (targetDispute) {
+        if (user?.role !== 'ADMIN' && targetDispute.claim.debtorId !== user?.id) {
+          throw new ForbiddenException('თქვენ არ გაქვთ უფლება ატვირთოთ ფაილი სხვა საქმის დავაზე');
+        }
+        const existingDocs = Array.isArray(targetDispute.claim.supportingDocuments)
+          ? (targetDispute.claim.supportingDocuments as any[])
+          : [];
+        const newDoc = {
+          id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: title,
+          title,
+          fileName: uploaded.fileName,
+          fileUrl: uploaded.fileUrl,
+          fileType: uploaded.mimeType,
+          sizeFormatted: uploaded.sizeFormatted,
+          docType: 'DISPUTE_DOCUMENT',
+          category: 'DISPUTE',
+          disputeId: targetDispute.id,
+          description: `დავის საგანი: ${targetDispute.reason}`,
+          uploadedAt: new Date().toISOString().split('T')[0],
+          uploadedBy: 'დებიტორი',
+        };
+
+        await Promise.all([
+          this.prisma.debtClaim.update({
+            where: { id: targetDispute.claimId },
+            data: { supportingDocuments: [...existingDocs, newDoc] },
+          }),
+          !targetDispute.attachmentUrl
+            ? this.prisma.dispute.update({
+                where: { id: targetDispute.id },
+                data: { attachmentUrl: uploaded.fileUrl },
+              })
+            : Promise.resolve(null),
+          this.prisma.caseTimelineEvent.create({
+            data: {
+              claimId: targetDispute.claimId,
+              authorId: user?.id,
+              department: 'CALL_CENTER',
+              authorRoleTitle: 'დებიტორი',
+              actionType: 'DOCUMENT_UPLOADED',
+              description: `დებიტორმა დავაზე მიამაგრა დოკუმენტი: ${title} (${uploaded.fileName}).`,
+            },
+          }),
+        ]);
+      }
+    }
+
+    return {
+      title,
+      fileName: uploaded.fileName,
+      fileUrl: uploaded.fileUrl,
+      fileType: uploaded.mimeType,
+      sizeFormatted: uploaded.sizeFormatted,
+    };
+  }
+
+  /**
+   * Open a dispute on a specific claim (with optional proof attachment)
+   */
+  async openDispute(
+    debtorUserId: string,
+    claimId: string,
+    reason: string,
+    attachmentUrl?: string,
+    document?: {
+      title?: string;
+      fileName: string;
+      fileUrl: string;
+      fileType?: string;
+      sizeFormatted?: string;
+    },
+  ) {
     const claim = await this.prisma.debtClaim.findUnique({
       where: { id: claimId },
     });
@@ -168,18 +268,62 @@ export class ClaimsService {
       throw new ForbiddenException('თქვენ არ გაქვთ უფლება გახსნათ დავა ამ საქმეზე');
     }
 
+    const resolvedUrl = document?.fileUrl || attachmentUrl?.trim() || null;
     const dispute = await this.prisma.dispute.create({
       data: {
         claimId,
-        reason,
+        reason: reason.trim(),
+        attachmentUrl: resolvedUrl,
         status: 'OPEN',
       },
     });
 
-    await this.prisma.debtClaim.update({
-      where: { id: claimId },
-      data: { status: 'DISPUTED' },
-    });
+    const existingDocs = Array.isArray(claim.supportingDocuments)
+      ? (claim.supportingDocuments as any[])
+      : [];
+    const nextDocs = document?.fileUrl
+      ? [
+          ...existingDocs,
+          {
+            id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: document.title?.trim() || document.fileName,
+            title: document.title?.trim() || document.fileName,
+            fileName: document.fileName,
+            fileUrl: document.fileUrl,
+            fileType: document.fileType || 'application/octet-stream',
+            sizeFormatted: document.sizeFormatted || '',
+            docType: 'DISPUTE_DOCUMENT',
+            category: 'DISPUTE',
+            disputeId: dispute.id,
+            description: `დავის საგანი: ${reason.trim()}`,
+            uploadedAt: new Date().toISOString().split('T')[0],
+            uploadedBy: 'დებიტორი',
+          },
+        ]
+      : existingDocs;
+
+    await Promise.all([
+      this.prisma.debtClaim.update({
+        where: { id: claimId },
+        data: {
+          status: 'DISPUTED',
+          lastActivityAt: new Date(),
+          ...(document?.fileUrl ? { supportingDocuments: nextDocs } : {}),
+        },
+      }),
+      this.prisma.caseTimelineEvent.create({
+        data: {
+          claimId,
+          authorId: debtorUserId,
+          department: 'CALL_CENTER',
+          authorRoleTitle: 'დებიტორი',
+          actionType: 'DISPUTE_OPENED',
+          description: `დებიტორმა გახსნა დავა. დავის საგანი: ${reason.trim()}.${
+            document?.fileName ? ` ატვირთული ფაილი: ${document.fileName}.` : ''
+          }`,
+        },
+      }),
+    ]);
 
     return dispute;
   }

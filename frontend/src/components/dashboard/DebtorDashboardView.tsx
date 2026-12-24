@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { authService, debtorBackendService, paymentsService, debtorScheduleService, PaymentReceiptItem, AuthUser } from '@/services';
+import { authService, debtorBackendService, paymentsService, debtorScheduleService, resolveMediaUrl, PaymentReceiptItem, AuthUser } from '@/services';
 import { downloadDebtorScheduleStatementXLSX, downloadDebtorAccountTurnoverXLSX } from '@/utils/excel';
 import DebitinfoLogo from '@/components/DebitinfoLogo';
 
@@ -20,6 +20,8 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
   const [paymentAmount, setPaymentAmount] = useState('300');
   const [isDisputeOpen, setIsDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
+  const [disputeFile, setDisputeFile] = useState<File | null>(null);
+  const [uploadingExistingDisputeId, setUploadingExistingDisputeId] = useState<string | null>(null);
   const [disputeSuccess, setDisputeSuccess] = useState(false);
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
 
@@ -211,18 +213,48 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
     try {
       const claimId = liabilities?.claims?.[0]?.id;
       if (claimId) {
-        await debtorBackendService.openDispute(claimId, disputeReason);
+        let uploadedDoc:
+          | {
+              title?: string;
+              fileName: string;
+              fileUrl: string;
+              fileType?: string;
+              sizeFormatted?: string;
+            }
+          | undefined;
+        if (disputeFile) {
+          uploadedDoc = await debtorBackendService.uploadDisputeDocument(disputeFile);
+        }
+        await debtorBackendService.openDispute(claimId, disputeReason.trim(), {
+          document: uploadedDoc,
+        });
+        const updated = await debtorBackendService.getMyLiabilities();
+        if (updated) setLiabilities(updated);
       }
       setDisputeSuccess(true);
       setTimeout(() => {
         setIsDisputeOpen(false);
         setDisputeSuccess(false);
         setDisputeReason('');
+        setDisputeFile(null);
       }, 2000);
     } catch (err: any) {
       alert(err?.message || 'დავის გახსნა ვერ მოხერხდა');
     } finally {
       setDisputeSubmitting(false);
+    }
+  };
+
+  const handleDebtorAttachDisputeFile = async (disputeId: string, claimId: string, file: File) => {
+    setUploadingExistingDisputeId(disputeId);
+    try {
+      await debtorBackendService.uploadDisputeDocument(file, { disputeId, claimId });
+      const updated = await debtorBackendService.getMyLiabilities();
+      if (updated) setLiabilities(updated);
+    } catch (err: any) {
+      alert(err?.message || 'ფაილის ატვირთვა ვერ მოხერხდა');
+    } finally {
+      setUploadingExistingDisputeId(null);
     }
   };
 
@@ -1441,8 +1473,64 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
             </div>
             <div>
               <label className="block text-body-sm font-semibold text-text-primary mb-1">თანდართული ქვითარი ან დოკუმენტი</label>
-              <input type="file" className="w-full text-body-sm text-text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-body-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20" />
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                onChange={(e) => setDisputeFile(e.target.files?.[0] || null)}
+                className="w-full text-body-sm text-text-muted file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-body-sm file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 file:cursor-pointer"
+              />
+              {disputeFile && (
+                <p className="text-xs text-emerald-700 font-semibold mt-1">
+                  არჩეული ფაილი: {disputeFile.name}
+                </p>
+              )}
             </div>
+            {Array.isArray(liabilities?.claims?.[0]?.disputes) &&
+              liabilities.claims[0].disputes.length > 0 && (
+                <div className="pt-3 border-t border-border-subtle space-y-2">
+                  <p className="text-xs font-bold text-text-primary">
+                    მიმდინარე გახსნილი დავები ({liabilities.claims[0].disputes.length}) — ფაილის მიბმა:
+                  </p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {liabilities.claims[0].disputes.map((d: any) => (
+                      <div
+                        key={d.id}
+                        className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-text-primary truncate">{d.reason}</p>
+                          {d.attachmentUrl && (
+                            <a
+                              href={resolveMediaUrl(d.attachmentUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-primary hover:underline"
+                            >
+                              ატვირთული ფაილის ნახვა
+                            </a>
+                          )}
+                        </div>
+                        <label className="px-2.5 py-1 rounded bg-primary text-white text-[11px] font-bold cursor-pointer shrink-0 hover:bg-primary-hover">
+                          <span>
+                            {uploadingExistingDisputeId === d.id ? 'იტვირთება...' : '+ ფაილის მიბმა'}
+                          </span>
+                          <input
+                            type="file"
+                            disabled={uploadingExistingDisputeId === d.id}
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) handleDebtorAttachDisputeFile(d.id, liabilities.claims[0].id, f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-subtle">
               <button
                 type="button"
@@ -1453,9 +1541,10 @@ export default function DebtorDashboardView({ user }: DebtorDashboardViewProps) 
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-body-sm shadow-sm"
+                disabled={disputeSubmitting}
+                className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-body-sm shadow-sm cursor-pointer"
               >
-                დავის რეგისტრაცია
+                {disputeSubmitting ? 'იგზავნება...' : 'დავის რეგისტრაცია'}
               </button>
             </div>
           </form>

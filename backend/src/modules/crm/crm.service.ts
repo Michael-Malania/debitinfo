@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException, Logger, OnModuleInit, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { R2StorageService } from '../storage/r2-storage.service';
 import { CallDisposition, ClaimStatus, DisputeStatus, UserRole, ScheduleType } from '@prisma/client';
 
 export interface LogCallDto {
@@ -10,14 +9,6 @@ export interface LogCallDto {
   promisedAmount?: number;
   notes: string;
   disputeReason?: string;
-  disputeAttachmentUrl?: string;
-  disputeDocument?: {
-    title?: string;
-    fileName: string;
-    fileUrl: string;
-    fileType?: string;
-    sizeFormatted?: string;
-  };
 }
 
 export interface UpdateDisputeStatusDto {
@@ -56,10 +47,7 @@ export interface AddDebtorContactDto {
 export class CrmService implements OnModuleInit {
   private readonly logger = new Logger(CrmService.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly r2Storage: R2StorageService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit() {
     try {
@@ -305,8 +293,6 @@ export class CrmService implements OnModuleInit {
       dto.disputeReason?.trim() ||
       dto.notes?.trim() ||
       'კრედიტ მენეჯერმა გახსნა დავა კომუნიკაციისას';
-    const uploadedDoc = dto.disputeDocument?.fileUrl ? dto.disputeDocument : null;
-    const attachmentUrl = uploadedDoc?.fileUrl || dto.disputeAttachmentUrl?.trim() || null;
 
     let createdDispute: any = null;
     if (dto.disposition === CallDisposition.DISPUTE_RAISED) {
@@ -314,42 +300,16 @@ export class CrmService implements OnModuleInit {
         data: {
           claimId: claim.id,
           reason: reasonText,
-          attachmentUrl,
           status: DisputeStatus.OPEN,
           resolutionNotes: dto.notes?.trim() || null,
         },
       });
-
-      const existingDocs = Array.isArray(claim.supportingDocuments)
-        ? (claim.supportingDocuments as any[])
-        : [];
-      const nextDocs = uploadedDoc
-        ? [
-            ...existingDocs,
-            {
-              id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              name: uploadedDoc.title?.trim() || uploadedDoc.fileName,
-              title: uploadedDoc.title?.trim() || uploadedDoc.fileName,
-              fileName: uploadedDoc.fileName,
-              fileUrl: uploadedDoc.fileUrl,
-              fileType: uploadedDoc.fileType || 'application/octet-stream',
-              sizeFormatted: uploadedDoc.sizeFormatted || '',
-              docType: 'DISPUTE_DOCUMENT',
-              category: 'DISPUTE',
-              disputeId: createdDispute.id,
-              description: `დავის მიზეზი: ${reasonText}`,
-              uploadedAt: new Date().toISOString().split('T')[0],
-              uploadedBy: operatorName,
-            },
-          ]
-        : existingDocs;
 
       await this.prisma.debtClaim.update({
         where: { id: claim.id },
         data: {
           status: ClaimStatus.DISPUTED,
           lastActivityAt: new Date(),
-          ...(uploadedDoc ? { supportingDocuments: nextDocs } : {}),
         },
       });
     } else {
@@ -361,7 +321,7 @@ export class CrmService implements OnModuleInit {
 
     const disputeDetail =
       dto.disposition === CallDisposition.DISPUTE_RAISED
-        ? `დავის მიზეზი: ${reasonText}.${uploadedDoc ? ` ატვირთული ფაილი: ${uploadedDoc.fileName}.` : ''} `
+        ? `დავის საგანი: ${reasonText}. `
         : '';
 
     await this.prisma.caseTimelineEvent.create({
@@ -1075,88 +1035,6 @@ export class CrmService implements OnModuleInit {
     });
 
     return disputes.map((d) => this.formatDisputeItem(d));
-  }
-
-  /**
-   * Upload a dispute document (before logging or attaching to an existing dispute)
-   */
-  async uploadDisputeDocument(req: any, user: any) {
-    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
-      folder: 'documents',
-      prefix: 'crm-dispute',
-      defaultName: 'dispute-document.pdf',
-      missingFileMessage: 'ფაილი არ არის არჩეული',
-    });
-
-    const disputeId = uploaded.fields.disputeId?.trim();
-    const claimId = uploaded.fields.claimId?.trim();
-    const title = uploaded.fields.title?.trim() || uploaded.fileName;
-    const operatorName = user?.staffProfile?.fullName || user?.email || 'კრედიტ მენეჯერი';
-
-    if (disputeId || claimId) {
-      const targetDispute = disputeId
-        ? await this.prisma.dispute.findUnique({
-            where: { id: disputeId },
-            include: { claim: true },
-          })
-        : await this.prisma.dispute.findFirst({
-            where: { claimId },
-            orderBy: { createdAt: 'desc' },
-            include: { claim: true },
-          });
-
-      if (targetDispute) {
-        const existingDocs = Array.isArray(targetDispute.claim.supportingDocuments)
-          ? (targetDispute.claim.supportingDocuments as any[])
-          : [];
-        const newDoc = {
-          id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          name: title,
-          title,
-          fileName: uploaded.fileName,
-          fileUrl: uploaded.fileUrl,
-          fileType: uploaded.mimeType,
-          sizeFormatted: uploaded.sizeFormatted,
-          docType: 'DISPUTE_DOCUMENT',
-          category: 'DISPUTE',
-          disputeId: targetDispute.id,
-          description: `დავის მიზეზი: ${targetDispute.reason}`,
-          uploadedAt: new Date().toISOString().split('T')[0],
-          uploadedBy: operatorName,
-        };
-
-        await Promise.all([
-          this.prisma.debtClaim.update({
-            where: { id: targetDispute.claimId },
-            data: { supportingDocuments: [...existingDocs, newDoc] },
-          }),
-          !targetDispute.attachmentUrl
-            ? this.prisma.dispute.update({
-                where: { id: targetDispute.id },
-                data: { attachmentUrl: uploaded.fileUrl },
-              })
-            : Promise.resolve(null),
-          this.prisma.caseTimelineEvent.create({
-            data: {
-              claimId: targetDispute.claimId,
-              authorId: user?.id,
-              department: 'CALL_CENTER',
-              authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
-              actionType: 'DOCUMENT_UPLOADED',
-              description: `დავაზე აიტვირთა დოკუმენტი: ${title} (${uploaded.fileName}).`,
-            },
-          }),
-        ]);
-      }
-    }
-
-    return {
-      title,
-      fileName: uploaded.fileName,
-      fileUrl: uploaded.fileUrl,
-      fileType: uploaded.mimeType,
-      sizeFormatted: uploaded.sizeFormatted,
-    };
   }
 
   /**

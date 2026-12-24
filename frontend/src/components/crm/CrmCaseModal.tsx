@@ -127,9 +127,6 @@ export default function CrmCaseModal({
   const [promisedDate, setPromisedDate] = useState('');
   const [callNotes, setCallNotes] = useState('');
   const [disputeReason, setDisputeReason] = useState('');
-  const [disputeDocTitle, setDisputeDocTitle] = useState('');
-  const [disputeFile, setDisputeFile] = useState<File | null>(null);
-  const [uploadingDisputeExtra, setUploadingDisputeExtra] = useState(false);
   const [submittingLog, setSubmittingLog] = useState(false);
 
   // Schedule Editor State
@@ -175,8 +172,6 @@ export default function CrmCaseModal({
       setCopiedPhone(false);
       setCopiedEmail(false);
       setDisputeReason('');
-      setDisputeDocTitle('');
-      setDisputeFile(null);
       setIsEditingSchedule(false);
       setShowAddContactForm(false);
       fetchDetail(claimSummary.id);
@@ -188,41 +183,28 @@ export default function CrmCaseModal({
   const handleLogCall = async (e: React.FormEvent) => {
     e.preventDefault();
     if (disposition === 'DISPUTE_RAISED' && !disputeReason.trim() && !callNotes.trim()) {
-      alert('გთხოვთ მიუთითოთ რაზე გაიხსნა დავა (მიზეზი ან კომენტარი)');
+      alert('გთხოვთ მიუთითოთ დავის საგანი ან კომენტარი');
       return;
     }
     setSubmittingLog(true);
     try {
-      let uploadedDisputeDoc:
-        | {
-            title?: string;
-            fileName: string;
-            fileUrl: string;
-            fileType?: string;
-            sizeFormatted?: string;
-          }
-        | undefined;
-      if (disposition === 'DISPUTE_RAISED' && disputeFile) {
-        uploadedDisputeDoc = await crmBackendService.uploadDisputeDocument(disputeFile, {
-          title: disputeDocTitle.trim() || undefined,
-        });
-      }
-
       await crmBackendService.logCall({
         claimId: activeClaim.id,
         disposition,
         promisedDate: promisedDate || undefined,
         promisedAmount: promisedAmount ? parseFloat(promisedAmount) : undefined,
-        notes: callNotes || (disposition === 'DISPUTE_RAISED' ? disputeReason.trim() : 'კომუნიკაცია განხორციელდა სტანდარტული სკრიპტით.'),
-        disputeReason: disposition === 'DISPUTE_RAISED' ? disputeReason.trim() || undefined : undefined,
-        disputeDocument: uploadedDisputeDoc,
+        notes:
+          callNotes ||
+          (disposition === 'DISPUTE_RAISED'
+            ? disputeReason.trim()
+            : 'კომუნიკაცია განხორციელდა სტანდარტული სკრიპტით.'),
+        disputeReason:
+          disposition === 'DISPUTE_RAISED' ? disputeReason.trim() || undefined : undefined,
       });
       setCallNotes('');
       setPromisedAmount('');
       setPromisedDate('');
       setDisputeReason('');
-      setDisputeDocTitle('');
-      setDisputeFile(null);
       flashBanner(
         disposition === 'DISPUTE_RAISED'
           ? 'დავა გაიხსნა და წარმატებით დაფიქსირდა დავების რეესტრში!'
@@ -233,22 +215,6 @@ export default function CrmCaseModal({
       alert(err?.message || 'ჩანაწერის შენახვა ვერ მოხერხდა');
     } finally {
       setSubmittingLog(false);
-    }
-  };
-
-  const handleAttachDisputeExtra = async (disputeId: string, file: File) => {
-    setUploadingDisputeExtra(true);
-    try {
-      await crmBackendService.uploadDisputeDocument(file, {
-        disputeId,
-        claimId: activeClaim.id,
-      });
-      flashBanner('დავის დოკუმენტი წარმატებით მიება საქმეს!');
-      await Promise.all([fetchDetail(activeClaim.id), Promise.resolve(onUpdated())]);
-    } catch (err: any) {
-      alert(err?.message || 'დოკუმენტის ატვირთვა ვერ მოხერხდა');
-    } finally {
-      setUploadingDisputeExtra(false);
     }
   };
 
@@ -982,7 +948,7 @@ export default function CrmCaseModal({
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
-                          დავის საგანი / მიზეზი *
+                          დავის საგანი *
                         </label>
                         <input
                           type="text"
@@ -991,31 +957,6 @@ export default function CrmCaseModal({
                           placeholder="მაგ: დებიტორი აცხადებს, რომ თანხა უკვე დაფარულია..."
                           className="w-full px-3 py-2 rounded-lg bg-white border border-purple-200 text-xs outline-none focus:border-purple-500"
                         />
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
-                            დოკუმენტის დასახელება
-                          </label>
-                          <input
-                            type="text"
-                            value={disputeDocTitle}
-                            onChange={(e) => setDisputeDocTitle(e.target.value)}
-                            placeholder="მაგ: გადახდის ქვითარი / აქტი"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs outline-none focus:border-purple-500"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
-                            დავის ფაილი (არასავალდებულო)
-                          </label>
-                          <input
-                            type="file"
-                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
-                            onChange={(e) => setDisputeFile(e.target.files?.[0] || null)}
-                            className="w-full text-[11px] text-slate-700 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-purple-200 file:bg-white file:text-purple-800 file:font-bold file:cursor-pointer"
-                          />
-                        </div>
                       </div>
                     </div>
                   ) : (
@@ -1163,7 +1104,7 @@ export default function CrmCaseModal({
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="text-xs font-bold text-purple-900 uppercase flex items-center gap-1.5">
                       <span className="material-symbols-outlined text-[16px]">gavel</span>
-                      დავის ისტორია &amp; მიზეზი ({activeClaim.disputes.length})
+                      დავის ისტორია &amp; საგანი ({activeClaim.disputes.length})
                     </h4>
                   </div>
                   {activeClaim.disputes.map((disp: any) => {
@@ -1199,20 +1140,6 @@ export default function CrmCaseModal({
                               დოკუმენტი
                             </a>
                           )}
-                          <label className="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold text-[11px] cursor-pointer inline-flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px]">upload_file</span>
-                            <span>{uploadingDisputeExtra ? '...' : 'ფაილის მიბმა'}</span>
-                            <input
-                              type="file"
-                              disabled={uploadingDisputeExtra || isMonitoringMode}
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleAttachDisputeExtra(disp.id, f);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
                         </div>
                       </div>
                     );

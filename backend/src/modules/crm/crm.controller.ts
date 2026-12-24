@@ -7,7 +7,6 @@ import {
   Param,
   Body,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -107,12 +106,6 @@ export class CrmController {
   @Roles(UserRole.OPERATOR, UserRole.ADMIN, UserRole.ANALYST)
   async getDisputes() {
     return await this.crmService.getDisputes();
-  }
-
-  @Post('disputes/upload')
-  @Roles(UserRole.OPERATOR, UserRole.ADMIN, UserRole.ANALYST)
-  async uploadDisputeDocument(@Req() req: any, @CurrentUser() user: any) {
-    return await this.crmService.uploadDisputeDocument(req, user);
   }
 
   @Patch('disputes/:id')

@@ -61,7 +61,6 @@ export default function CrmDisputesView({
   const [statusFilter, setStatusFilter] = useState<'ALL' | DisputeStatusValue>('ALL');
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const map = {
@@ -108,21 +107,6 @@ export default function CrmDisputesView({
       alert(err?.message || 'დავის სტატუსის განახლება ვერ მოხერხდა');
     } finally {
       setUpdatingId(null);
-    }
-  };
-
-  const handleUploadDoc = async (dispute: any, file: File) => {
-    setUploadingId(dispute.id);
-    try {
-      await crmBackendService.uploadDisputeDocument(file, {
-        disputeId: dispute.id,
-        claimId: dispute.claimId,
-      });
-      await onRefresh();
-    } catch (err: any) {
-      alert(err?.message || 'დოკუმენტის ატვირთვა ვერ მოხერხდა');
-    } finally {
-      setUploadingId(null);
     }
   };
 
@@ -194,7 +178,7 @@ export default function CrmDisputesView({
                 <th className="py-3 px-4">საქმე / პ/ნ ან ს/კ</th>
                 <th className="py-3 px-4">დებიტორი</th>
                 <th className="py-3 px-4">კრედიტორი &amp; თანხა</th>
-                <th className="py-3 px-4">რაზე გაიხსნა დავა</th>
+                <th className="py-3 px-4">დავის საგანი</th>
                 <th className="py-3 px-4">გახსნის თარიღი</th>
                 <th className="py-3 px-4">დავის დოკუმენტები</th>
                 <th className="py-3 px-4">დავის სტატუსი</th>
@@ -277,22 +261,8 @@ export default function CrmDisputesView({
                               </a>
                             ))
                           ) : (
-                            <span className="text-[11px] text-text-muted">ფაილი არაა</span>
+                            <span className="text-[11px] text-text-muted">დებიტორს არ აუტვირთავს</span>
                           )}
-                          <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-[10px] font-bold text-slate-700 cursor-pointer">
-                            <span className="material-symbols-outlined text-[12px]">upload_file</span>
-                            <span>{uploadingId === d.id ? 'იტვირთება...' : '+ ფაილი'}</span>
-                            <input
-                              type="file"
-                              disabled={uploadingId === d.id || isMonitoringMode}
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                if (f) handleUploadDoc(d, f);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
                         </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">

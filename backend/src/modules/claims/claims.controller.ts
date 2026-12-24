@@ -4,6 +4,7 @@ import {
   Post,
   Body,
   Param,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ClaimsService } from './claims.service';
@@ -50,14 +51,40 @@ export class ClaimsController {
     return this.claimsService.getStatusConfigs();
   }
 
+  @Post('debtor/disputes/upload')
+  @Roles(UserRole.DEBTOR, UserRole.ADMIN)
+  async uploadDebtorDisputeDocument(
+    @CurrentUser() user: User,
+    @Req() req: any,
+  ) {
+    return this.claimsService.uploadDebtorDisputeDocument(user, req);
+  }
+
   @Post('debtor/claims/:id/dispute')
   @Roles(UserRole.DEBTOR, UserRole.ADMIN)
   async openDispute(
     @CurrentUser('id') userId: string,
     @Param('id') claimId: string,
-    @Body('reason') reason: string,
+    @Body()
+    body: {
+      reason?: string;
+      attachmentUrl?: string;
+      document?: {
+        title?: string;
+        fileName: string;
+        fileUrl: string;
+        fileType?: string;
+        sizeFormatted?: string;
+      };
+    },
   ) {
-    return this.claimsService.openDispute(userId, claimId, reason || 'დავის გახსნა დებიტორის მიერ');
+    return this.claimsService.openDispute(
+      userId,
+      claimId,
+      body?.reason || 'დავის გახსნა დებიტორის მიერ',
+      body?.attachmentUrl,
+      body?.document,
+    );
   }
 
   @Post('debtor/schedules/:id/respond')
