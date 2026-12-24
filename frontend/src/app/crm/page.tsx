@@ -567,7 +567,7 @@ export default function CrmPage() {
   return (
     <div className="bg-bg-main text-text-primary min-h-screen flex flex-col" suppressHydrationWarning>
       {/* Top Navigation Header */}
-      <header className="sticky top-0 z-30 w-full px-6 py-3 flex items-center justify-between border-b border-border-subtle bg-surface-card shadow-sm">
+      <header className="sticky top-0 z-30 w-full px-6 py-3 flex items-center justify-between gap-4 border-b border-border-subtle bg-surface-card shadow-sm">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center group">
             <DebitinfoLogo size="md" subtitle="კრედიტ მენეჯერის კონსოლი" />
@@ -613,6 +613,10 @@ export default function CrmPage() {
               </button>
             )}
           </nav>
+        </div>
+
+        <div className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono whitespace-nowrap">
+          პორტფელის ჯამი: {totalQueueDebt.toLocaleString('ka-GE')} ₾
         </div>
 
         <div className="flex items-center gap-3">
@@ -870,28 +874,6 @@ export default function CrmPage() {
 
           {/* Standardized Full-Width CRM Queue Registry Card */}
           <section className="bg-surface-card rounded-xl border border-border-subtle p-6 shadow-sm space-y-5">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3.5">
-                <div className="size-11 rounded-xl bg-primary text-white flex items-center justify-center shadow-sm shrink-0">
-                  <span className="material-symbols-outlined text-[22px]">format_list_bulleted</span>
-                </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                      კრედიტ მენეჯერის სამუშაო რეესტრი
-                    </h1>
-                    <span className="px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-mono">
-                      პორტფელის ჯამი: {totalQueueDebt.toLocaleString('ka-GE')} ₾
-                    </span>
-                  </div>
-                  <p className="text-body-sm font-body-sm text-text-muted mt-0.5">
-                    ზარების რიგი, მოვალეთა საკონტაქტო ბაზა, გადახდის გრაფიკები და კომუნიკაციების აღრიცხვა
-                  </p>
-                </div>
-              </div>
-            </div>
-
             {/* Standardized Toolbar */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200">
               {/* Entity Switcher */}
