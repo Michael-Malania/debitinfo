@@ -427,26 +427,26 @@ export default function CrmCaseModal({
         {/* Top Case Header */}
         <div className="px-6 py-4 bg-white border-b border-border-subtle flex flex-col lg:flex-row lg:items-center justify-between gap-4 shrink-0">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-primary border border-blue-200 font-mono text-xs font-bold">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="px-3.5 py-1 rounded-lg bg-blue-50 text-primary border border-blue-200 font-mono text-sm font-extrabold shadow-2xs">
                 საქმე #{activeClaim.caseNumber}
               </span>
               {lastDispositionInfo ? (
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${lastDispositionInfo.color}`}
+                  className={`px-3.5 py-1 rounded-full text-sm font-bold border shadow-2xs ${lastDispositionInfo.color}`}
                 >
                   {lastDispositionInfo.label}
                 </span>
               ) : (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="px-3.5 py-1 rounded-full text-sm font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
                   ახალი კონტაქტი
                 </span>
               )}
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+              <span className="px-3.5 py-1 rounded-full text-sm font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono shadow-2xs">
                 Grade {activeClaim.rating || 'E'} (სკორი {activeClaim.riskScore || 0})
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-text-primary mt-1.5">
+            <h2 className="text-lg sm:text-xl font-bold text-text-primary mt-2">
               {activeClaim.debtorName}
             </h2>
             <p className="text-xs text-text-muted mt-0.5 flex flex-wrap items-center gap-2">
