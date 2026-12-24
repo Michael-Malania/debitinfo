@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import { blogService, authService, crmBackendService, bonusesService } from '@/services';
 import { BlogPost } from '@/types';
 import CrmCaseModal, { CrmModalTab } from '@/components/crm/CrmCaseModal';
+import CrmDisputesView from '@/components/crm/CrmDisputesView';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
 import MonitoringReadOnlyAlert from '@/components/MonitoringReadOnlyAlert';
 import StaffNotificationBell from '@/components/chat/StaffNotificationBell';
@@ -21,7 +22,7 @@ import {
 } from '@/utils/statute';
 import { StatuteFilterSelect } from '@/components/StatuteFilterControls';
 
-type CrmTab = 'calls' | 'blog';
+type CrmTab = 'calls' | 'disputes' | 'blog';
 type EntityTab = 'ALL' | 'PHYSICAL' | 'LEGAL';
 
 interface CrmFiltersState {
@@ -78,11 +79,11 @@ const DISPOSITION_LABELS: Record<string, { label: string; cls: string }> = {
     cls: 'bg-slate-100 text-slate-700 border-slate-200',
   },
   REFUSED: {
-    label: 'უარი',
+    label: 'უარი გადახდაზე',
     cls: 'bg-rose-50 text-rose-700 border-rose-200',
   },
   DISPUTE_RAISED: {
-    label: 'სადავო',
+    label: 'დავის გახსნა',
     cls: 'bg-purple-50 text-purple-700 border-purple-200',
   },
   WRONG_NUMBER: {
@@ -274,6 +275,7 @@ export default function CrmPage() {
   const [crmBonusPercent, setCrmBonusPercent] = useState<number>(2);
 
   const [queue, setQueue] = useState<any[]>([]);
+  const [disputes, setDisputes] = useState<any[]>([]);
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [crmStats, setCrmStats] = useState<any>({
     callsToday: 0,
@@ -317,13 +319,15 @@ export default function CrmPage() {
   const loadQueueAndStats = useCallback(async () => {
     setLoadingQueue(true);
     try {
-      const [q, stats, bonusInfo] = await Promise.all([
+      const [q, stats, dispList, bonusInfo] = await Promise.all([
         crmBackendService.getQueue(),
         crmBackendService.getStats(),
+        crmBackendService.getDisputes().catch(() => []),
         bonusesService.getMySummary('OPERATOR').catch(() => null),
       ]);
       setQueue(q || []);
       setCrmStats(stats || {});
+      setDisputes(dispList || []);
       if (bonusInfo && typeof bonusInfo.bonusPercent === 'number') {
         setCrmBonusPercent(bonusInfo.bonusPercent);
       }
@@ -401,6 +405,33 @@ export default function CrmPage() {
       withoutSchedule,
     };
   }, [entityBaseList]);
+
+  const dispositionCounts = useMemo(() => {
+    const counts = {
+      ALL: entityBaseList.length,
+      NEW: 0,
+      PROMISE_TO_PAY: 0,
+      CALLBACK: 0,
+      VOICEMAIL: 0,
+      REFUSED: 0,
+      DISPUTE_RAISED: 0,
+      WRONG_NUMBER: 0,
+    };
+    for (const item of entityBaseList) {
+      const d = item.lastDisposition;
+      if (!d) {
+        counts.NEW++;
+      } else if (d in counts) {
+        (counts as any)[d]++;
+      }
+    }
+    return counts;
+  }, [entityBaseList]);
+
+  const openDisputesCount = useMemo(
+    () => disputes.filter((d) => d.status === 'OPEN' || d.status === 'UNDER_REVIEW').length,
+    [disputes],
+  );
 
   const filteredQueue = useMemo(
     () => entityBaseList.filter((item) => matchesCrmFilters(item, filters, todayUtcMs)),
@@ -585,6 +616,24 @@ export default function CrmPage() {
             >
               <span>სამუშაო რეესტრი ({queue.length})</span>
               <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCurrentTab('disputes')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                currentTab === 'disputes'
+                  ? 'bg-white text-purple-900 shadow-sm'
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[15px] text-purple-700">gavel</span>
+              <span>დავები ({disputes.length})</span>
+              {openDisputesCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold font-mono">
+                  {openDisputesCount} ღია
+                </span>
+              )}
             </button>
 
             <Link
@@ -794,6 +843,31 @@ export default function CrmPage() {
             </div>
           </div>
         </main>
+      ) : currentTab === 'disputes' ? (
+        <CrmDisputesView
+          disputes={disputes}
+          loading={loadingQueue}
+          onRefresh={loadQueueAndStats}
+          onOpenCase={(d) => {
+            const existing = queue.find((item) => item.id === d.claimId);
+            openModalWithTab(
+              existing || {
+                id: d.claimId,
+                caseNumber: d.caseNumber,
+                agreementNumber: d.agreementNumber,
+                debtorName: d.debtorName,
+                debtorPersonalId: d.debtorPersonalId,
+                debtorPhone: d.debtorPhone,
+                debtorEmail: d.debtorEmail,
+                isCompany: d.isCompany,
+                creditorName: d.creditorName,
+                remainingAmount: d.remainingAmount,
+                initialAmount: d.initialAmount,
+              },
+              'documents',
+            );
+          }}
+        />
       ) : (
         <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 py-6 space-y-6">
           <MonitoringReadOnlyAlert />
@@ -1021,26 +1095,83 @@ export default function CrmPage() {
               </div>
             </div>
 
-            {/* Quick Priority & Callback Pills */}
+            {/* Status Control Chips (with live portfolio counts per interaction status) */}
             <div className="flex flex-wrap items-center gap-2">
               {([
-                { id: 'ALL', label: 'ყველა საქმე', cls: 'bg-primary text-white border-primary' },
-                { id: 'HIGH', label: 'მაღალი პრიორიტეტი (ვადაგადაცილებული)', cls: 'bg-rose-600 text-white border-rose-600' },
-                { id: 'CALLBACK', label: 'დანიშნული გადარეკვა', cls: 'bg-amber-600 text-white border-amber-600' },
-              ] as const).map((pill) => (
+                {
+                  id: 'ALL',
+                  label: `ყველა (${dispositionCounts.ALL})`,
+                  activeCls: 'bg-primary text-white border-primary',
+                  inactiveCls: 'bg-slate-50 border-border-subtle text-text-secondary hover:bg-slate-100',
+                },
+                {
+                  id: 'NEW',
+                  label: `ახალი / დაურეკავი (${dispositionCounts.NEW})`,
+                  activeCls: 'bg-slate-800 text-white border-slate-800',
+                  inactiveCls: 'bg-slate-50 border-border-subtle text-slate-700 hover:bg-slate-100',
+                },
+                {
+                  id: 'PROMISE_TO_PAY',
+                  label: `დათანხმდა გადახდას (${dispositionCounts.PROMISE_TO_PAY})`,
+                  activeCls: 'bg-emerald-600 text-white border-emerald-600',
+                  inactiveCls: 'bg-emerald-50/70 border-emerald-200 text-emerald-800 hover:bg-emerald-100',
+                },
+                {
+                  id: 'CALLBACK',
+                  label: `დაინიშნა გადარეკვა (${dispositionCounts.CALLBACK})`,
+                  activeCls: 'bg-amber-600 text-white border-amber-600',
+                  inactiveCls: 'bg-amber-50/70 border-amber-200 text-amber-900 hover:bg-amber-100',
+                },
+                {
+                  id: 'VOICEMAIL',
+                  label: `არ იღებს ყურმილს (${dispositionCounts.VOICEMAIL})`,
+                  activeCls: 'bg-slate-700 text-white border-slate-700',
+                  inactiveCls: 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70',
+                },
+                {
+                  id: 'REFUSED',
+                  label: `უარი გადახდაზე (${dispositionCounts.REFUSED})`,
+                  activeCls: 'bg-rose-600 text-white border-rose-600',
+                  inactiveCls: 'bg-rose-50/70 border-rose-200 text-rose-800 hover:bg-rose-100',
+                },
+                {
+                  id: 'DISPUTE_RAISED',
+                  label: `დავის გახსნა (${dispositionCounts.DISPUTE_RAISED})`,
+                  activeCls: 'bg-purple-700 text-white border-purple-700',
+                  inactiveCls: 'bg-purple-50/70 border-purple-200 text-purple-800 hover:bg-purple-100',
+                },
+                {
+                  id: 'WRONG_NUMBER',
+                  label: `არასწორი ნომერი (${dispositionCounts.WRONG_NUMBER})`,
+                  activeCls: 'bg-slate-600 text-white border-slate-600',
+                  inactiveCls: 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100',
+                },
+              ]).map((pill) => (
                 <button
                   key={pill.id}
                   type="button"
-                  onClick={() => updateFilter('priority', pill.id)}
+                  onClick={() => updateFilter('disposition', pill.id)}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                    filters.priority === pill.id
-                      ? `${pill.cls} shadow-2xs`
-                      : 'bg-slate-50 border-border-subtle text-text-secondary hover:bg-slate-100'
+                    filters.disposition === pill.id ? `${pill.activeCls} shadow-2xs` : pill.inactiveCls
                   }`}
                 >
                   {pill.label}
                 </button>
               ))}
+
+              <button
+                type="button"
+                onClick={() =>
+                  updateFilter('priority', filters.priority === 'HIGH' ? 'ALL' : 'HIGH')
+                }
+                className={`ml-auto px-3 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                  filters.priority === 'HIGH'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                    : 'bg-white border-rose-200 text-rose-700 hover:bg-rose-50'
+                }`}
+              >
+                მაღალი პრიორიტეტი (ვადაგადაცილებული)
+              </button>
             </div>
 
             {/* Expandable Multi-Parameter Filter Panel */}
@@ -1143,8 +1274,8 @@ export default function CrmPage() {
                       <option value="PROMISE_TO_PAY">დათანხმდა გადახდას</option>
                       <option value="CALLBACK">დაინიშნა გადარეკვა</option>
                       <option value="VOICEMAIL">მიუწვდომელი / არ პასუხობს</option>
-                      <option value="REFUSED">კატეგორიული უარი</option>
-                      <option value="DISPUTE_RAISED">სადავო</option>
+                      <option value="REFUSED">უარი გადახდაზე</option>
+                      <option value="DISPUTE_RAISED">დავის გახსნა</option>
                       <option value="WRONG_NUMBER">არასწორი ნომერი</option>
                     </select>
                   </div>

@@ -1485,6 +1485,15 @@ export const crmBackendService = {
     promisedDate?: string;
     promisedAmount?: number;
     notes: string;
+    disputeReason?: string;
+    disputeAttachmentUrl?: string;
+    disputeDocument?: {
+      title?: string;
+      fileName: string;
+      fileUrl: string;
+      fileType?: string;
+      sizeFormatted?: string;
+    };
   }): Promise<any> {
     return await apiFetch('/api/v1/crm/call-log', {
       method: 'POST',
@@ -1494,6 +1503,58 @@ export const crmBackendService = {
 
   async getStats(): Promise<any> {
     return await apiFetch('/api/v1/crm/stats');
+  },
+
+  async getDisputes(): Promise<any[]> {
+    return await apiFetch('/api/v1/crm/disputes');
+  },
+
+  async uploadDisputeDocument(
+    file: File,
+    opts?: { disputeId?: string; claimId?: string; title?: string },
+  ): Promise<{
+    title: string;
+    fileName: string;
+    fileUrl: string;
+    fileType: string;
+    sizeFormatted: string;
+  }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (opts?.title?.trim()) formData.append('title', opts.title.trim());
+    if (opts?.disputeId) formData.append('disputeId', opts.disputeId);
+    if (opts?.claimId) formData.append('claimId', opts.claimId);
+
+    assertNotMonitoringWrite('POST', '/api/v1/crm/disputes/upload');
+    const token = authService.getToken();
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+    const res = await fetch(`${baseUrl}/api/v1/crm/disputes/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Upload failed (${res.status})`);
+    }
+    const json = await res.json();
+    return json?.data || json;
+  },
+
+  async updateDisputeStatus(
+    disputeId: string,
+    data: {
+      status: 'OPEN' | 'UNDER_REVIEW' | 'RESOLVED_ACCEPTED' | 'RESOLVED_REJECTED';
+      resolutionNotes?: string;
+    },
+  ): Promise<any> {
+    return await apiFetch(`/api/v1/crm/disputes/${disputeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
   },
 
   async saveClaimSchedule(claimId: string, data: {

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Logger, OnModuleInit, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CallDisposition, ClaimStatus, UserRole, ScheduleType } from '@prisma/client';
+import { R2StorageService } from '../storage/r2-storage.service';
+import { CallDisposition, ClaimStatus, DisputeStatus, UserRole, ScheduleType } from '@prisma/client';
 
 export interface LogCallDto {
   claimId: string;
@@ -8,6 +9,20 @@ export interface LogCallDto {
   promisedDate?: string;
   promisedAmount?: number;
   notes: string;
+  disputeReason?: string;
+  disputeAttachmentUrl?: string;
+  disputeDocument?: {
+    title?: string;
+    fileName: string;
+    fileUrl: string;
+    fileType?: string;
+    sizeFormatted?: string;
+  };
+}
+
+export interface UpdateDisputeStatusDto {
+  status: DisputeStatus;
+  resolutionNotes?: string;
 }
 
 export interface SaveScheduleDto {
@@ -41,7 +56,10 @@ export interface AddDebtorContactDto {
 export class CrmService implements OnModuleInit {
   private readonly logger = new Logger(CrmService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly r2Storage: R2StorageService,
+  ) {}
 
   async onModuleInit() {
     try {
@@ -139,6 +157,10 @@ export class CrmService implements OnModuleInit {
           where: { isActive: true },
           take: 1,
         },
+        disputes: {
+          orderBy: { createdAt: 'desc' },
+          take: 3,
+        },
       },
       orderBy: [{ daysOverdue: 'desc' }, { remainingAmount: 'desc' }],
     });
@@ -220,6 +242,9 @@ export class CrmService implements OnModuleInit {
         paymentReceipts: {
           orderBy: { createdAt: 'desc' },
         },
+        disputes: {
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
 
@@ -267,15 +292,77 @@ export class CrmService implements OnModuleInit {
     // Translate disposition for timeline
     const dispositionKa: Record<string, string> = {
       PROMISE_TO_PAY: 'დათანხმდა დაფარვას / შეპირება',
-      REFUSED: 'კატეგორიული უარი დაფარვაზე',
+      REFUSED: 'უარი გადახდაზე',
       WRONG_NUMBER: 'ნომერი არასწორია / შეცვლილია',
       CALLBACK: 'დაინიშნა განმეორებითი გადარეკვა',
       VOICEMAIL: 'ხმოვანი ფოსტა / მიუწვდომელი',
-      DISPUTE_RAISED: 'სადავო მოთხოვნა / პრეტენზია',
+      DISPUTE_RAISED: 'დავის გახსნა',
     };
 
     const dispLabel = dispositionKa[dto.disposition] || dto.disposition;
     const operatorName = user.staffProfile?.fullName || user.email;
+    const reasonText =
+      dto.disputeReason?.trim() ||
+      dto.notes?.trim() ||
+      'კრედიტ მენეჯერმა გახსნა დავა კომუნიკაციისას';
+    const uploadedDoc = dto.disputeDocument?.fileUrl ? dto.disputeDocument : null;
+    const attachmentUrl = uploadedDoc?.fileUrl || dto.disputeAttachmentUrl?.trim() || null;
+
+    let createdDispute: any = null;
+    if (dto.disposition === CallDisposition.DISPUTE_RAISED) {
+      createdDispute = await this.prisma.dispute.create({
+        data: {
+          claimId: claim.id,
+          reason: reasonText,
+          attachmentUrl,
+          status: DisputeStatus.OPEN,
+          resolutionNotes: dto.notes?.trim() || null,
+        },
+      });
+
+      const existingDocs = Array.isArray(claim.supportingDocuments)
+        ? (claim.supportingDocuments as any[])
+        : [];
+      const nextDocs = uploadedDoc
+        ? [
+            ...existingDocs,
+            {
+              id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              name: uploadedDoc.title?.trim() || uploadedDoc.fileName,
+              title: uploadedDoc.title?.trim() || uploadedDoc.fileName,
+              fileName: uploadedDoc.fileName,
+              fileUrl: uploadedDoc.fileUrl,
+              fileType: uploadedDoc.fileType || 'application/octet-stream',
+              sizeFormatted: uploadedDoc.sizeFormatted || '',
+              docType: 'DISPUTE_DOCUMENT',
+              category: 'DISPUTE',
+              disputeId: createdDispute.id,
+              description: `დავის მიზეზი: ${reasonText}`,
+              uploadedAt: new Date().toISOString().split('T')[0],
+              uploadedBy: operatorName,
+            },
+          ]
+        : existingDocs;
+
+      await this.prisma.debtClaim.update({
+        where: { id: claim.id },
+        data: {
+          status: ClaimStatus.DISPUTED,
+          lastActivityAt: new Date(),
+          ...(uploadedDoc ? { supportingDocuments: nextDocs } : {}),
+        },
+      });
+    } else {
+      await this.prisma.debtClaim.update({
+        where: { id: claim.id },
+        data: { lastActivityAt: new Date() },
+      });
+    }
+
+    const disputeDetail =
+      dto.disposition === CallDisposition.DISPUTE_RAISED
+        ? `დავის მიზეზი: ${reasonText}.${uploadedDoc ? ` ატვირთული ფაილი: ${uploadedDoc.fileName}.` : ''} `
+        : '';
 
     await this.prisma.caseTimelineEvent.create({
       data: {
@@ -283,28 +370,18 @@ export class CrmService implements OnModuleInit {
         authorId: user.id,
         department: 'CALL_CENTER',
         authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
-        actionType: 'CALL_MADE',
-        description: `სატელეფონო ზარი განხორციელდა. შედეგი: ${dispLabel}. ${
+        actionType: dto.disposition === CallDisposition.DISPUTE_RAISED ? 'DISPUTE_OPENED' : 'CALL_MADE',
+        description: `სატელეფონო ზარი განხორციელდა. შედეგი: ${dispLabel}. ${disputeDetail}${
           dto.promisedAmount ? `შეთანხმებული თანხა: ${dto.promisedAmount} ₾ (ვადა: ${dto.promisedDate || 'უახლოეს დღეებში'}). ` : ''
         }${dto.notes ? `კომენტარი: ${dto.notes}` : ''}`,
       },
     });
 
-    // Update claim status if promise made
-    if (dto.disposition === CallDisposition.PROMISE_TO_PAY) {
-      await this.prisma.debtClaim.update({
-        where: { id: claim.id },
-        data: {
-          lastActivityAt: new Date(),
-        },
-      });
-    }
-
-    return log;
+    return createdDispute ? { ...log, dispute: createdDispute } : log;
   }
 
   /**
-   * Get CRM KPI metrics (calls today, promises, recovered amount)
+   * Get CRM KPI metrics + per-disposition status breakdown (today & portfolio)
    */
   async getCrmStats(operatorId?: string) {
     const today = new Date();
@@ -318,20 +395,71 @@ export class CrmService implements OnModuleInit {
       whereToday.operatorId = operatorId;
     }
 
-    const todayLogs = await this.prisma.crmCallLog.findMany({
-      where: whereToday,
-      include: { claim: true },
+    const [todayLogs, queueClaims, openDisputesCount, totalDisputesCount] = await Promise.all([
+      this.prisma.crmCallLog.findMany({
+        where: whereToday,
+        include: { claim: true },
+      }),
+      this.prisma.debtClaim.findMany({
+        where: {
+          status: {
+            in: [
+              ClaimStatus.ACTIVE,
+              ClaimStatus.OVERDUE,
+              ClaimStatus.DISPUTED,
+              ClaimStatus.IN_LITIGATION,
+              ClaimStatus.RESTRUCTURED,
+            ],
+          },
+          ...(operatorId ? { assignedOperatorId: operatorId } : {}),
+        },
+        select: {
+          id: true,
+          crmLogs: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { disposition: true },
+          },
+        },
+      }),
+      this.prisma.dispute.count({
+        where: { status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW] } },
+      }),
+      this.prisma.dispute.count(),
+    ]);
+
+    const emptyDispositionCounts = () => ({
+      PROMISE_TO_PAY: 0,
+      CALLBACK: 0,
+      VOICEMAIL: 0,
+      REFUSED: 0,
+      DISPUTE_RAISED: 0,
+      WRONG_NUMBER: 0,
     });
 
+    const todayByDisposition = emptyDispositionCounts();
+    for (const l of todayLogs) {
+      if (l.disposition in todayByDisposition) {
+        (todayByDisposition as any)[l.disposition]++;
+      }
+    }
+
+    const portfolioByDisposition = {
+      NEW: 0,
+      ...emptyDispositionCounts(),
+    };
+    for (const c of queueClaims) {
+      const lastDisp = c.crmLogs?.[0]?.disposition;
+      if (!lastDisp) {
+        portfolioByDisposition.NEW++;
+      } else if (lastDisp in portfolioByDisposition) {
+        (portfolioByDisposition as any)[lastDisp]++;
+      }
+    }
+
     const callsCount = todayLogs.length;
-    const promisesCount = todayLogs.filter(
-      (l) => l.disposition === CallDisposition.PROMISE_TO_PAY,
-    ).length;
-    const unreachableCount = todayLogs.filter(
-      (l) =>
-        l.disposition === CallDisposition.VOICEMAIL ||
-        l.disposition === CallDisposition.WRONG_NUMBER,
-    ).length;
+    const promisesCount = todayByDisposition.PROMISE_TO_PAY;
+    const unreachableCount = todayByDisposition.VOICEMAIL + todayByDisposition.WRONG_NUMBER;
 
     const promisedAmountTotal = todayLogs.reduce(
       (sum, l) => sum + Number(l.promisedAmount || 0),
@@ -344,9 +472,11 @@ export class CrmService implements OnModuleInit {
       promisesCount,
       unreachableCount,
       promisedAmountTotal,
-      activeQueueCount: await this.prisma.debtClaim.count({
-        where: { status: { in: [ClaimStatus.ACTIVE, ClaimStatus.OVERDUE, ClaimStatus.IN_LITIGATION] } },
-      }),
+      activeQueueCount: queueClaims.length,
+      todayByDisposition,
+      portfolioByDisposition,
+      openDisputesCount,
+      totalDisputesCount,
     };
   }
 
@@ -402,6 +532,10 @@ export class CrmService implements OnModuleInit {
       contactsCount: Array.isArray(c.debtor.contactPersons) ? c.debtor.contactPersons.length : 0,
       hasActiveSchedule: Boolean(activeSchedule),
       scheduleApprovalStatus: activeSchedule?.approvalStatus || null,
+      openDisputesCount: Array.isArray(c.disputes)
+        ? c.disputes.filter((d: any) => d.status === 'OPEN' || d.status === 'UNDER_REVIEW').length
+        : 0,
+      latestDisputeReason: c.disputes?.[0]?.reason || null,
     };
   }
 
@@ -470,6 +604,7 @@ export class CrmService implements OnModuleInit {
       supportingDocuments: Array.isArray(c.supportingDocuments) ? c.supportingDocuments : [],
       paymentReceipts: c.paymentReceipts || [],
       schedules: c.schedules || [],
+      disputes: Array.isArray(c.disputes) ? c.disputes : [],
       contactPersons: (c.debtor?.contactPersons || []).map((cp: any) => ({
         id: cp.id,
         firstName: cp.firstName,
@@ -856,5 +991,241 @@ export class CrmService implements OnModuleInit {
     });
 
     return updated;
+  }
+
+  private formatDisputeItem(d: any) {
+    const c = d.claim;
+    const isLegal = c?.debtor?.entityType === 'LEGAL';
+    const debtorName = isLegal
+      ? c?.debtor?.companyProfile?.companyName || c?.debtor?.email || '—'
+      : c?.debtor?.individualProfile
+        ? `${c.debtor.individualProfile.firstName} ${c.debtor.individualProfile.lastName}`.trim()
+        : c?.debtor?.email || '—';
+
+    const creditorName = c?.creditor?.companyProfile?.companyName || c?.creditor?.email || 'კრედიტორი';
+    const supportingDocs = Array.isArray(c?.supportingDocuments) ? c.supportingDocuments : [];
+    const disputeDocs = supportingDocs.filter(
+      (doc: any) =>
+        doc?.disputeId === d.id ||
+        doc?.category === 'DISPUTE' ||
+        doc?.docType === 'DISPUTE_DOCUMENT',
+    );
+    const docsWithPrimary =
+      d.attachmentUrl && !disputeDocs.some((doc: any) => doc?.fileUrl === d.attachmentUrl)
+        ? [
+            {
+              id: `att_${d.id}`,
+              title: 'დავის დოკუმენტი',
+              fileName: d.attachmentUrl.split('/').pop() || 'dispute-attachment',
+              fileUrl: d.attachmentUrl,
+              uploadedAt: d.createdAt,
+            },
+            ...disputeDocs,
+          ]
+        : disputeDocs;
+
+    return {
+      id: d.id,
+      claimId: d.claimId,
+      caseNumber: c?.caseNumber || '—',
+      agreementNumber: c?.agreementNumber || null,
+      debtorName,
+      debtorPersonalId: c?.debtor?.personalId || '—',
+      debtorPhone: c?.debtor?.phone || null,
+      debtorEmail: c?.debtor?.email || null,
+      isCompany: Boolean(isLegal),
+      creditorName,
+      remainingAmount: Number(c?.remainingAmount || 0),
+      initialAmount: Number(c?.initialAmount || 0),
+      claimStatus: c?.status || null,
+      reason: d.reason,
+      attachmentUrl: d.attachmentUrl || null,
+      status: d.status,
+      resolutionNotes: d.resolutionNotes || null,
+      resolvedAt: d.resolvedAt || null,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+      documents: docsWithPrimary,
+    };
+  }
+
+  /**
+   * List all disputes with debtor/creditor info and attached dispute documents
+   */
+  async getDisputes() {
+    const disputes = await this.prisma.dispute.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        claim: {
+          include: {
+            debtor: {
+              include: {
+                individualProfile: true,
+                companyProfile: true,
+              },
+            },
+            creditor: {
+              include: {
+                companyProfile: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return disputes.map((d) => this.formatDisputeItem(d));
+  }
+
+  /**
+   * Upload a dispute document (before logging or attaching to an existing dispute)
+   */
+  async uploadDisputeDocument(req: any, user: any) {
+    const uploaded = await this.r2Storage.uploadSingleFileFromRequest(req, {
+      folder: 'documents',
+      prefix: 'crm-dispute',
+      defaultName: 'dispute-document.pdf',
+      missingFileMessage: 'ფაილი არ არის არჩეული',
+    });
+
+    const disputeId = uploaded.fields.disputeId?.trim();
+    const claimId = uploaded.fields.claimId?.trim();
+    const title = uploaded.fields.title?.trim() || uploaded.fileName;
+    const operatorName = user?.staffProfile?.fullName || user?.email || 'კრედიტ მენეჯერი';
+
+    if (disputeId || claimId) {
+      const targetDispute = disputeId
+        ? await this.prisma.dispute.findUnique({
+            where: { id: disputeId },
+            include: { claim: true },
+          })
+        : await this.prisma.dispute.findFirst({
+            where: { claimId },
+            orderBy: { createdAt: 'desc' },
+            include: { claim: true },
+          });
+
+      if (targetDispute) {
+        const existingDocs = Array.isArray(targetDispute.claim.supportingDocuments)
+          ? (targetDispute.claim.supportingDocuments as any[])
+          : [];
+        const newDoc = {
+          id: `disp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: title,
+          title,
+          fileName: uploaded.fileName,
+          fileUrl: uploaded.fileUrl,
+          fileType: uploaded.mimeType,
+          sizeFormatted: uploaded.sizeFormatted,
+          docType: 'DISPUTE_DOCUMENT',
+          category: 'DISPUTE',
+          disputeId: targetDispute.id,
+          description: `დავის მიზეზი: ${targetDispute.reason}`,
+          uploadedAt: new Date().toISOString().split('T')[0],
+          uploadedBy: operatorName,
+        };
+
+        await Promise.all([
+          this.prisma.debtClaim.update({
+            where: { id: targetDispute.claimId },
+            data: { supportingDocuments: [...existingDocs, newDoc] },
+          }),
+          !targetDispute.attachmentUrl
+            ? this.prisma.dispute.update({
+                where: { id: targetDispute.id },
+                data: { attachmentUrl: uploaded.fileUrl },
+              })
+            : Promise.resolve(null),
+          this.prisma.caseTimelineEvent.create({
+            data: {
+              claimId: targetDispute.claimId,
+              authorId: user?.id,
+              department: 'CALL_CENTER',
+              authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
+              actionType: 'DOCUMENT_UPLOADED',
+              description: `დავაზე აიტვირთა დოკუმენტი: ${title} (${uploaded.fileName}).`,
+            },
+          }),
+        ]);
+      }
+    }
+
+    return {
+      title,
+      fileName: uploaded.fileName,
+      fileUrl: uploaded.fileUrl,
+      fileType: uploaded.mimeType,
+      sizeFormatted: uploaded.sizeFormatted,
+    };
+  }
+
+  /**
+   * Update dispute status (OPEN / UNDER_REVIEW / RESOLVED_ACCEPTED / RESOLVED_REJECTED)
+   */
+  async updateDisputeStatus(disputeId: string, dto: UpdateDisputeStatusDto, user: any) {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id: disputeId },
+      include: { claim: true },
+    });
+
+    if (!dispute) {
+      throw new NotFoundException(`დავა ${disputeId} ვერ მოიძებნა`);
+    }
+
+    const nextStatus = dto.status;
+    const isResolved =
+      nextStatus === DisputeStatus.RESOLVED_ACCEPTED ||
+      nextStatus === DisputeStatus.RESOLVED_REJECTED;
+
+    const updated = await this.prisma.dispute.update({
+      where: { id: disputeId },
+      data: {
+        status: nextStatus,
+        ...(dto.resolutionNotes !== undefined ? { resolutionNotes: dto.resolutionNotes } : {}),
+        resolvedAt: isResolved ? new Date() : null,
+      },
+      include: {
+        claim: {
+          include: {
+            debtor: { include: { individualProfile: true, companyProfile: true } },
+            creditor: { include: { companyProfile: true } },
+          },
+        },
+      },
+    });
+
+    if (nextStatus === DisputeStatus.RESOLVED_REJECTED && dispute.claim.status === ClaimStatus.DISPUTED) {
+      await this.prisma.debtClaim.update({
+        where: { id: dispute.claimId },
+        data: { status: ClaimStatus.OVERDUE, lastActivityAt: new Date() },
+      });
+    } else if (!isResolved && dispute.claim.status !== ClaimStatus.DISPUTED) {
+      await this.prisma.debtClaim.update({
+        where: { id: dispute.claimId },
+        data: { status: ClaimStatus.DISPUTED, lastActivityAt: new Date() },
+      });
+    }
+
+    const statusLabels: Record<DisputeStatus, string> = {
+      OPEN: 'მიმდინარე',
+      UNDER_REVIEW: 'დაზუსტებაში',
+      RESOLVED_ACCEPTED: 'დადასტურებული / გადაწყვეტილი',
+      RESOLVED_REJECTED: 'უარყოფილი / დასრულებული',
+    };
+    const operatorName = user?.staffProfile?.fullName || user?.email || 'კრედიტ მენეჯერი';
+    await this.prisma.caseTimelineEvent.create({
+      data: {
+        claimId: dispute.claimId,
+        authorId: user?.id,
+        department: 'CALL_CENTER',
+        authorRoleTitle: `კრედიტ მენეჯერი - ${operatorName}`,
+        actionType: 'DISPUTE_UPDATED',
+        description: `დავის სტატუსი შეიცვალა: ${statusLabels[nextStatus] || nextStatus}.${
+          dto.resolutionNotes?.trim() ? ` შენიშვნა: ${dto.resolutionNotes.trim()}` : ''
+        }`,
+      },
+    });
+
+    return this.formatDisputeItem(updated);
   }
 }

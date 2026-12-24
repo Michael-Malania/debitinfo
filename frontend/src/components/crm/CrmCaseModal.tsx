@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { crmBackendService } from '@/services';
+import { crmBackendService, resolveMediaUrl } from '@/services';
+import { formatDateDdMmYyyy } from '@/utils/statute';
 import { downloadDebtorAccountTurnoverXLSX } from '@/utils/excel';
 import PaymentDocumentSubmitControl from '@/components/payments/PaymentDocumentSubmitControl';
 import { useMonitoringMode } from '@/hooks/useMonitoringMode';
@@ -21,8 +22,8 @@ const DISPOSITION_OPTIONS = [
   { value: 'PROMISE_TO_PAY', label: 'დათანხმდა გადახდას', color: 'text-emerald-700 border-emerald-400 bg-emerald-50' },
   { value: 'CALLBACK', label: 'დაინიშნა გადარეკვა', color: 'text-amber-700 border-amber-400 bg-amber-50' },
   { value: 'VOICEMAIL', label: 'არ იღებს ყურმილს', color: 'text-slate-700 border-slate-300 bg-slate-50' },
-  { value: 'REFUSED', label: 'კატეგორიული უარი', color: 'text-rose-700 border-rose-400 bg-rose-50' },
-  { value: 'DISPUTE_RAISED', label: 'სადავო მოთხოვნა', color: 'text-purple-700 border-purple-400 bg-purple-50' },
+  { value: 'REFUSED', label: 'უარი გადახდაზე', color: 'text-rose-700 border-rose-400 bg-rose-50' },
+  { value: 'DISPUTE_RAISED', label: 'დავის გახსნა', color: 'text-purple-700 border-purple-400 bg-purple-50' },
   { value: 'WRONG_NUMBER', label: 'არასწორი ნომერი', color: 'text-slate-600 border-slate-300 bg-slate-50' },
 ];
 
@@ -36,6 +37,21 @@ const CONTACT_POSITIONS = [
   'მენეჯერი / თანამშრომელი',
   'სხვა საკონტაქტო პირი',
 ];
+
+const DISPUTE_REASON_PRESETS = [
+  'თანხის უზუსტობა',
+  'უკვე გადახდილია (ქვითარი)',
+  'საქონლის დაბრუნება / ხარვეზი',
+  'ხელშეკრულების პირობა',
+  'ხანდაზმულობის პრეტენზია',
+];
+
+const DISPUTE_STATUS_META: Record<string, { label: string; cls: string }> = {
+  OPEN: { label: 'მიმდინარე', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  UNDER_REVIEW: { label: 'დაზუსტებაში', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  RESOLVED_ACCEPTED: { label: 'გადაწყვეტილი (დაკმაყოფილდა)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  RESOLVED_REJECTED: { label: 'დასრულებული (უარყოფილი)', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+};
 
 function buildInstallments(
   type: 'STANDARD' | 'NON_STANDARD',
@@ -110,6 +126,10 @@ export default function CrmCaseModal({
   const [promisedAmount, setPromisedAmount] = useState('');
   const [promisedDate, setPromisedDate] = useState('');
   const [callNotes, setCallNotes] = useState('');
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeDocTitle, setDisputeDocTitle] = useState('');
+  const [disputeFile, setDisputeFile] = useState<File | null>(null);
+  const [uploadingDisputeExtra, setUploadingDisputeExtra] = useState(false);
   const [submittingLog, setSubmittingLog] = useState(false);
 
   // Schedule Editor State
@@ -154,6 +174,9 @@ export default function CrmCaseModal({
       setClaimDetail(null);
       setCopiedPhone(false);
       setCopiedEmail(false);
+      setDisputeReason('');
+      setDisputeDocTitle('');
+      setDisputeFile(null);
       setIsEditingSchedule(false);
       setShowAddContactForm(false);
       fetchDetail(claimSummary.id);
@@ -164,24 +187,68 @@ export default function CrmCaseModal({
 
   const handleLogCall = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (disposition === 'DISPUTE_RAISED' && !disputeReason.trim() && !callNotes.trim()) {
+      alert('გთხოვთ მიუთითოთ რაზე გაიხსნა დავა (მიზეზი ან კომენტარი)');
+      return;
+    }
     setSubmittingLog(true);
     try {
+      let uploadedDisputeDoc:
+        | {
+            title?: string;
+            fileName: string;
+            fileUrl: string;
+            fileType?: string;
+            sizeFormatted?: string;
+          }
+        | undefined;
+      if (disposition === 'DISPUTE_RAISED' && disputeFile) {
+        uploadedDisputeDoc = await crmBackendService.uploadDisputeDocument(disputeFile, {
+          title: disputeDocTitle.trim() || undefined,
+        });
+      }
+
       await crmBackendService.logCall({
         claimId: activeClaim.id,
         disposition,
         promisedDate: promisedDate || undefined,
         promisedAmount: promisedAmount ? parseFloat(promisedAmount) : undefined,
-        notes: callNotes || 'კომუნიკაცია განხორციელდა სტანდარტული სკრიპტით.',
+        notes: callNotes || (disposition === 'DISPUTE_RAISED' ? disputeReason.trim() : 'კომუნიკაცია განხორციელდა სტანდარტული სკრიპტით.'),
+        disputeReason: disposition === 'DISPUTE_RAISED' ? disputeReason.trim() || undefined : undefined,
+        disputeDocument: uploadedDisputeDoc,
       });
       setCallNotes('');
       setPromisedAmount('');
       setPromisedDate('');
-      flashBanner('ინტერაქციის შედეგი წარმატებით დაფიქსირდა CRM ბაზაში!');
+      setDisputeReason('');
+      setDisputeDocTitle('');
+      setDisputeFile(null);
+      flashBanner(
+        disposition === 'DISPUTE_RAISED'
+          ? 'დავა გაიხსნა და წარმატებით დაფიქსირდა დავების რეესტრში!'
+          : 'ინტერაქციის შედეგი წარმატებით დაფიქსირდა CRM ბაზაში!',
+      );
       await Promise.all([fetchDetail(activeClaim.id), Promise.resolve(onUpdated())]);
     } catch (err: any) {
       alert(err?.message || 'ჩანაწერის შენახვა ვერ მოხერხდა');
     } finally {
       setSubmittingLog(false);
+    }
+  };
+
+  const handleAttachDisputeExtra = async (disputeId: string, file: File) => {
+    setUploadingDisputeExtra(true);
+    try {
+      await crmBackendService.uploadDisputeDocument(file, {
+        disputeId,
+        claimId: activeClaim.id,
+      });
+      flashBanner('დავის დოკუმენტი წარმატებით მიება საქმეს!');
+      await Promise.all([fetchDetail(activeClaim.id), Promise.resolve(onUpdated())]);
+    } catch (err: any) {
+      alert(err?.message || 'დოკუმენტის ატვირთვა ვერ მოხერხდა');
+    } finally {
+      setUploadingDisputeExtra(false);
     }
   };
 
@@ -283,6 +350,11 @@ export default function CrmCaseModal({
   };
 
   const handleOpenDoc = async (doc: any) => {
+    if (doc?.fileUrl) {
+      window.open(resolveMediaUrl(doc.fileUrl), '_blank', 'noopener,noreferrer');
+      return;
+    }
+
     if (doc.docType === 'ACCOUNT_TURNOVER' || doc.fileName?.endsWith('.xlsx')) {
       try {
         await downloadDebtorAccountTurnoverXLSX({
@@ -345,11 +417,11 @@ export default function CrmCaseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="bg-surface-bg rounded-2xl max-w-6xl w-full shadow-2xl border border-border-subtle overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-surface-bg rounded-2xl w-full max-w-[97vw] 2xl:max-w-[1720px] h-[94vh] max-h-[96vh] shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Case Header */}
@@ -373,9 +445,6 @@ export default function CrmCaseModal({
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
                 Grade {activeClaim.rating || 'E'} (სკორი {activeClaim.riskScore || 0})
               </span>
-              <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
-                {activeClaim.debtorPhone}
-              </span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-text-primary mt-1.5">
               {activeClaim.debtorName}
@@ -388,14 +457,6 @@ export default function CrmCaseModal({
               <span>
                 კრედიტორი: <strong className="text-text-primary">{activeClaim.creditorName}</strong>
               </span>
-              {activeClaim.agreementNumber && (
-                <>
-                  <span>•</span>
-                  <span>
-                    ხელშეკრულება: <strong className="font-mono">#{activeClaim.agreementNumber}</strong>
-                  </span>
-                </>
-              )}
             </p>
           </div>
 
@@ -474,9 +535,9 @@ export default function CrmCaseModal({
 
           {/* TAB 1: CALL LOGGING + INTERNAL CONTACTS */}
           {activeTab === 'call' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:min-h-full">
               {/* Left 6 cols: Outbound Phone & Discovered Internal Contacts */}
-              <div className="lg:col-span-6 space-y-4">
+              <div className="lg:col-span-6 flex flex-col gap-4">
                 {/* Primary Contacts Card: Phone & Email */}
                 <div className="bg-white border border-border-subtle rounded-xl p-4 shadow-2xs space-y-3">
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle">
@@ -663,7 +724,7 @@ export default function CrmCaseModal({
                 </div>
 
                 {/* Discovered Contacts List + Inline Form */}
-                <div className="bg-white border border-border-subtle rounded-xl p-4 shadow-2xs space-y-3">
+                <div className="bg-white border border-border-subtle rounded-xl p-4 shadow-2xs space-y-3 flex-1 flex flex-col">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-border-subtle">
                     <div>
                       <h3 className="text-xs font-bold text-text-primary flex items-center gap-1.5">
@@ -785,7 +846,7 @@ export default function CrmCaseModal({
                   )}
 
                   {/* Contact rows */}
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  <div className="space-y-2 flex-1 max-h-[420px] overflow-y-auto pr-1">
                     {Array.isArray(activeClaim.contactPersons) &&
                     activeClaim.contactPersons.length > 0 ? (
                       activeClaim.contactPersons.map((cp: any, idx: number) => (
@@ -860,7 +921,7 @@ export default function CrmCaseModal({
               </div>
 
               {/* Right 6 cols: Call Disposition & Logging Form */}
-              <div className="lg:col-span-6 bg-white border border-border-subtle rounded-xl p-5 shadow-2xs">
+              <div className="lg:col-span-6 bg-white border border-border-subtle rounded-xl p-5 shadow-2xs flex flex-col">
                 <div className="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
                   <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary text-lg">edit_note</span>
@@ -871,7 +932,7 @@ export default function CrmCaseModal({
                   <span className="text-[11px] font-mono text-text-muted">PostgreSQL Sync</span>
                 </div>
 
-                <form onSubmit={handleLogCall} className="space-y-4">
+                <form onSubmit={handleLogCall} className="space-y-4 flex-1 flex flex-col">
                   <div>
                     <label className="block text-[11px] font-bold text-text-muted uppercase mb-2">
                       ინტერაქციის სტატუსი *
@@ -895,43 +956,107 @@ export default function CrmCaseModal({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-border-subtle">
-                    <div>
-                      <label className="block text-[11px] font-bold text-text-muted mb-1">
-                        შეთანხმებული თანხა (₾)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        placeholder="0.00"
-                        value={promisedAmount}
-                        onChange={(e) => setPromisedAmount(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
-                      />
+                  {disposition === 'DISPUTE_RAISED' ? (
+                    <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-purple-900 flex items-center gap-1.5">
+                          <span className="material-symbols-outlined text-[16px]">gavel</span>
+                          დავის გახსნის დეტალები (გადავა „დავები“ ტაბში)
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DISPUTE_REASON_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setDisputeReason(preset)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                              disputeReason === preset
+                                ? 'bg-purple-700 text-white border-purple-700'
+                                : 'bg-white text-purple-900 border-purple-200 hover:bg-purple-100'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
+                          დავის საგანი / მიზეზი *
+                        </label>
+                        <input
+                          type="text"
+                          value={disputeReason}
+                          onChange={(e) => setDisputeReason(e.target.value)}
+                          placeholder="მაგ: დებიტორი აცხადებს, რომ თანხა უკვე დაფარულია..."
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-purple-200 text-xs outline-none focus:border-purple-500"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
+                            დოკუმენტის დასახელება
+                          </label>
+                          <input
+                            type="text"
+                            value={disputeDocTitle}
+                            onChange={(e) => setDisputeDocTitle(e.target.value)}
+                            placeholder="მაგ: გადახდის ქვითარი / აქტი"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs outline-none focus:border-purple-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-purple-900 uppercase mb-1">
+                            დავის ფაილი (არასავალდებულო)
+                          </label>
+                          <input
+                            type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx"
+                            onChange={(e) => setDisputeFile(e.target.files?.[0] || null)}
+                            className="w-full text-[11px] text-slate-700 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-purple-200 file:bg-white file:text-purple-800 file:font-bold file:cursor-pointer"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-text-muted mb-1">
-                        დაფარვის დაპირებული თარიღი
-                      </label>
-                      <input
-                        type="date"
-                        value={promisedDate}
-                        onChange={(e) => setPromisedDate(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
-                      />
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-border-subtle">
+                      <div>
+                        <label className="block text-[11px] font-bold text-text-muted mb-1">
+                          შეთანხმებული თანხა (₾)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={promisedAmount}
+                          onChange={(e) => setPromisedAmount(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-text-muted mb-1">
+                          დაფარვის დაპირებული თარიღი
+                        </label>
+                        <input
+                          type="date"
+                          value={promisedDate}
+                          onChange={(e) => setPromisedDate(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div>
+                  <div className="flex-1 flex flex-col">
                     <label className="block text-[11px] font-bold text-text-muted uppercase mb-1.5">
                       მოლაპარაკების კომენტარი *
                     </label>
                     <textarea
-                      rows={3}
+                      rows={5}
                       value={callNotes}
                       onChange={(e) => setCallNotes(e.target.value)}
                       placeholder="ჩაწერეთ მოვალის პასუხი, შეთანხმებული პირობა ან უარის მიზეზი..."
-                      className="w-full p-3 rounded-xl bg-white border border-border-subtle text-xs text-text-primary outline-none focus:border-primary"
+                      className="w-full flex-1 min-h-[130px] p-3 rounded-xl bg-white border border-border-subtle text-xs text-text-primary outline-none focus:border-primary"
                     />
                   </div>
 
@@ -939,11 +1064,21 @@ export default function CrmCaseModal({
                     type="submit"
                     disabled={submittingLog || isMonitoringMode}
                     title={disabledTitle}
-                    className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                    className={`w-full mt-auto py-2.5 rounded-xl text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      disposition === 'DISPUTE_RAISED'
+                        ? 'bg-purple-700 hover:bg-purple-800'
+                        : 'bg-primary hover:bg-primary-hover'
+                    }`}
                   >
-                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                    <span className="material-symbols-outlined text-[18px]">
+                      {disposition === 'DISPUTE_RAISED' ? 'gavel' : 'check_circle'}
+                    </span>
                     <span>
-                      {submittingLog ? 'ინახება...' : 'შედეგის შენახვა და რეესტრში დაფიქსირება'}
+                      {submittingLog
+                        ? 'ინახება...'
+                        : disposition === 'DISPUTE_RAISED'
+                          ? 'დავის გახსნა და დავების რეესტრში გადატანა'
+                          : 'შედეგის შენახვა და რეესტრში დაფიქსირება'}
                     </span>
                   </button>
                 </form>
@@ -1022,6 +1157,68 @@ export default function CrmCaseModal({
                   </div>
                 )}
               </div>
+
+              {Array.isArray(activeClaim.disputes) && activeClaim.disputes.length > 0 && (
+                <div className="pt-4 border-t border-border-subtle space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-purple-900 uppercase flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px]">gavel</span>
+                      დავის ისტორია &amp; მიზეზი ({activeClaim.disputes.length})
+                    </h4>
+                  </div>
+                  {activeClaim.disputes.map((disp: any) => {
+                    const st = DISPUTE_STATUS_META[disp.status] || DISPUTE_STATUS_META.OPEN;
+                    return (
+                      <div
+                        key={disp.id}
+                        className="p-3 rounded-xl bg-purple-50/50 border border-purple-200 flex flex-wrap items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.cls}`}>
+                              {st.label}
+                            </span>
+                            <span className="font-mono text-[11px] text-text-muted">
+                              {formatDateDdMmYyyy(disp.createdAt)}
+                            </span>
+                          </div>
+                          <p className="font-bold text-text-primary">{disp.reason}</p>
+                          {disp.resolutionNotes && (
+                            <p className="text-[11px] text-text-secondary">{disp.resolutionNotes}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {disp.attachmentUrl && (
+                            <a
+                              href={resolveMediaUrl(disp.attachmentUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-800 font-bold text-[11px] hover:bg-purple-100 inline-flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">visibility</span>
+                              დოკუმენტი
+                            </a>
+                          )}
+                          <label className="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold text-[11px] cursor-pointer inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px]">upload_file</span>
+                            <span>{uploadingDisputeExtra ? '...' : 'ფაილის მიბმა'}</span>
+                            <input
+                              type="file"
+                              disabled={uploadingDisputeExtra || isMonitoringMode}
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleAttachDisputeExtra(disp.id, f);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {Array.isArray(activeClaim.paymentReceipts) && activeClaim.paymentReceipts.length > 0 && (
                 <div className="pt-4 border-t border-border-subtle space-y-2">
@@ -1543,7 +1740,8 @@ export default function CrmCaseModal({
                           {new Date(log.createdAt).toLocaleString('ka-GE')}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-blue-50 text-primary border border-blue-200 text-[11px] font-bold">
-                          {log.disposition}
+                          {DISPOSITION_OPTIONS.find((opt) => opt.value === log.disposition)?.label ||
+                            log.disposition}
                         </span>
                       </div>
                       <p className="text-xs font-medium text-text-primary">{log.notes}</p>

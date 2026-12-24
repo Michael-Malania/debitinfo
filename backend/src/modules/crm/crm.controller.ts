@@ -2,13 +2,22 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Param,
   Body,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import { CrmService, LogCallDto, SaveScheduleDto, RespondScheduleDto, AddDebtorContactDto } from './crm.service';
+import {
+  CrmService,
+  LogCallDto,
+  SaveScheduleDto,
+  RespondScheduleDto,
+  AddDebtorContactDto,
+  UpdateDisputeStatusDto,
+} from './crm.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -92,6 +101,28 @@ export class CrmController {
   async getCrmStats(@CurrentUser() user: any) {
     const operatorId = user.role === UserRole.OPERATOR ? user.id : undefined;
     return await this.crmService.getCrmStats(operatorId);
+  }
+
+  @Get('disputes')
+  @Roles(UserRole.OPERATOR, UserRole.ADMIN, UserRole.ANALYST)
+  async getDisputes() {
+    return await this.crmService.getDisputes();
+  }
+
+  @Post('disputes/upload')
+  @Roles(UserRole.OPERATOR, UserRole.ADMIN, UserRole.ANALYST)
+  async uploadDisputeDocument(@Req() req: any, @CurrentUser() user: any) {
+    return await this.crmService.uploadDisputeDocument(req, user);
+  }
+
+  @Patch('disputes/:id')
+  @Roles(UserRole.OPERATOR, UserRole.ADMIN, UserRole.ANALYST)
+  async updateDisputeStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateDisputeStatusDto,
+    @CurrentUser() user: any,
+  ) {
+    return await this.crmService.updateDisputeStatus(id, dto, user);
   }
 
   @Public()
