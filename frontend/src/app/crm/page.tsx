@@ -1126,66 +1126,6 @@ export default function CrmPage() {
                     counts={statuteCounts}
                     onChange={(val) => updateFilter('statuteStatus', val)}
                   />
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      საქმის N / ხელშეკრულება
-                    </label>
-                    <input
-                      type="text"
-                      value={filters.caseNumber}
-                      onChange={(e) => updateFilter('caseNumber', e.target.value)}
-                      placeholder="#DI-2025..."
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      პ/ნ ან ს/კ
-                    </label>
-                    <input
-                      type="text"
-                      value={filters.personalId}
-                      onChange={(e) => updateFilter('personalId', e.target.value)}
-                      placeholder="010... / 405..."
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      მოვალე / კომპანია
-                    </label>
-                    <input
-                      type="text"
-                      value={filters.debtorName}
-                      onChange={(e) => updateFilter('debtorName', e.target.value)}
-                      placeholder="სახელი ან შპს..."
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      ტელეფონი
-                    </label>
-                    <input
-                      type="text"
-                      value={filters.phone}
-                      onChange={(e) => updateFilter('phone', e.target.value)}
-                      placeholder="+995..."
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
-                      კრედიტორი
-                    </label>
-                    <input
-                      type="text"
-                      value={filters.creditorName}
-                      onChange={(e) => updateFilter('creditorName', e.target.value)}
-                      placeholder="კრედიტორი..."
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
-                    />
-                  </div>
                   <div ref={statusMenuRef} className="relative">
                     <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
                       სტატუსების კონტროლი
@@ -1291,6 +1231,66 @@ export default function CrmPage() {
                       <option value="HAS_SCHEDULE">გრაფიკით ({scheduleCounts.withSchedule})</option>
                       <option value="NO_SCHEDULE">გრაფიკის გარეშე ({scheduleCounts.withoutSchedule})</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                      საქმის N / ხელშეკრულება
+                    </label>
+                    <input
+                      type="text"
+                      value={filters.caseNumber}
+                      onChange={(e) => updateFilter('caseNumber', e.target.value)}
+                      placeholder="#DI-2025..."
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                      პ/ნ ან ს/კ
+                    </label>
+                    <input
+                      type="text"
+                      value={filters.personalId}
+                      onChange={(e) => updateFilter('personalId', e.target.value)}
+                      placeholder="010... / 405..."
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs font-mono outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                      მოვალე / კომპანია
+                    </label>
+                    <input
+                      type="text"
+                      value={filters.debtorName}
+                      onChange={(e) => updateFilter('debtorName', e.target.value)}
+                      placeholder="სახელი ან შპს..."
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                      ტელეფონი
+                    </label>
+                    <input
+                      type="text"
+                      value={filters.phone}
+                      onChange={(e) => updateFilter('phone', e.target.value)}
+                      placeholder="+995..."
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">
+                      კრედიტორი
+                    </label>
+                    <input
+                      type="text"
+                      value={filters.creditorName}
+                      onChange={(e) => updateFilter('creditorName', e.target.value)}
+                      placeholder="კრედიტორი..."
+                      className="w-full h-9 px-3 rounded-lg bg-white border border-border-subtle text-xs outline-none focus:border-primary"
+                    />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-text-muted uppercase mb-1">

@@ -25,8 +25,8 @@ export function StatuteFilterSelect({ value, counts, onChange }: StatuteFilterPr
         <option value="ALL">ყველა სესხი ({counts.total})</option>
         <option value="WARNING">მიახლოებული ≤ 90 დღე ({counts.warning})</option>
         <option value="EXPIRED">ხანდაზმული სესხები ({counts.expired})</option>
-        <option value="ATTENTION">ყველა საკონტროლო ({attentionCount})</option>
-        <option value="NORMAL">ჩვეულებრივი ({counts.normal})</option>
+        <option value="ATTENTION">საყურადღებო სესხები ({attentionCount})</option>
+        <option value="NORMAL">ვადიანი ({counts.normal})</option>
       </select>
     </div>
   );
