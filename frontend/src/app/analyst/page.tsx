@@ -435,7 +435,7 @@ export default function AnalystPage() {
   );
 
   const renderDebtorScheduleBadgeCell = (d: any) => (
-    <td className="py-3 px-4">
+    <td className="py-3 px-4 text-center">
       {hasDebtorActiveSchedule(d) ? (
         <button
           type="button"
@@ -4135,47 +4135,6 @@ export default function AnalystPage() {
         </div>
       )}
       <section className="bg-surface-card rounded-xl border border-border-subtle p-6 shadow-sm space-y-5">
-        {/* Header with Title and Quick Stats */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
-          <div className="flex items-center gap-3.5">
-            <div className={`w-11 h-11 rounded-xl flex items-center justify-center text-white shadow-sm transition-colors ${
-              debtorsEntityType === 'PHYSICAL' ? 'bg-sky-600' : 'bg-indigo-600'
-            }`}>
-              <span className="material-symbols-outlined text-2xl">
-                {debtorsEntityType === 'PHYSICAL' ? 'person' : 'domain'}
-              </span>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                  დებიტორთა რეესტრი
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-mono text-xs font-bold">
-                  {excelDebtors.length} სულ ჩანაწერი
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-mono text-xs font-bold">
-                  ჯამური ვალი: {filteredDebtorsTotalAmount.toLocaleString('ka-GE')} ₾
-                </span>
-              </div>
-              <p className="text-body-sm font-body-sm text-text-muted mt-0.5">
-                დებიტორთა სრული მონაცემთა ბაზა Excel თემფლეითის სტრუქტურის მიხედვით (ფიზიკური და იურიდიული პირები)
-              </p>
-            </div>
-          </div>
-
-          {/* Quick Counter Summary */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-              <span className="material-symbols-outlined text-sm">person</span>
-              <span>ფიზიკური: {physicalDebtorsList.length}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
-              <span className="material-symbols-outlined text-sm">domain</span>
-              <span>იურიდიული: {legalDebtorsList.length}</span>
-            </span>
-          </div>
-        </div>
-
         {/* Toolbar: Switch Button on Left & Controls on Right */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200">
           {/* Switch on the Left */}
@@ -4840,8 +4799,8 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">სახელი</th>
                   <th className="py-3 px-4">გვარი</th>
                   <th className="py-3 px-4">თანხა</th>
-                  <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
-                  <th className="py-3 px-4">გრაფიკი</th>
+                  <th className="py-3 px-4 text-center">ვალის წარმოქმნის თარიღი</th>
+                  <th className="py-3 px-4 text-center">გრაფიკი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
                   <th className="py-3 px-4">სტატუსი</th>
                   <th className="py-3 px-4">რეიტინგი</th>
@@ -4911,7 +4870,7 @@ export default function AnalystPage() {
                       <td className="py-3 px-4 font-mono font-bold text-rose-600">
                         {Number(d.currentAmount ?? d.remainingAmount ?? d.amount ?? 0).toLocaleString('ka-GE')} ₾
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
+                      <td className="py-3 px-4 font-mono text-slate-600 text-center">
                         {d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '—'}
                       </td>
                       {renderDebtorScheduleBadgeCell(d)}
@@ -4984,11 +4943,9 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">ს/კ (9-ნიშნა)</th>
                   <th className="py-3 px-4">სრული დასახელება</th>
                   <th className="py-3 px-4">თანხა</th>
-                  <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
-                  <th className="py-3 px-4">გრაფიკი</th>
-                  <th className="py-3 px-4">დირექტორი (სახელი, გვარი, პ/ნ)</th>
-                  <th className="py-3 px-4">დირექტორის კონტაქტი</th>
+                  <th className="py-3 px-4 text-center">ვალის წარმოქმნის თარიღი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
+                  <th className="py-3 px-4 text-center">გრაფიკი</th>
                   <th className="py-3 px-4">სტატუსი</th>
                   <th className="py-3 px-4">რეიტინგი</th>
                 </tr>
@@ -4996,7 +4953,7 @@ export default function AnalystPage() {
               <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                 {filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-12 text-center text-text-muted">
+                    <td colSpan={9} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">domain_disabled</span>
                       <span>იურიდიული პირები მითითებული ფილტრებით ვერ მოიძებნა</span>
                       {activeDebtorsFiltersCount > 0 && (
@@ -5059,38 +5016,8 @@ export default function AnalystPage() {
                       <td className="py-3 px-4 font-mono font-bold text-rose-600">
                         {Number(d.currentAmount ?? d.remainingAmount ?? d.amount ?? 0).toLocaleString('ka-GE')} ₾
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
+                      <td className="py-3 px-4 font-mono text-slate-600 text-center">
                         {d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '—'}
-                      </td>
-                      {renderDebtorScheduleBadgeCell(d)}
-                      <td className="py-3 px-4">
-                        {d.directorFirstName || d.directorLastName || d.directorPersonalId ? (
-                          <div>
-                            <div className="font-semibold text-slate-800">
-                              {`${d.directorFirstName || ''} ${d.directorLastName || ''}`.trim() || 'დირექტორი'}
-                            </div>
-                            {d.directorPersonalId && (
-                              <div className="font-mono text-[11px] text-slate-500">
-                                პ/ნ: {d.directorPersonalId}
-                              </div>
-                            )}
-                          </div>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600 text-[11px]">
-                        {d.directorPhone && (
-                          <div className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[12px] text-slate-400">call</span>
-                            <span>{d.directorPhone}</span>
-                          </div>
-                        )}
-                        {d.directorEmail && (
-                          <div className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[12px] text-slate-400">mail</span>
-                            <span>{d.directorEmail}</span>
-                          </div>
-                        )}
-                        {!d.directorPhone && !d.directorEmail && '—'}
                       </td>
                       <td className="py-3 px-4 font-medium text-text-primary">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs">
@@ -5098,6 +5025,7 @@ export default function AnalystPage() {
                           {d.creditorName || 'სს ლიდერ კრედიტი'}
                         </span>
                       </td>
+                      {renderDebtorScheduleBadgeCell(d)}
                       <td className="py-3 px-4">
                         {d.claimStatusText === 'გადახდილი' || d.claimStatus === 'SETTLED' ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
@@ -5166,43 +5094,6 @@ export default function AnalystPage() {
         </div>
       )}
       <section className="bg-surface-card rounded-xl border border-border-subtle p-6 shadow-sm space-y-5">
-        {/* Top Header Summary */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-border-subtle">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-primary flex items-center justify-center text-white shadow-sm">
-              <span className="material-symbols-outlined text-2xl">account_balance</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-headline-sm font-headline-sm font-bold text-text-primary">
-                  კრედიტორთა რეესტრი
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 font-mono text-xs font-bold">
-                  {excelCreditors.length} სულ ჩანაწერი
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-bold">
-                  პორტფელის ჯამი: {filteredCreditorsTotalAmount.toLocaleString('ka-GE')} ₾
-                </span>
-              </div>
-              <p className="text-body-sm font-body-sm text-text-muted mt-0.5">
-                კრედიტორთა ერთიანი ბაზა იურიდიული და ფიზიკური პირების მიხედვით, პორტფელის მოცულობა და დებიტორების მართვა
-              </p>
-            </div>
-          </div>
-
-          {/* Quick Counter Summary */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
-              <span className="material-symbols-outlined text-sm">domain</span>
-              <span>იურიდიული: {legalCreditorsList.length}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-              <span className="material-symbols-outlined text-sm">person</span>
-              <span>ფიზიკური: {physicalCreditorsList.length}</span>
-            </span>
-          </div>
-        </div>
-
         {/* ============================================================== */}
         {/* კრედიტორის პორტფელის დინამიკა (ზრდა / კლება) - CUSTOM RANGE */}
         {/* ============================================================== */}
