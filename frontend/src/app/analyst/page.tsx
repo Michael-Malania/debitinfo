@@ -174,6 +174,7 @@ export default function AnalystPage() {
   const [dfMaxAmount, setDfMaxAmount] = useState('');
   const [dfClaimStatus, setDfClaimStatus] = useState<string>('ALL');
   const [dfRating, setDfRating] = useState<string>('ALL');
+  const [dfScheduleFilter, setDfScheduleFilter] = useState<'ALL' | 'HAS_SCHEDULE' | 'NO_SCHEDULE'>('ALL');
   const [dfDateFrom, setDfDateFrom] = useState('');
   const [dfDateTo, setDfDateTo] = useState('');
   const [isExportingDebtors, setIsExportingDebtors] = useState(false);
@@ -184,6 +185,19 @@ export default function AnalystPage() {
   const [dfDirectorPersonalId, setDfDirectorPersonalId] = useState('');
   const [dfDirectorPhone, setDfDirectorPhone] = useState('');
   const [dfDirectorEmail, setDfDirectorEmail] = useState('');
+
+  const hasDebtorActiveSchedule = (d: any): boolean => {
+    if (typeof d?.hasActiveSchedule === 'boolean') return d.hasActiveSchedule;
+    return Boolean(d?.schedule && d.schedule.isActive !== false);
+  };
+
+  const openDebtorCaseCard = (
+    debtor: any,
+    tab: 'summary' | 'schedule' | 'documents' | 'receipts' | 'chronology' = 'summary',
+  ) => {
+    setDebtorCaseFileTab(tab);
+    setSelectedDebtorForAnalytics(debtor);
+  };
 
   const resetDebtorsFilters = () => {
     setDebtorsSearch('');
@@ -199,6 +213,7 @@ export default function AnalystPage() {
     setDfMaxAmount('');
     setDfClaimStatus('ALL');
     setDfRating('ALL');
+    setDfScheduleFilter('ALL');
     setDfDateFrom('');
     setDfDateTo('');
     setDfTaxId('');
@@ -222,6 +237,7 @@ export default function AnalystPage() {
     if (dfMinAmount.trim() || dfMaxAmount.trim()) count++;
     if (dfClaimStatus !== 'ALL') count++;
     if (dfRating !== 'ALL') count++;
+    if (dfScheduleFilter !== 'ALL') count++;
     if (dfDateFrom.trim() || dfDateTo.trim()) count++;
     if (dfTaxId.trim()) count++;
     if (dfDirectorName.trim()) count++;
@@ -232,7 +248,7 @@ export default function AnalystPage() {
   }, [
     debtorsSearch, dfPersonalId, dfName, dfPhone, dfEmail, dfLegalAddress,
     dfActualAddress, dfCreditorName, dfMinAmount, dfMaxAmount,
-    dfClaimStatus, dfRating, dfDateFrom, dfDateTo, dfTaxId,
+    dfClaimStatus, dfRating, dfScheduleFilter, dfDateFrom, dfDateTo, dfTaxId,
     dfDirectorName, dfDirectorPersonalId, dfDirectorPhone, dfDirectorEmail,
   ]);
 
@@ -254,6 +270,21 @@ export default function AnalystPage() {
       (d) => isActiveDebtorRecord(d) && (d.entityType || '').toUpperCase() === 'LEGAL'
     );
   }, [excelDebtors]);
+
+  const debtorScheduleCounts = useMemo(() => {
+    const list = debtorsEntityType === 'PHYSICAL' ? physicalDebtorsList : legalDebtorsList;
+    let withSchedule = 0;
+    let withoutSchedule = 0;
+    for (const item of list) {
+      if (hasDebtorActiveSchedule(item)) withSchedule++;
+      else withoutSchedule++;
+    }
+    return {
+      total: list.length,
+      withSchedule,
+      withoutSchedule,
+    };
+  }, [debtorsEntityType, physicalDebtorsList, legalDebtorsList]);
 
   const availableCreditorsList = useMemo(() => {
     const list = new Set<string>();
@@ -346,6 +377,14 @@ export default function AnalystPage() {
         }
       }
 
+      // Payment schedule filter (გრაფიკით / გრაფიკის გარეშე)
+      if (dfScheduleFilter === 'HAS_SCHEDULE' && !hasDebtorActiveSchedule(d)) {
+        return false;
+      }
+      if (dfScheduleFilter === 'NO_SCHEDULE' && hasDebtorActiveSchedule(d)) {
+        return false;
+      }
+
       // Date range filter
       if (dfDateFrom.trim() || dfDateTo.trim()) {
         const itemDateStr = d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '';
@@ -376,9 +415,45 @@ export default function AnalystPage() {
     debtorsEntityType, physicalDebtorsList, legalDebtorsList, debtorsSearch,
     dfPersonalId, dfTaxId, dfName, dfPhone, dfEmail, dfLegalAddress,
     dfActualAddress, dfCreditorName, dfMinAmount, dfMaxAmount,
-    dfClaimStatus, dfRating, dfDateFrom, dfDateTo,
+    dfClaimStatus, dfRating, dfScheduleFilter, dfDateFrom, dfDateTo,
     dfDirectorName, dfDirectorPersonalId, dfDirectorPhone, dfDirectorEmail,
   ]);
+
+  const renderDebtorScheduleFilterField = () => (
+    <div>
+      <label className="block text-slate-600 font-semibold mb-1">გადახდის გრაფიკი:</label>
+      <select
+        value={dfScheduleFilter}
+        onChange={(e) => setDfScheduleFilter(e.target.value as 'ALL' | 'HAS_SCHEDULE' | 'NO_SCHEDULE')}
+        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-primary cursor-pointer"
+      >
+        <option value="ALL">ყველა ({debtorScheduleCounts.total})</option>
+        <option value="HAS_SCHEDULE">გრაფიკით ({debtorScheduleCounts.withSchedule})</option>
+        <option value="NO_SCHEDULE">გრაფიკის გარეშე ({debtorScheduleCounts.withoutSchedule})</option>
+      </select>
+    </div>
+  );
+
+  const renderDebtorScheduleBadgeCell = (d: any) => (
+    <td className="py-3 px-4">
+      {hasDebtorActiveSchedule(d) ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openDebtorCaseCard(d, 'schedule');
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-[11px] font-semibold transition cursor-pointer"
+          title="გადახდის გრაფიკის ნახვა საქმის ბარათში"
+        >
+          <span className="material-symbols-outlined text-[13px]">event_available</span>
+          გრაფიკი
+        </button>
+      ) : (
+        <span className="text-text-muted text-[11px]">—</span>
+      )}
+    </td>
+  );
 
   const filteredDebtorsTotalAmount = useMemo(() => {
     return filteredDebtors.reduce(
@@ -4425,7 +4500,10 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 11. ვალის წარმოქმნის თარიღი */}
+                {/* 11. გადახდის გრაფიკი */}
+                {renderDebtorScheduleFilterField()}
+
+                {/* 12. ვალის წარმოქმნის თარიღი */}
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">ვალის წარმოქმნის თარიღი (დიაპაზონი):</label>
                   <div className="flex items-center gap-1.5">
@@ -4635,7 +4713,10 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 15. ვალის წარმოქმნის თარიღი */}
+                {/* 15. გადახდის გრაფიკი */}
+                {renderDebtorScheduleFilterField()}
+
+                {/* 16. ვალის წარმოქმნის თარიღი */}
                 <div>
                   <label className="block text-slate-600 font-semibold mb-1">ვალის წარმოქმნის თარიღი (დიაპაზონი):</label>
                   <div className="flex items-center gap-1.5">
@@ -4687,7 +4768,7 @@ export default function AnalystPage() {
               {selectedDebtorIds.length === 1 && selectedDebtorsList.length === 1 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedDebtorForAnalytics(selectedDebtorsList[0])}
+                  onClick={() => openDebtorCaseCard(selectedDebtorsList[0], 'summary')}
                   className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs active:scale-95"
                   title="სრული ანალიტიკა და საქმის ბარათი"
                 >
@@ -4760,6 +4841,7 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">გვარი</th>
                   <th className="py-3 px-4">თანხა</th>
                   <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
+                  <th className="py-3 px-4">გრაფიკი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
                   <th className="py-3 px-4">სტატუსი</th>
                   <th className="py-3 px-4">რეიტინგი</th>
@@ -4768,7 +4850,7 @@ export default function AnalystPage() {
               <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                 {filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-text-muted">
+                    <td colSpan={10} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">person_off</span>
                       <span>ფიზიკური პირები მითითებული ფილტრებით ვერ მოიძებნა</span>
                       {activeDebtorsFiltersCount > 0 && (
@@ -4789,7 +4871,7 @@ export default function AnalystPage() {
                     <tr
                       key={d.id}
                       onClick={() => toggleDebtorSelection(d.id)}
-                      onDoubleClick={() => setSelectedDebtorForAnalytics(d)}
+                      onDoubleClick={() => openDebtorCaseCard(d, 'summary')}
                       className={`transition-colors whitespace-nowrap cursor-pointer ${
                         selectedDebtorIds.includes(d.id)
                           ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
@@ -4832,6 +4914,7 @@ export default function AnalystPage() {
                       <td className="py-3 px-4 font-mono text-slate-600">
                         {d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '—'}
                       </td>
+                      {renderDebtorScheduleBadgeCell(d)}
                       <td className="py-3 px-4 font-medium text-text-primary">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs">
                           <span className="material-symbols-outlined text-[13px] text-slate-500">account_balance</span>
@@ -4902,6 +4985,7 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">სრული დასახელება</th>
                   <th className="py-3 px-4">თანხა</th>
                   <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
+                  <th className="py-3 px-4">გრაფიკი</th>
                   <th className="py-3 px-4">დირექტორი (სახელი, გვარი, პ/ნ)</th>
                   <th className="py-3 px-4">დირექტორის კონტაქტი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
@@ -4912,7 +4996,7 @@ export default function AnalystPage() {
               <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                 {filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-text-muted">
+                    <td colSpan={11} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">domain_disabled</span>
                       <span>იურიდიული პირები მითითებული ფილტრებით ვერ მოიძებნა</span>
                       {activeDebtorsFiltersCount > 0 && (
@@ -4933,7 +5017,7 @@ export default function AnalystPage() {
                     <tr
                       key={d.id}
                       onClick={() => toggleDebtorSelection(d.id)}
-                      onDoubleClick={() => setSelectedDebtorForAnalytics(d)}
+                      onDoubleClick={() => openDebtorCaseCard(d, 'summary')}
                       className={`transition-colors whitespace-nowrap cursor-pointer ${
                         selectedDebtorIds.includes(d.id)
                           ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
@@ -4978,6 +5062,7 @@ export default function AnalystPage() {
                       <td className="py-3 px-4 font-mono text-slate-600">
                         {d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '—'}
                       </td>
+                      {renderDebtorScheduleBadgeCell(d)}
                       <td className="py-3 px-4">
                         {d.directorFirstName || d.directorLastName || d.directorPersonalId ? (
                           <div>

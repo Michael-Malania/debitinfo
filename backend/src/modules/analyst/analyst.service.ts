@@ -973,6 +973,7 @@ export class AnalystService implements OnModuleInit {
         ratingGrade,
         riskScore: claim?.riskScore ?? (rating === 'A' ? 88 : rating === 'B' ? 68 : 42),
         schedule: (claim?.schedules?.find((s: any) => s.isActive) || claim?.schedules?.[0]) || null,
+        hasActiveSchedule: Boolean(claim?.schedules?.some((s: any) => s.isActive)),
         scheduleType: claim?.scheduleType || (claim?.schedules?.[0]?.type) || 'STANDARD',
         scheduleApprovalStatus: claim?.schedules?.[0]?.approvalStatus || 'NONE',
         matchedUser: matched || null,
