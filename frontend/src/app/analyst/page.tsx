@@ -4371,9 +4371,9 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 8. მიმდინარე დავალიანების დიაპაზონი (Min / Max) */}
+                {/* 8. თანხის დიაპაზონი (Min / Max) */}
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">მიმდინარე დავალიანება (GEL):</label>
+                  <label className="block text-slate-600 font-semibold mb-1">თანხა (GEL):</label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="number"
@@ -4423,9 +4423,9 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 11. წარმოქმნის თარიღი */}
+                {/* 11. ვალის წარმოქმნის თარიღი */}
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">წარმოქმნის თარიღი (დიაპაზონი):</label>
+                  <label className="block text-slate-600 font-semibold mb-1">ვალის წარმოქმნის თარიღი (დიაპაზონი):</label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="date"
@@ -4581,9 +4581,9 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 12. მიმდინარე დავალიანების დიაპაზონი (Min / Max) */}
+                {/* 12. თანხის დიაპაზონი (Min / Max) */}
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">მიმდინარე დავალიანება (GEL):</label>
+                  <label className="block text-slate-600 font-semibold mb-1">თანხა (GEL):</label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="number"
@@ -4633,9 +4633,9 @@ export default function AnalystPage() {
                   </select>
                 </div>
 
-                {/* 15. წარმოქმნის თარიღი */}
+                {/* 15. ვალის წარმოქმნის თარიღი */}
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">წარმოქმნის თარიღი (დიაპაზონი):</label>
+                  <label className="block text-slate-600 font-semibold mb-1">ვალის წარმოქმნის თარიღი (დიაპაზონი):</label>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="date"
@@ -4756,12 +4756,8 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">პირადი ნომერი (პ/ნ)</th>
                   <th className="py-3 px-4">სახელი</th>
                   <th className="py-3 px-4">გვარი</th>
-                  <th className="py-3 px-4">ტელეფონი</th>
-                  <th className="py-3 px-4">ელ-ფოსტა</th>
-                  <th className="py-3 px-4">იურიდიული მისამართი</th>
-                  <th className="py-3 px-4">ფაქტობრივი მისამართი</th>
-                  <th className="py-3 px-4">მიმდინარე დავალიანება</th>
-                  <th className="py-3 px-4">წარმოქმნის თარიღი</th>
+                  <th className="py-3 px-4">თანხა</th>
+                  <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
                   <th className="py-3 px-4">სტატუსი</th>
                   <th className="py-3 px-4">რეიტინგი</th>
@@ -4770,7 +4766,7 @@ export default function AnalystPage() {
               <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                 {filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={13} className="py-12 text-center text-text-muted">
+                    <td colSpan={9} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">person_off</span>
                       <span>ფიზიკური პირები მითითებული ფილტრებით ვერ მოიძებნა</span>
                       {activeDebtorsFiltersCount > 0 && (
@@ -4791,6 +4787,7 @@ export default function AnalystPage() {
                     <tr
                       key={d.id}
                       onClick={() => toggleDebtorSelection(d.id)}
+                      onDoubleClick={() => setSelectedDebtorForAnalytics(d)}
                       className={`transition-colors whitespace-nowrap cursor-pointer ${
                         selectedDebtorIds.includes(d.id)
                           ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
@@ -4810,7 +4807,10 @@ export default function AnalystPage() {
                           <span>{d.personalId}</span>
                           <button
                             type="button"
-                            onClick={() => navigator.clipboard.writeText(d.personalId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigator.clipboard.writeText(d.personalId);
+                            }}
                             title="დაკოპირება"
                             className="text-slate-400 hover:text-slate-600 transition cursor-pointer"
                           >
@@ -4823,28 +4823,6 @@ export default function AnalystPage() {
                       </td>
                       <td className="py-3 px-4 font-medium text-text-primary">
                         {d.lastName || (d.name ? d.name.split(' ').slice(1).join(' ') : '—')}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {d.phone ? (
-                          <a href={`tel:${d.phone}`} className="hover:text-primary transition flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">call</span>
-                            {d.phone}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        {d.email ? (
-                          <a href={`mailto:${d.email}`} className="hover:text-primary transition flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">mail</span>
-                            {d.email}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={d.legalAddress || ''}>
-                        {d.legalAddress || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={d.actualAddress || ''}>
-                        {d.actualAddress || '—'}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-rose-600">
                         {Number(d.currentAmount ?? d.remainingAmount ?? d.amount ?? 0).toLocaleString('ka-GE')} ₾
@@ -4920,12 +4898,8 @@ export default function AnalystPage() {
                   </th>
                   <th className="py-3 px-4">ს/კ (9-ნიშნა)</th>
                   <th className="py-3 px-4">სრული დასახელება</th>
-                  <th className="py-3 px-4">ტელეფონი</th>
-                  <th className="py-3 px-4">ელ-ფოსტა</th>
-                  <th className="py-3 px-4">იურიდიული მისამართი</th>
-                  <th className="py-3 px-4">ფაქტობრივი მისამართი</th>
-                  <th className="py-3 px-4">მიმდინარე დავალიანება</th>
-                  <th className="py-3 px-4">წარმოქმნის თარიღი</th>
+                  <th className="py-3 px-4">თანხა</th>
+                  <th className="py-3 px-4">ვალის წარმოქმნის თარიღი</th>
                   <th className="py-3 px-4">დირექტორი (სახელი, გვარი, პ/ნ)</th>
                   <th className="py-3 px-4">დირექტორის კონტაქტი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
@@ -4936,7 +4910,7 @@ export default function AnalystPage() {
               <tbody className="divide-y divide-border-subtle bg-white text-text-primary">
                 {filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={14} className="py-12 text-center text-text-muted">
+                    <td colSpan={10} className="py-12 text-center text-text-muted">
                       <span className="material-symbols-outlined text-4xl text-slate-300 block mb-2">domain_disabled</span>
                       <span>იურიდიული პირები მითითებული ფილტრებით ვერ მოიძებნა</span>
                       {activeDebtorsFiltersCount > 0 && (
@@ -4957,6 +4931,7 @@ export default function AnalystPage() {
                     <tr
                       key={d.id}
                       onClick={() => toggleDebtorSelection(d.id)}
+                      onDoubleClick={() => setSelectedDebtorForAnalytics(d)}
                       className={`transition-colors whitespace-nowrap cursor-pointer ${
                         selectedDebtorIds.includes(d.id)
                           ? 'bg-blue-50/80 hover:bg-blue-100/70 font-medium'
@@ -4976,7 +4951,10 @@ export default function AnalystPage() {
                           <span>{d.taxId || d.personalId}</span>
                           <button
                             type="button"
-                            onClick={() => navigator.clipboard.writeText(d.taxId || d.personalId)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigator.clipboard.writeText(d.taxId || d.personalId);
+                            }}
                             title="დაკოპირება"
                             className="text-slate-400 hover:text-slate-600 transition cursor-pointer"
                           >
@@ -4991,28 +4969,6 @@ export default function AnalystPage() {
                           </span>
                           <span>{d.name}</span>
                         </div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {d.phone ? (
-                          <a href={`tel:${d.phone}`} className="hover:text-primary transition flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">call</span>
-                            {d.phone}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        {d.email ? (
-                          <a href={`mailto:${d.email}`} className="hover:text-primary transition flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[14px] text-slate-400">mail</span>
-                            {d.email}
-                          </a>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={d.legalAddress || ''}>
-                        {d.legalAddress || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={d.actualAddress || ''}>
-                        {d.actualAddress || '—'}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-rose-600">
                         {Number(d.currentAmount ?? d.remainingAmount ?? d.amount ?? 0).toLocaleString('ka-GE')} ₾
@@ -8200,7 +8156,7 @@ export default function AnalystPage() {
     const d = selectedDebtorForAnalytics;
     const debtorName = d.name || `${d.firstName || ''} ${d.lastName || ''}`.trim() || 'დებიტორი';
     const caseNumber = d.caseNumber || 'DI-2024-' + (d.personalId ? String(d.personalId).slice(-4) : '8841');
-    const pin = d.personalId || d.taxId || '01019012345';
+    const pin = d.personalId || d.taxId || '—';
     const currentAmt = Number(d.amount ?? d.currentAmount ?? d.remainingAmount ?? 2900);
     const initialAmt = Number(d.initialAmount ?? (currentAmt + 2100));
     const paidAmt = Math.max(0, initialAmt - currentAmt);
@@ -8323,27 +8279,60 @@ export default function AnalystPage() {
                       <span className="material-symbols-outlined text-blue-600 text-base">person</span>
                       <span>საკონტაქტო და საიდენტიფიკაციო მონაცემები</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-slate-500 block">პირადი ნომერი:</span>
+                        <span className="text-slate-500 block">
+                          {(d.entityType ? d.entityType === 'LEGAL' : Boolean(d.taxId && String(d.taxId).length !== 11))
+                            ? 'საიდენტიფიკაციო კოდი (ს/კ):'
+                            : 'პირადი ნომერი (პ/ნ):'}
+                        </span>
                         <span className="font-mono font-bold text-slate-800 text-[13px]">{pin}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">მისამართი:</span>
-                        <span className="text-slate-800">{d.legalAddress || 'ქ. თბილისი, პეკინის გამზ. 15'}</span>
-                      </div>
-                      <div>
                         <span className="text-slate-500 block">ტელეფონი:</span>
-                        <a href={`tel:${d.phone || '+995599000000'}`} className="font-mono text-blue-600 hover:underline">
-                          {d.phone || '+995 599 00 00 00'}
-                        </a>
+                        {d.phone ? (
+                          <a href={`tel:${d.phone}`} className="font-mono text-blue-600 hover:underline">
+                            {d.phone}
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </div>
                       <div>
                         <span className="text-slate-500 block">ელ-ფოსტა:</span>
-                        <a href={`mailto:${d.email || 'debtor@beridze.ge'}`} className="text-blue-600 hover:underline">
-                          {d.email || 'debtor@beridze.ge'}
-                        </a>
+                        {d.email ? (
+                          <a href={`mailto:${d.email}`} className="text-blue-600 hover:underline break-all">
+                            {d.email}
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </div>
+                      <div>
+                        <span className="text-slate-500 block">იურიდიული მისამართი:</span>
+                        <span className="text-slate-800 font-medium">{d.legalAddress || '—'}</span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <span className="text-slate-500 block">ფაქტობრივი მისამართი:</span>
+                        <span className="text-slate-800 font-medium">{d.actualAddress || '—'}</span>
+                      </div>
+                      {(d.directorFirstName || d.directorLastName || d.directorPersonalId || d.directorPhone || d.directorEmail) && (
+                        <div className="sm:col-span-2 pt-2 mt-1 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-slate-500 block">დირექტორი:</span>
+                            <span className="text-slate-800 font-semibold">
+                              {`${d.directorFirstName || ''} ${d.directorLastName || ''}`.trim() || '—'}
+                              {d.directorPersonalId ? ` (პ/ნ: ${d.directorPersonalId})` : ''}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500 block">დირექტორის კონტაქტი:</span>
+                            <span className="text-slate-700 font-mono">
+                              {[d.directorPhone, d.directorEmail].filter(Boolean).join(' • ') || '—'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Discovered Contacts (Internal only) */}
@@ -8953,12 +8942,8 @@ export default function AnalystPage() {
           </div>
 
           {/* Modal Footer */}
-          <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-            <div className="text-xs text-slate-500 flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-base text-blue-600">verified</span>
-              <span>საქმის მონაცემები დამოწმებულია ცენტრალური სერვერისა და RS.GE ბაზის მიხედვით</span>
-            </div>
-            <div className="flex items-center gap-2 self-end sm:self-auto">
+          <div className="p-4 pr-16 sm:pr-20 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => handleWriteOffFromModal(selectedDebtorForAnalytics)}
@@ -8975,6 +8960,10 @@ export default function AnalystPage() {
               >
                 დახურვა
               </button>
+            </div>
+            <div className="text-xs text-slate-500 flex items-center gap-1.5">
+              <span className="material-symbols-outlined text-base text-blue-600">verified</span>
+              <span>საქმის მონაცემები დამოწმებულია ცენტრალური სერვერისა და RS.GE ბაზის მიხედვით</span>
             </div>
           </div>
         </div>

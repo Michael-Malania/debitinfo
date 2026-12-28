@@ -1615,12 +1615,8 @@ export default function LegalCaseModal({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <span className="material-symbols-outlined text-base text-blue-600">verified</span>
-            <span>საქმის მონაცემები სინქრონიზებულია PostgreSQL და სასამართლო რეესტრთან</span>
-          </div>
-          <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="p-4 pr-16 sm:pr-20 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => onExportSingle(legalCase)}
@@ -1636,6 +1632,10 @@ export default function LegalCaseModal({
             >
               დახურვა
             </button>
+          </div>
+          <div className="text-xs text-slate-500 flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-base text-blue-600">verified</span>
+            <span>საქმის მონაცემები სინქრონიზებულია PostgreSQL და სასამართლო რეესტრთან</span>
           </div>
         </div>
       </div>

@@ -1637,7 +1637,7 @@ export default function StaffWorkExecutionView() {
               </div>
 
               {/* Case Card Table Pagination Footer */}
-              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-text-muted">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pt-1 pr-16 sm:pr-20 text-xs text-text-muted">
                 <div>
                   ნაჩვენებია{' '}
                   <strong className="text-text-primary font-mono">
