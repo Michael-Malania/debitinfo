@@ -131,11 +131,11 @@ export default function HrEmployeeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="bg-surface-bg rounded-2xl w-full max-w-[96vw] 2xl:max-w-[1600px] min-h-[82vh] max-h-[95vh] shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
+        className="bg-surface-bg rounded-2xl w-full h-full shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Employee Card Header (CRM Modal Format) */}
@@ -227,7 +227,7 @@ export default function HrEmployeeModal({
         </div>
 
         {/* Navigation Tabs Bar (Matching CrmCaseModal menu bar) */}
-        <div className="px-6 py-2.5 bg-slate-50 border-b border-border-subtle flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="px-6 py-2.5 bg-slate-50 border-b border-border-subtle flex items-center gap-1.5 overflow-x-auto shrink-0">
           {(
             [
               {
@@ -256,7 +256,7 @@ export default function HrEmployeeModal({
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
                 activeTab === t.id
                   ? 'bg-primary text-white shadow-xs'
                   : 'bg-white text-text-muted hover:text-text-primary border border-border-subtle'
@@ -269,7 +269,7 @@ export default function HrEmployeeModal({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-6 min-h-0 overflow-y-auto space-y-5 flex-1">
           <MonitoringReadOnlyAlert />
           {/* TAB 1: DOSSIER & COMPACT DROPDOWN STATUS CONTROL */}
           {activeTab === 'overview' && (

@@ -8232,7 +8232,7 @@ export default function AnalystPage() {
 
     return (
       <div
-        className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-2 sm:p-4"
+        className="fixed inset-0 z-50 overflow-hidden flex items-center justify-center p-2 sm:p-3"
         role="dialog"
         aria-modal="true"
       >
@@ -8243,7 +8243,7 @@ export default function AnalystPage() {
         />
 
         {/* Modal Window Container */}
-        <div className="relative w-full max-w-[95vw] xl:max-w-7xl min-h-[78vh] max-h-[94vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
+        <div className="relative w-full h-full flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="p-5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 shrink-0">
             <div className="flex items-center gap-3.5">
@@ -8287,7 +8287,7 @@ export default function AnalystPage() {
           </div>
 
           {/* Sub-Tabs Bar */}
-          <div className="bg-slate-100 border-b border-slate-200 px-5 flex flex-wrap items-center gap-1.5 shrink-0 py-2">
+          <div className="bg-slate-100 border-b border-slate-200 px-5 flex items-center gap-1.5 overflow-x-auto shrink-0 py-2">
             {[
               { id: 'summary', label: '📋 ზოგადი & ბალანსი', icon: 'account_balance_wallet' },
               { id: 'schedule', label: '📅 დაფარვის ოფიციალური გრაფიკი', icon: 'calendar_month' },
@@ -8299,7 +8299,7 @@ export default function AnalystPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setDebtorCaseFileTab(tab.id as any)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                   debtorCaseFileTab === tab.id
                     ? 'bg-white text-blue-700 shadow-sm border border-slate-200/80'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
@@ -8311,7 +8311,7 @@ export default function AnalystPage() {
           </div>
 
           {/* Modal Content Body */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-6">
             {/* TAB 1: 📋 ზოგადი & ბალანსი */}
             {debtorCaseFileTab === 'summary' && (
               <div className="space-y-6">

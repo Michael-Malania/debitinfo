@@ -1367,11 +1367,11 @@ export default function StaffWorkExecutionView() {
       {/* Synchronized Employee Case Card Modal ("საქმის ბარათი") */}
       {dossierEmployee && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden"
           onClick={() => setDossierEmployeeId(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-border-subtle shadow-2xl w-[96vw] max-w-[1720px] h-[92vh] max-h-[94vh] flex flex-col overflow-hidden animate-fadeIn"
+            className="bg-white rounded-2xl border border-border-subtle shadow-2xl w-full h-full flex flex-col overflow-hidden animate-fadeIn"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}

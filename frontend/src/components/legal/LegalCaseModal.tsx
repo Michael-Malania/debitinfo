@@ -847,7 +847,7 @@ export default function LegalCaseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 overflow-hidden flex items-center justify-center p-2 sm:p-3"
       role="dialog"
       aria-modal="true"
     >
@@ -856,7 +856,7 @@ export default function LegalCaseModal({
         onClick={onClose}
       />
 
-      <div className="relative w-full max-w-[96vw] 2xl:max-w-[1600px] min-h-[82vh] max-h-[95vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative w-full h-full flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="px-6 py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900 text-white border-b border-slate-800 shrink-0 space-y-3">
           {/* Top Case Metadata & Close Row */}
@@ -961,7 +961,7 @@ export default function LegalCaseModal({
 
         {/* Expandable Basic Creditor Info Panel */}
         {showCreditorInfo && (
-          <div className="bg-slate-50 border-b border-slate-200 px-6 py-4 text-xs shrink-0 animate-fadeIn">
+          <div className="bg-slate-50 border-b border-slate-200 px-6 py-4 text-xs shrink-0 max-h-[30vh] overflow-y-auto animate-fadeIn">
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="material-symbols-outlined text-primary text-[18px]">
@@ -1086,7 +1086,7 @@ export default function LegalCaseModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-5">
           <MonitoringReadOnlyAlert />
           {localToast && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl flex items-center justify-between gap-2 text-xs font-semibold">

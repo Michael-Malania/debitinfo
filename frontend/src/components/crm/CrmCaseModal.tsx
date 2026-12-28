@@ -383,11 +383,11 @@ export default function CrmCaseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-3 overflow-hidden animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="bg-surface-bg rounded-2xl w-full max-w-[97vw] 2xl:max-w-[1720px] h-[94vh] max-h-[96vh] shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
+        className="bg-surface-bg rounded-2xl w-full h-full shadow-2xl border border-border-subtle overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Case Header */}
@@ -457,7 +457,7 @@ export default function CrmCaseModal({
         </div>
 
         {/* Navigation Tabs Bar */}
-        <div className="px-6 py-2.5 bg-slate-50 border-b border-border-subtle flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="px-6 py-2.5 bg-slate-50 border-b border-border-subtle flex items-center gap-1.5 overflow-x-auto shrink-0">
           {([
             { id: 'call', icon: 'call', label: 'ზარის აღრიცხვა & კონტაქტები' },
             { id: 'documents', icon: 'folder_shared', label: `დოკუმენტაცია & ქვითრები (${(activeClaim.supportingDocuments?.length || 0) + (activeClaim.paymentReceipts?.length || 0)})` },
@@ -468,7 +468,7 @@ export default function CrmCaseModal({
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer ${
                 activeTab === t.id
                   ? 'bg-primary text-white shadow-xs'
                   : 'bg-white text-text-secondary border border-border-subtle hover:bg-slate-100'
@@ -488,7 +488,7 @@ export default function CrmCaseModal({
         )}
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
           <MonitoringReadOnlyAlert />
           {loadingDetail && !claimDetail && (
             <div className="py-6 text-center text-xs text-text-muted">
