@@ -1608,10 +1608,11 @@ export default function AnalystPage() {
       urgencyLevel: claim.urgencyLevel,
       loanStatus: 'OVERDUE',
       status: 'ვადაგადაცილებული',
-      phone: claim.phone || '+995 599 00 00 00',
-      email: claim.email || 'debtor@example.ge',
+      phone: claim.phone || null,
+      email: claim.email || null,
       ratingGrade: 'Grade C',
-      address: 'საქართველო, თბილისი',
+      legalAddress: claim.legalAddress || null,
+      actualAddress: claim.actualAddress || null,
       supportingDocuments: Array.isArray(claim.supportingDocuments) ? claim.supportingDocuments : [],
     };
     setSelectedDebtorForAnalytics(debtorObj);
@@ -2016,10 +2017,11 @@ export default function AnalystPage() {
       urgencyLevel: 'CRITICAL',
       loanStatus: 'STATUTE_BARRED',
       status: 'ხანდაზმული კონსიგნაცია',
-      phone: '+995 599 00 00 00',
-      email: 'consign@example.ge',
+      phone: item.phone || null,
+      email: item.email || null,
       ratingGrade: 'Grade C',
-      address: 'საქართველო, თბილისი',
+      legalAddress: item.legalAddress || null,
+      actualAddress: item.actualAddress || null,
       supportingDocuments: Array.isArray(item.supportingDocuments) ? item.supportingDocuments : [],
     };
     setSelectedDebtorForAnalytics(debtorObj);
@@ -8279,45 +8281,51 @@ export default function AnalystPage() {
                       <span className="material-symbols-outlined text-blue-600 text-base">person</span>
                       <span>საკონტაქტო და საიდენტიფიკაციო მონაცემები</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <span className="text-slate-500 block">
-                          {(d.entityType ? d.entityType === 'LEGAL' : Boolean(d.taxId && String(d.taxId).length !== 11))
-                            ? 'საიდენტიფიკაციო კოდი (ს/კ):'
-                            : 'პირადი ნომერი (პ/ნ):'}
-                        </span>
-                        <span className="font-mono font-bold text-slate-800 text-[13px]">{pin}</span>
+                    <div className="space-y-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <span className="text-slate-500 block">
+                            {(d.entityType ? d.entityType === 'LEGAL' : Boolean(d.taxId && String(d.taxId).length !== 11))
+                              ? 'საიდენტიფიკაციო კოდი (ს/კ):'
+                              : 'პირადი ნომერი (პ/ნ):'}
+                          </span>
+                          <span className="font-mono font-bold text-slate-800 text-[13px]">{pin}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">ტელეფონი:</span>
+                          {d.phone ? (
+                            <a href={`tel:${d.phone}`} className="font-mono text-blue-600 hover:underline">
+                              {d.phone}
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">ელ-ფოსტა:</span>
+                          {d.email ? (
+                            <a href={`mailto:${d.email}`} className="text-blue-600 hover:underline break-all">
+                              {d.email}
+                            </a>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-slate-500 block">ტელეფონი:</span>
-                        {d.phone ? (
-                          <a href={`tel:${d.phone}`} className="font-mono text-blue-600 hover:underline">
-                            {d.phone}
-                          </a>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/80">
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200/90">
+                          <span className="text-slate-500 block text-[11px] font-semibold">იურიდიული მისამართი:</span>
+                          <span className="text-slate-900 font-medium block mt-0.5">{d.legalAddress || '—'}</span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200/90">
+                          <span className="text-slate-500 block text-[11px] font-semibold">ფაქტობრივი მისამართი:</span>
+                          <span className="text-slate-900 font-medium block mt-0.5">{d.actualAddress || '—'}</span>
+                        </div>
                       </div>
-                      <div>
-                        <span className="text-slate-500 block">ელ-ფოსტა:</span>
-                        {d.email ? (
-                          <a href={`mailto:${d.email}`} className="text-blue-600 hover:underline break-all">
-                            {d.email}
-                          </a>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="text-slate-500 block">იურიდიული მისამართი:</span>
-                        <span className="text-slate-800 font-medium">{d.legalAddress || '—'}</span>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <span className="text-slate-500 block">ფაქტობრივი მისამართი:</span>
-                        <span className="text-slate-800 font-medium">{d.actualAddress || '—'}</span>
-                      </div>
+
                       {(d.directorFirstName || d.directorLastName || d.directorPersonalId || d.directorPhone || d.directorEmail) && (
-                        <div className="sm:col-span-2 pt-2 mt-1 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
                             <span className="text-slate-500 block">დირექტორი:</span>
                             <span className="text-slate-800 font-semibold">
