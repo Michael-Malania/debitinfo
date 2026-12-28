@@ -4800,8 +4800,8 @@ export default function AnalystPage() {
                   <th className="py-3 px-4">გვარი</th>
                   <th className="py-3 px-4">თანხა</th>
                   <th className="py-3 px-4 text-center">ვალის წარმოქმნის თარიღი</th>
-                  <th className="py-3 px-4 text-center">გრაფიკი</th>
                   <th className="py-3 px-4">კრედიტორი</th>
+                  <th className="py-3 px-4 text-center">გრაფიკი</th>
                   <th className="py-3 px-4">სტატუსი</th>
                   <th className="py-3 px-4">რეიტინგი</th>
                 </tr>
@@ -4873,13 +4873,13 @@ export default function AnalystPage() {
                       <td className="py-3 px-4 font-mono text-slate-600 text-center">
                         {d.debtOriginationDate ? String(d.debtOriginationDate).slice(0, 10) : '—'}
                       </td>
-                      {renderDebtorScheduleBadgeCell(d)}
                       <td className="py-3 px-4 font-medium text-text-primary">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 text-xs">
                           <span className="material-symbols-outlined text-[13px] text-slate-500">account_balance</span>
                           {d.creditorName || 'შპს ჯეო ტრეიდინგი'}
                         </span>
                       </td>
+                      {renderDebtorScheduleBadgeCell(d)}
                       <td className="py-3 px-4">
                         {d.claimStatusText === 'გადახდილი' || d.claimStatus === 'SETTLED' ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
